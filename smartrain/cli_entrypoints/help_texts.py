@@ -89,7 +89,7 @@ Interactive convert:
   - choose source model type: pt or onnx
   - select a file (or enter a manual path)
   - select one or multiple target models (onnx/engine/trt depending on source; CSV by numbers or values is supported, e.g. 1,3 or onnx,trt)
-  - set batch/imgsz and other export parameters
+  - set batch/--img-size and other export parameters
   - run sources use canonical weight files under models/ (detect_* stem; legacy <run_dir_name>.pt still resolves)
 
 Artifacts:

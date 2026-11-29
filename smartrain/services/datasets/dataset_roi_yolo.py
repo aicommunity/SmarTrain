@@ -21,6 +21,12 @@ from ultralytics import YOLO
 
 from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
 from smartrain.cli_entrypoints.support.cli_replay import build_non_interactive_command, print_replay_command
+from smartrain.core.runtime.interactive_contract import is_interactive_allowed
+from smartrain.core.runtime.ultralytics_ephemeral import (
+    best_effort_prune_workspace_runs_detect,
+    ultralytics_sidecar_dir,
+)
+from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout
 from smartrain.services.datasets.dataset_access import iter_image_label_buckets, resolve_dataset_root_for_entry
 from smartrain.services.datasets.dataset_passport import write_dataset_passport
 from smartrain.services.datasets.dataset_scan import find_yaml_file
@@ -30,12 +36,13 @@ from smartrain.services.datasets.datasets_json_scan_core_service import (
 )
 from smartrain.services.datasets.roi_geometry import (
     clamp_crop as _clamp_crop,
+)
+from smartrain.services.datasets.roi_geometry import (
     full_image_crop as _full_image_crop,
+)
+from smartrain.services.datasets.roi_geometry import (
     select_roi_boxes as _select_roi_boxes,
 )
-from smartrain.core.runtime.interactive_contract import is_interactive_allowed
-from smartrain.core.runtime.ultralytics_ephemeral import best_effort_prune_workspace_runs_detect, ultralytics_sidecar_dir
-from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -389,22 +396,15 @@ def _parse_selected_datasets(args: argparse.Namespace) -> list[str]:
 
 
 def _prompt_input(label: str, default: str = "", completer=None, show_default_hint: bool = True) -> str:
-    from prompt_toolkit import prompt
+    from smartrain.cli_entrypoints.support.cli_prompts import _echo_default_if_used, _prompt_raw
 
     prompt_label = f"{label} [default: {default}]: " if (default != "" and show_default_hint) else label
-    value = str(prompt(prompt_label, default="", completer=completer, complete_while_typing=True)).strip()
+    # Keep default out of the input field (label-only hint); Enter accepts ``default``.
+    value = _prompt_raw(prompt_label, default="", completer=completer).strip()
     if value:
         return value
     if default != "":
-        if sys.stdin.isatty():
-            try:
-                sys.stdout.write("\x1b[1A\r")
-                sys.stdout.write(f"{prompt_label}{default}\n")
-                sys.stdout.flush()
-            except Exception:
-                print(default)
-        else:
-            print(default)
+        _echo_default_if_used(str(default), prompt_label)
     return str(default)
 
 

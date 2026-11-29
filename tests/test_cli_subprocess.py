@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from smartrain.cli import app
-from smartrain.workflows.analyze.results_analyzer import build_analyze_arg_parser
 from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, deploy_workspace
+from smartrain.workflows.analyze.results_analyzer import build_analyze_arg_parser
 
 HELP_MATRIX: list[list[str]] = [
     ["--help"],
@@ -100,14 +100,12 @@ HELP_MATRIX: list[list[str]] = [
 NO_ARGS_USAGE_CASES: list[str] = [
     "queue",
     "registry",
-    "scan",
     "merge",
     "fusion",
     "split",
     "augment",
     "balance",
     "prune",
-    "hash",
     "stats",
     "roi",
     "queue-run",
@@ -119,6 +117,20 @@ NO_ARGS_USAGE_CASES: list[str] = [
     "orient",
     "providers",
     "deps",
+]
+
+# Minimal argv that must reach argparse (not Typer stub-help / false usage).
+# allowed_codes: nonzero incomplete/error is OK; bare usage+0 on valid args is not.
+MINIMAL_INVOKE_MATRIX: list[tuple[list[str], set[int]]] = [
+    (["queue", "clear", "-y"], {0}),
+    (["queue", "clear", "--yes"], {0}),
+    (["model", "release", "--run", "missing-run"], {1, 2}),
+    (["analyze", "all", "--baseline", "missing", "--profile", "speed"], {1, 2}),
+    (["heatmap", "--model", "missing.pt", "--source", "missing.jpg"], {1, 2}),
+    # rotate may still exit 0 on hard-fail today; assert forwarding (no usage) instead.
+    (["rotate", "--dataset", "missing", "--angle", "90"], {0, 1, 2}),
+    (["migrate", "unified", "--mode", "dry-run"], {0, 1, 2}),
+    (["inference", "--weights", "missing.pt", "--source-dir", "missing"], {1, 2}),
 ]
 
 
@@ -204,10 +216,57 @@ def test_smartrain_shell_completion_lists_commands(subprocess_env: dict[str, str
 
 
 def test_smartrain_show_completion_smoke(subprocess_env: dict[str, str], tmp_path: Path) -> None:
-    r = _run(["--show-completion"], cwd=tmp_path, env=subprocess_env)
+    env = dict(subprocess_env)
+    # Explicit shell name: Windows parent often detects as unsupported ``cmd``.
+    r = _run(["--show-completion", "bash"], cwd=tmp_path, env=env)
     out = (r.stdout or "") + (r.stderr or "")
     assert r.returncode == 0, out
     assert "smartrain" in out
+
+
+def test_sanitize_powershell_completion_removes_spaced_env_names() -> None:
+    from smartrain.core.runtime.completion_autoinstall import (
+        safe_complete_var,
+        sanitize_powershell_completion_text,
+    )
+
+    broken = (
+        'Import-Module PSReadLine\n'
+        '$Env:_PYTHON _M SMARTRAIN_COMPLETE = "complete_powershell"\n'
+        "python -m smartrain | ForEach-Object {\n"
+        "    $commandArray = $_ -Split \":::\"\n"
+        "}\n"
+        "Register-ArgumentCompleter -Native -CommandName python -m smartrain "
+        "-ScriptBlock $scriptblock\n"
+    )
+    fixed = sanitize_powershell_completion_text(broken)
+    assert "$Env:_PYTHON _M" not in fixed
+    assert "$Env:_PYTHON_M_SMARTRAIN_COMPLETE" in fixed
+    assert "python -m smartrain |" not in fixed
+    assert "smartrain |" in fixed
+    assert "-CommandName smartrain" in fixed
+    assert safe_complete_var("python -m smartrain") == "_PYTHON_M_SMARTRAIN_COMPLETE"
+    assert safe_complete_var("smartrain") == "_SMARTRAIN_COMPLETE"
+
+
+def test_repair_powershell_profile_rewrites_broken_env(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from smartrain.core.runtime import completion_autoinstall as ca
+
+    docs = tmp_path / "Documents" / "WindowsPowerShell"
+    docs.mkdir(parents=True)
+    profile = docs / "Microsoft.PowerShell_profile.ps1"
+    profile.write_text(
+        '$Env:_PYTHON _M SMARTRAIN_COMPLETE = "complete_powershell"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(ca, "powershell_profile_paths", lambda: [profile])
+    assert ca.repair_powershell_profile(profile) is True
+    text = profile.read_text(encoding="utf-8")
+    assert "$Env:_PYTHON _M" not in text
+    assert "$Env:_PYTHON_M_SMARTRAIN_COMPLETE" in text
+    assert ca.repair_powershell_profile(profile) is False
 
 
 def test_smartrain_auto_completion_attempt_writes_state(
@@ -328,6 +387,99 @@ def test_command_without_args_shows_help(cmd: str, subprocess_env: dict[str, str
     out = (r.stdout or "") + (r.stderr or "")
     assert r.returncode == 0, out
     assert "usage:" in out.lower()
+
+
+def test_hash_without_args_exits_incomplete(
+    subprocess_env: dict[str, str],
+    tmp_path: Path,
+) -> None:
+    deploy_workspace(str(tmp_path))
+    env = dict(subprocess_env)
+    env[WORKSPACE_ENV_VAR] = str(tmp_path.resolve())
+    r = _run(["hash"], cwd=tmp_path, env=env)
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode == 2, out
+    assert "usage:" in out.lower()
+
+
+def test_orient_reference_without_reference_exits_nonzero(
+    subprocess_env: dict[str, str],
+    tmp_path: Path,
+) -> None:
+    deploy_workspace(str(tmp_path))
+    env = dict(subprocess_env)
+    env[WORKSPACE_ENV_VAR] = str(tmp_path.resolve())
+    # Minimal catalog entry so orient reaches the reference check.
+    ds = tmp_path / "datasets" / "ds_orient"
+    (ds / "images" / "train").mkdir(parents=True)
+    (ds / "labels" / "train").mkdir(parents=True)
+    (ds / "images" / "train" / "a.jpg").write_bytes(b"\x00")
+    (ds / "labels" / "train" / "a.txt").write_text("0 0.5 0.5 0.1 0.1\n", encoding="utf-8")
+    info = {
+        "ds_orient": {
+            "name": "ds_orient",
+            "structure": "split",
+            "classes": {"bee": 0},
+            "path": "datasets/ds_orient",
+        }
+    }
+    (tmp_path / "datasets" / "datasets_info.json").write_text(
+        json.dumps(info), encoding="utf-8"
+    )
+    r = _run(
+        ["orient", "--dataset", "ds_orient", "--method", "reference", "-y"],
+        cwd=tmp_path,
+        env=env,
+    )
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode != 0, out
+    assert "reference" in out.lower() or "ERROR" in out
+
+
+def test_scan_without_args_invokes_indexing(
+    subprocess_env: dict[str, str],
+    tmp_path: Path,
+) -> None:
+    deploy_workspace(str(tmp_path))
+    raw = tmp_path / "raw_data" / "ds_scan_zero"
+    (raw / "images").mkdir(parents=True)
+    (raw / "labels").mkdir(parents=True)
+    (raw / "images" / "a.jpg").write_bytes(b"\x00")
+    (raw / "labels" / "a.txt").write_text("0 0.5 0.5 0.1 0.1\n", encoding="utf-8")
+    (raw / "data.yaml").write_text("nc: 1\nnames: ['bee']\n", encoding="utf-8")
+    env = dict(subprocess_env)
+    env[WORKSPACE_ENV_VAR] = str(tmp_path.resolve())
+    r = _run(["scan"], cwd=tmp_path, env=env)
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode == 0, out
+    assert "usage:" not in out.lower()
+    info = tmp_path / "datasets" / "datasets_info.json"
+    if not info.is_file():
+        info = tmp_path / "datasets_info.json"
+    assert info.is_file(), out
+    payload = json.loads(info.read_text(encoding="utf-8"))
+    assert isinstance(payload, dict) and len(payload) >= 1, out
+    assert "ds_scan_zero" in payload or "Added datasets" in out
+
+
+@pytest.mark.parametrize("argv,allowed", MINIMAL_INVOKE_MATRIX)
+def test_minimal_invoke_matrix_forwards_args(
+    argv: list[str],
+    allowed: set[int],
+    subprocess_env: dict[str, str],
+    tmp_path: Path,
+) -> None:
+    deploy_workspace(str(tmp_path))
+    env = dict(subprocess_env)
+    env[WORKSPACE_ENV_VAR] = str(tmp_path.resolve())
+    r = _run(argv, cwd=tmp_path, env=env)
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode in allowed, f"argv={argv} rc={r.returncode}\n{out}"
+    # Valid/incomplete forwarded args must not look like a Typer-only stub help page.
+    if "Show this message and exit" in out and "Options:" in out and "usage:" not in out.lower():
+        raise AssertionError(f"Typer stub help leaked for argv={argv}\n{out}")
+    if r.returncode == 0:
+        assert "unrecognized arguments" not in out.lower(), out
 
 
 def test_analyze_no_subcommand_requires_tty(subprocess_env: dict[str, str], tmp_path: Path) -> None:

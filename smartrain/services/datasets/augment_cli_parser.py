@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-from typing import Any
 
 from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
 from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR
@@ -267,6 +266,11 @@ def _apply_augment_preset_defaults(args: argparse.Namespace, provided_flags: set
         if flag and flag in provided_flags:
             continue
         setattr(args, attr, value)
+
+
+
+def _class_aware_enabled(args) -> bool:
+    return bool(getattr(args, "aug_class_aware_geo", False)) and str(getattr(args, "imbalance_mode", "soft")) == "soft"
 
 
 

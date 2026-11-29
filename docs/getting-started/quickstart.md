@@ -68,7 +68,7 @@ Launch modes:
 - Non-interactive (minimal args):
 
 ```bash
-smartrain train --data my_dataset --model yolo11n.pt -y
+smartrain train --data my_dataset --model yolo11n.pt --img-size 640 -y
 ```
 
 **Instance segmentation (optional):**

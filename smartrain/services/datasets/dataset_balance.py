@@ -11,9 +11,6 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from prompt_toolkit import prompt
-from prompt_toolkit.completion import WordCompleter
-
 from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
 from smartrain.cli_entrypoints.support.cli_prompts import (
     prompt_choice,
@@ -23,6 +20,8 @@ from smartrain.cli_entrypoints.support.cli_prompts import (
     prompt_yes_no,
 )
 from smartrain.cli_entrypoints.support.cli_replay import build_non_interactive_command, print_replay_command
+from smartrain.core.runtime.interactive_contract import is_interactive_allowed
+from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout, resolve_workspace_root
 from smartrain.services.datasets.dataset_access import iter_image_label_buckets, resolve_dataset_root_for_entry
 from smartrain.services.datasets.dataset_cli_catalog import (
     EMPTY_DATASETS_INFO_MESSAGE,
@@ -36,10 +35,13 @@ from smartrain.services.datasets.dataset_cli_common import (
 )
 from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
 from smartrain.services.datasets.dataset_passport import next_dataset_name, write_dataset_passport
-from smartrain.core.runtime.interactive_contract import is_interactive_allowed
-from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout, resolve_workspace_root
 
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+from smartrain.services.datasets.balance_eval_coverage import (
+    _enforce_no_cross_split_duplicates,
+    _ensure_non_empty_eval_splits,
+    _head_bbox_undersample_balanced_train,
+)
 from smartrain.services.datasets.balance_presets import (
     BALANCE_PRESETS,
     _apply_hybrid_aug_default_mode,
@@ -51,15 +53,14 @@ from smartrain.services.datasets.balance_strategies import (
     _class_weights,
     _image_weights,
     _irfs_expand_pool,
+    _line_class_id,
     _parse_class_weight_multiplier,
+    _quantile,
+    _read_label_text_lines,
     _rfs_expand_pool,
     _weighted_sample_items,
 )
-from smartrain.services.datasets.balance_eval_coverage import (
-    _enforce_no_cross_split_duplicates,
-    _ensure_non_empty_eval_splits,
-    _head_bbox_undersample_balanced_train,
-)
+
 
 def build_balance_arg_parser() -> argparse.ArgumentParser:
     p = CliArgumentParser(description="Balancing the dataset into a new datasets/<name>")
@@ -279,11 +280,6 @@ def _detect_split(images_path: str) -> str:
     return detect_split_from_path(images_path, prefer_valid_name=False)
 
 
-def _source_image_key(image_path: str) -> str:
-    # Stable key for split-uniqueness checks across copied/linked paths.
-    return os.path.normcase(os.path.realpath(image_path))
-
-
 def _read_label_classes(label_path: str) -> list[int]:
     out: list[int] = []
     if not os.path.isfile(label_path):
@@ -337,7 +333,7 @@ def _interactive_fill(args, dataset_names: list[str], catalog: dict) -> None:
     )
     mode = prompt_choice("Classes", ["all", "single", "list"], default="all").lower()
     if mode == "single":
-        args.single_class = prompt("Class: ", completer=WordCompleter(class_names, ignore_case=True)).strip()
+        args.single_class = prompt_text("Class", choices=class_names)
         args.classes = None
     elif mode == "list":
         selected = prompt_multi_choice_csv("Classes", class_names, default_values=[])
@@ -542,23 +538,6 @@ def _remove_dataset_from_workspace_catalog(layout: WorkspaceLayout, dataset_key:
         json.dump(data, f, ensure_ascii=False, indent=4)
 
 
-def _read_label_text_lines(lbl_path: str) -> list[str]:
-    if not os.path.isfile(lbl_path):
-        return []
-    with open(lbl_path, "r", encoding="utf-8") as f:
-        return f.readlines()
-
-
-def _line_class_id(line: str) -> int | None:
-    parts = line.strip().split()
-    if not parts:
-        return None
-    try:
-        return int(float(parts[0]))
-    except ValueError:
-        return None
-
-
 def _head_bbox_undersample_items(
     items: list[tuple[str, str, str, list[str]]],
     *,
@@ -707,7 +686,7 @@ def main(argv=None):
     interactive_allowed = is_interactive_allowed(argv)
     if args.dataset is None and not interactive_allowed:
         print("[ERROR] Incomplete arguments: specify --dataset.")
-        return
+        sys.exit(2)
     provided_flags = _provided_flags(argv)
     _apply_preset_defaults(args, provided_flags)
     _apply_hybrid_aug_default_mode(args, provided_flags)
@@ -717,7 +696,7 @@ def main(argv=None):
     catalog = load_datasets_catalog(layout)
     if not catalog:
         print(EMPTY_DATASETS_INFO_MESSAGE)
-        return
+        sys.exit(2)
 
     interactive_used = try_prompt_dataset_interactive(
         args=args,
@@ -730,10 +709,10 @@ def main(argv=None):
     )
     if not args.dataset:
         print("[ERROR] Incomplete arguments: specify --dataset.")
-        return
+        sys.exit(2)
     if args.dataset not in catalog:
         print(f"[ERROR] Unknown dataset: {args.dataset}")
-        return
+        sys.exit(2)
     replay_cmd = None
     if interactive_used:
         replay_cmd = build_non_interactive_command("balance", parser, args)
@@ -752,19 +731,19 @@ def main(argv=None):
         unknown = [c for c in selected_classes if c not in class_map]
         if unknown:
             print(f"[ERROR] Unknown classes in the filter: {', '.join(unknown)}")
-            return
+            sys.exit(2)
     try:
         manual_class_multipliers = _parse_class_weight_multiplier(args.class_weight_multiplier)
     except ValueError as e:
         print(f"[ERROR] {e}")
-        return
+        sys.exit(2)
     unknown_multiplier_classes = [c for c in manual_class_multipliers if c not in class_map]
     if unknown_multiplier_classes:
         print(
             "[ERROR] Unknown classes in --class-weight-multiplier: "
             + ", ".join(sorted(unknown_multiplier_classes))
         )
-        return
+        sys.exit(2)
 
     src_root = resolve_dataset_root_for_entry(
         args.dataset, entry, workspace_root=layout.root, source_catalog_dir=layout.datasets, legacy_source_parent=layout.datasets
@@ -802,7 +781,7 @@ def main(argv=None):
 
     if not train_items:
         print("[ERROR] There is no train data for balancing in the source dataset.")
-        return
+        sys.exit(2)
 
     selected_pool = []
     for it in train_items:
@@ -1050,6 +1029,8 @@ def main(argv=None):
     if is_hybrid_aug:
         from smartrain.services.datasets.dataset_augment import (
             main as augment_main,
+        )
+        from smartrain.services.datasets.dataset_augment import (
             sum_train_bbox_disk,
             sum_train_class_bbox_disk,
         )
@@ -1082,7 +1063,7 @@ def main(argv=None):
                 "[ERROR] balance: augment did not create the expected output dataset; "
                 "intermediate dataset left in place for recovery."
             )
-            return
+            sys.exit(2)
         if not bool(getattr(args, "keep_hybrid_intermediate", False)):
             try:
                 shutil.rmtree(out_dir)

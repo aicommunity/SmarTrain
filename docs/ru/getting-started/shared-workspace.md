@@ -56,6 +56,14 @@ smartrain workspace peers --json
 | Два явных `scan` одновременно | Нет (сериализация через `scan.lock`) |
 | Два `test` одного run | Нет (без `--force-resource-lock`) |
 
+## Offline / multi-host deploy
+
+- Перенос кода без GitHub: `git bundle` + `scp`, либо архив дерева.
+- На CPU-хостах без CUDA ставьте CPU wheels PyTorch (не CUDA-сборку).
+- Linux-клиент SMB: `SMART_TRAIN_SMB_LOCKS=1`.
+- `pytest`: `TMPDIR` / `--basetemp` **не на SMB** (на Linux — `/dev/shm/...` или локальный диск).
+- Хосты с малым местом на `/` (например Elder-1): не кладите venv/кэш на корневой раздел — используйте большой диск (`/mnt/...`) или домашний каталог.
+
 ## См. также
 
 - [Структура workspace](workspace.md)

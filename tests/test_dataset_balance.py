@@ -7,13 +7,15 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, deploy_workspace
 from smartrain.workflows.datasets.dataset_balance import (
     _auto_head_cap_multipliers,
     _parse_class_weight_multiplier,
+)
+from smartrain.workflows.datasets.dataset_balance import (
     main as balance_main,
 )
 from smartrain.workflows.datasets.datasets_json_former import main as scan_main
-from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, deploy_workspace
 
 
 def _write_jpg(path: Path) -> None:
@@ -159,7 +161,6 @@ def test_balance_interactive_can_enable_emit_report(
     )
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setenv(WORKSPACE_ENV_VAR, str(tmp_path))
-    monkeypatch.setattr("smartrain.services.datasets.dataset_balance.prompt", lambda *a, **k: next(answers))
     monkeypatch.setattr("smartrain.cli_entrypoints.support.cli_prompts.prompt", lambda *a, **k: next(answers))
     balance_main([])
     out = tmp_path / "datasets" / "ds_b_balanced"
@@ -187,7 +188,6 @@ def test_balance_interactive_defaults_enable_manifest_creation(
     )
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setenv(WORKSPACE_ENV_VAR, str(tmp_path))
-    monkeypatch.setattr("smartrain.services.datasets.dataset_balance.prompt", lambda *a, **k: next(answers))
     monkeypatch.setattr("smartrain.cli_entrypoints.support.cli_prompts.prompt", lambda *a, **k: next(answers))
     balance_main([])
     out = tmp_path / "datasets" / "ds_b_balanced"
@@ -234,7 +234,6 @@ def test_balance_interactive_hybrid_aug_uses_mode_defaults_in_replay(
     )
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setenv(WORKSPACE_ENV_VAR, str(tmp_path))
-    monkeypatch.setattr("smartrain.services.datasets.dataset_balance.prompt", lambda *a, **k: next(answers))
     monkeypatch.setattr("smartrain.cli_entrypoints.support.cli_prompts.prompt", lambda *a, **k: next(answers))
     balance_main([])
     captured = capsys.readouterr().out

@@ -17,19 +17,18 @@ from tqdm import tqdm
 from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
 from smartrain.cli_entrypoints.support.cli_prompts import prompt_yes_no
 from smartrain.cli_entrypoints.support.cli_replay import build_non_interactive_command, print_replay_command
+from smartrain.core.runtime.interactive_contract import is_interactive_allowed
+from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout, resolve_workspace_root
 from smartrain.services.datasets.dataset_access import iter_image_label_buckets, resolve_dataset_root_for_entry
 from smartrain.services.datasets.dataset_cli_catalog import (
     EMPTY_DATASETS_INFO_MESSAGE,
     load_datasets_catalog,
     try_prompt_dataset_interactive,
 )
-from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
 from smartrain.services.datasets.dataset_cli_common import update_datasets_sidecar_from_entry
+from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
 from smartrain.services.datasets.dataset_passport import next_dataset_name, write_dataset_passport
-from smartrain.core.runtime.interactive_contract import is_interactive_allowed
-from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout, resolve_workspace_root
 from smartrain.services.datasets.yolo_labels import read_yolo_labels, rotate_yolo_labels_90cw_k, write_yolo_labels
-
 
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 ON_UNCERTAIN = ("keep", "skip", "fail")
@@ -114,8 +113,6 @@ def build_orient_arg_parser() -> argparse.ArgumentParser:
 
 
 def _interactive_fill(args, *, dataset_names: list[str]) -> None:
-    from prompt_toolkit import prompt
-    from prompt_toolkit.completion import WordCompleter
     from smartrain.cli_entrypoints.support.cli_prompts import prompt_choice, prompt_prefilled_text, prompt_text
 
     print("[INFO] Interactive mode orient")
@@ -133,7 +130,7 @@ def _interactive_fill(args, *, dataset_names: list[str]) -> None:
         refs: list[str] = []
         print("[INFO] References (correct orientation). Enter paths, empty line = end.")
         while True:
-            r = prompt("Path to reference image (empty=finish): ", default="").strip()
+            r = prompt_text("Path to reference image (empty=finish)").strip()
             if not r:
                 break
             refs.append(r)
@@ -592,14 +589,14 @@ def main(argv=None) -> None:
     interactive_allowed = is_interactive_allowed(argv)
     if args.dataset is None and not interactive_allowed:
         print("[ERROR] Incomplete arguments: specify --dataset.")
-        return
+        sys.exit(2)
     interactive_used = False
     root = resolve_workspace_root(args.workspace)
     layout = WorkspaceLayout(root)
     catalog = load_datasets_catalog(layout)
     if not catalog:
         print(EMPTY_DATASETS_INFO_MESSAGE)
-        return
+        sys.exit(2)
 
     interactive_used = try_prompt_dataset_interactive(
         args=args,
@@ -608,13 +605,13 @@ def main(argv=None) -> None:
     )
     if not args.dataset:
         print("[ERROR] Incomplete arguments: specify --dataset.")
-        return
+        sys.exit(2)
     if args.dataset not in catalog:
         print(f"[ERROR] Unknown dataset: {args.dataset}")
-        return
+        sys.exit(2)
     if args.method == "reference" and not args.reference:
         print("[ERROR] At least one --reference is needed.")
-        return
+        sys.exit(2)
     replay_cmd = None
     if interactive_used:
         replay_cmd = build_non_interactive_command("orient", parser, args)
@@ -624,7 +621,7 @@ def main(argv=None) -> None:
     structure = str(entry.get("structure", "split"))
     if structure == "cvat11":
         print("[ERROR] structure=cvat11 is not supported for orient (by agreement we only work with datasets/without cvat11).")
-        return
+        sys.exit(2)
 
     src_root = resolve_dataset_root_for_entry(
         args.dataset,
@@ -643,7 +640,7 @@ def main(argv=None) -> None:
     )
     if not buckets:
         print("[ERROR] No images/labels pairs were found in the dataset.")
-        return
+        sys.exit(2)
     refs = _load_references([str(p) for p in args.reference]) if args.method == "reference" else []
     rotnet_model = None
     rotnet_device = None
@@ -654,7 +651,7 @@ def main(argv=None) -> None:
         all_images = _iter_dataset_images(buckets)
         if not all_images:
             print("[ERROR] There are no images in the dataset for RotNet training/inference.")
-            return
+            sys.exit(2)
         rotnet_model, rotnet_device, rotnet_image_size, rotnet_model_path = _train_or_load_rotnet(
             args,
             src_root=src_root,

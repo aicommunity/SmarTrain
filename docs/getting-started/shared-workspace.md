@@ -56,6 +56,14 @@ Most dataset/training commands run a quiet `scan` first. If another machine hold
 | Two explicit `scan` at once | No (serialized by `scan.lock`) |
 | Two `test` on the same run | No (unless `--force-resource-lock`) |
 
+## Offline / multi-host deploy
+
+- Move code without GitHub: `git bundle` + `scp`, or a source tree archive.
+- On CPU-only hosts install CPU PyTorch wheels (not a CUDA build).
+- Linux SMB clients: set `SMART_TRAIN_SMB_LOCKS=1`.
+- For `pytest`, keep `TMPDIR` / `--basetemp` **off SMB** (on Linux use `/dev/shm/...` or a local disk).
+- Hosts with little free space on `/` (e.g. Elder-1): do not put the venv/cache on the root filesystem — use a large disk (`/mnt/...`) or home.
+
 ## Related
 
 - [Workspace layout](workspace.md)

@@ -1,0 +1,146 @@
+........................................................................ [  5%]
+........................................................................ [ 11%]
+.................F...................................................... [ 16%]
+........F............................................................s.. [ 22%]
+........................................................................ [ 28%]
+........................................................................ [ 33%]
+........................................................................ [ 39%]
+........................................................................ [ 45%]
+........................................................................ [ 50%]
+....s................................................................... [ 56%]
+........................................................................ [ 62%]
+........................................................................ [ 67%]
+........................................................................ [ 73%]
+........................................................................ [ 79%]
+........................................................................ [ 84%]
+........................................................................ [ 90%]
+........................................................................ [ 96%]
+....s............................................                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: argv=['filter', '--', '--help']
+      stderr:
+      Traceback (most recent call last):
+        File "<frozen runpy>", line 203, in _run_module_as_main
+        File "<frozen runpy>", line 88, in _run_code
+        File "D:\Work\SmarTrain\smartrain\__main__.py", line 4, in <module>
+          main()
+          ~~~~^^
+        File "D:\Work\SmarTrain\smartrain\cli.py", line 1618, in main
+          app()
+          ~~~^^
+        File "D:\Work\SmarTrain\.venv\Lib\site-packages\typer\main.py", line 1143, in __call__
+          raise e
+        File "D:\Work\SmarTrain\.venv\Lib\site-packages\typer\main.py", line 1126, in __call__
+          return get_command(self)(*args, **kwargs)
+                 ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+        File "D:\Work\SmarTrain\.venv\Lib\site-packages\typer\_click\core.py", line 809, in __call__
+          return self.main(*args, **kwargs)
+                 ~~~~~~~~~^^^^^^^^^^^^^^^^^
+        File "D:\Work\SmarTrain\.venv\Lib\site-packages\typer\core.py", line 1305, in main
+          return _main(
+              self,
+          ...<6 lines>...
+              **extra,
+          )
+        File "D:\Work\SmarTrain\.venv\Lib\site-packages\typer\core.py", line 332, in _main
+          rv = self.invoke(ctx)
+        File "D:\Work\SmarTrain\.venv\Lib\site-packages\typer\core.py", line 1227, in invoke
+          return _process_result(sub_ctx.command.invoke(sub_ctx))
+                                 ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+        File "D:\Work\SmarTrain\.venv\Lib\site-packages\typer\_click\core.py", line 748, in invoke
+          return ctx.invoke(self.callback, **ctx.params)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        File "D:\Work\SmarTrain\.venv\Lib\site-packages\typer\_click\core.py", line 490, in invoke
+          return callback(*args, **kwargs)
+        File "D:\Work\SmarTrain\.venv\Lib\site-packages\typer\main.py", line 1445, in wrapper
+          return callback(**use_params)
+        File "D:\Work\SmarTrain\smartrain\cli.py", line 505, in cmd_filter
+          _forward_argparse_command(
+          ~~~~~~~~~~~~~~~~~~~~~~~~~^
+              ctx,
+              ^^^^
+          ...<4 lines>...
+              ensure_scan=True,
+              ^^^^^^^^^^^^^^^^^
+          )
+          ^
+        File "D:\Work\SmarTrain\smartrain\cli_entrypoints\cli_forwarding.py", line 244, in _forward_argparse_command
+          parser.parse_args(filtered)
+          ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+        File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\argparse.py", line 1926, in parse_args
+          args, argv = self.parse_known_args(args, namespace)
+                       ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+        File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\argparse.py", line 1936, in parse_known_args
+          return self._parse_known_args2(args, namespace, intermixed=False)
+                 ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\argparse.py", line 1965, in _parse_known_args2
+          namespace, args = self._parse_known_args(args, namespace, intermixed)
+                            ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\argparse.py", line 2216, in _parse_known_args
+          start_index = consume_optional(start_index)
+        File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\argparse.py", line 2140, in consume_optional
+          take_action(action, args, option_string)
+          ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\argparse.py", line 2041, in take_action
+          action(self, namespace, argument_values, option_string)
+          ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\argparse.py", line 1152, in __call__
+          parser.print_help()
+          ~~~~~~~~~~~~~~~~~^^
+        File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\argparse.py", line 2656, in print_help
+          self._print_message(self.format_help(), file)
+          ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+        File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\argparse.py", line 2662, in _print_message
+          file.write(message)
+          ~~~~~~~~~~^^^^^^^^^
+        File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\encodings\cp1251.py", line 19, in encode
+          return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+                 ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      UnicodeEncodeError: 'charmap' codec can't encode character '\u2192' in position 4140: character maps to <undefined>
+      
+      stdout:
+      
+    assert 1 in (0, 2)
+     +  where 1 = CompletedProcess(args=['D:\\Work\\SmarTrain\\.venv\\Scripts\\python.exe', '-m', 'smartrain', 'filter', '--', '--help']...eEncodeError: \'charmap\' codec can\'t encode character \'\\u2192\' in position 4140: character maps to <undefined>\n').returncode
+D:\Work\SmarTrain\tests\test_cli_subprocess.py:167: AssertionError: argv=['filter', '--', '--help']
+E   AssertionError: Shell cmd not supported.
+      
+    assert 1 == 0
+     +  where 1 = CompletedProcess(args=['D:\\Work\\SmarTrain\\.venv\\Scripts\\python.exe', '-m', 'smartrain', '--show-completion'], returncode=1, stdout='', stderr='Shell cmd not supported.\n').returncode
+D:\Work\SmarTrain\tests\test_cli_subprocess.py:224: AssertionError: Shell cmd not supported.
+============================== warnings summary ===============================
+tests/test_analyze_report_false_empty.py::test_exec_metrics_omits_release_comment_when_all_nan
+tests/test_results_analyzer_workflows.py::test_analyze_all_creates_session_manifest_and_report
+tests/test_results_analyzer_workflows.py::test_analyze_all_creates_session_manifest_and_report
+tests/test_results_analyzer_workflows.py::test_analyze_all_does_not_prompt_for_missing_metrics_and_auto_recomputes
+tests/test_results_analyzer_workflows.py::test_analyze_all_does_not_prompt_for_missing_metrics_and_auto_recomputes
+tests/test_results_analyzer_workflows.py::test_analyze_all_allows_single_run_without_compare_and_shows_relative_run_paths
+tests/test_results_analyzer_workflows.py::test_analyze_all_allows_single_run_without_compare_and_shows_relative_run_paths
+tests/test_results_analyzer_workflows.py::test_analyze_all_continues_when_leaderboard_has_no_metrics
+tests/test_results_analyzer_workflows.py::test_analyze_all_continues_when_leaderboard_has_no_metrics
+  D:\Work\SmarTrain\smartrain\services\analyze\report_sections\report_manifest.py:408: Pandas4Warning: 'str' is not supported as a fill value for float64 dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.
+    if "release_comment" in work.columns and work["release_comment"].fillna("").astype(str).str.strip().ne("").any():
+
+tests/test_dataset_augment.py::test_augment_polygon_photometric
+  D:\Work\SmarTrain\.venv\Lib\site-packages\albumentations\core\composition.py:331: UserWarning: Got processor for keypoints, but no transform to process it.
+    self._set_keys()
+
+tests/test_dataset_augment.py::test_compose_conveyor_noise_uses_shot_only
+  D:\Work\SmarTrain\.venv\Lib\site-packages\albumentations\core\composition.py:331: UserWarning: Got processor for bboxes, but no transform to process it.
+    self._set_keys()
+
+tests/test_dataset_source_resolver.py::test_resolve_dataset_source_cvsdcldet_tar_gz
+tests/test_dataset_source_resolver.py::test_resolve_dataset_source_cvsdcldet_tar_gz
+tests/test_dataset_source_resolver.py::test_extract_dataset_archive_to_cache_tar_gz
+tests/test_dataset_source_resolver.py::test_extract_dataset_archive_to_cache_tar_gz
+tests/test_inference_cli.py::test_inference_folder_tar_gz_archive
+tests/test_inference_cli.py::test_inference_folder_tar_gz_archive
+  D:\Work\SmarTrain\smartrain\core\runtime\workspace_paths.py:153: DeprecationWarning: Python 3.14 will, by default, filter extracted tar archives and reject files or modify their metadata. Use the filter argument to control this behavior.
+    tf.extract(member, path=abs_target)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_cli_subprocess.py::test_smartrain_help_matrix[argv19] - Ass...
+FAILED tests/test_cli_subprocess.py::test_smartrain_show_completion_smoke - A...
+2 failed, 1268 passed, 3 skipped, 17 warnings in 417.89s (0:06:57)
+EXIT:1

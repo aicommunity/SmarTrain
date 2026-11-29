@@ -42,7 +42,15 @@ def main(argv: list[str] | None = None) -> None:
         kw["colormap"] = args.colormap
 
     heatmap = solutions.Heatmap(**kw)
-    im = heatmap.generate_heatmap(im0)
+    # Ultralytics Solutions API: older builds used generate_heatmap(); current uses process().
+    if hasattr(heatmap, "generate_heatmap"):
+        im = heatmap.generate_heatmap(im0)
+    else:
+        result = heatmap.process(im0)
+        im = getattr(result, "plot_im", None)
+        if im is None:
+            print("[ERROR] Heatmap process() returned no plot_im", file=sys.stderr)
+            sys.exit(1)
 
     if args.output:
         if not cv2.imwrite(args.output, im):
