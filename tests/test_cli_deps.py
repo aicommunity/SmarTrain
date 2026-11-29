@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import click
 import pytest
+import typer
 
 from smartrain import cli
+
+# Typer 0.12+ raises typer.exceptions.Exit; older stacks may raise click.exceptions.Exit.
+_CLI_EXIT = (typer.Exit, click.exceptions.Exit)
 
 
 def test_deps_sync_torch_prints_skipped_message(monkeypatch, capsys) -> None:
@@ -36,7 +40,7 @@ def test_deps_doctor_returns_nonzero_when_pandoc_missing(monkeypatch, capsys) ->
     )
     monkeypatch.setattr("smartrain.services.deps.optional_extras.ubuntu_weasyprint_apt_hint", lambda: None)
 
-    with pytest.raises(click.exceptions.Exit) as exc:
+    with pytest.raises(_CLI_EXIT) as exc:
         cli.cmd_deps_doctor(verbose=False)
     out = capsys.readouterr().out
     assert exc.value.exit_code == 1
@@ -45,12 +49,13 @@ def test_deps_doctor_returns_nonzero_when_pandoc_missing(monkeypatch, capsys) ->
 
 
 def test_deps_install_dry_run_uses_export_default(capsys) -> None:
-    with pytest.raises(click.exceptions.Exit) as exc:
+    with pytest.raises(_CLI_EXIT) as exc:
         cli.cmd_deps_install(extra=[], all_extras=False, dry_run=True)
     out = capsys.readouterr().out
     assert exc.value.exit_code == 0
     assert "Would run:" in out
     assert "pip install" in out
+    assert "[export]" in out
 
 
 def test_deps_install_unknown_extra_exits_2(monkeypatch, capsys) -> None:
@@ -58,7 +63,7 @@ def test_deps_install_unknown_extra_exits_2(monkeypatch, capsys) -> None:
         "smartrain.services.deps.optional_extras.install_optional_extras",
         lambda *_a, **_k: (_ for _ in ()).throw(ValueError("Unknown extras: aaa")),
     )
-    with pytest.raises(click.exceptions.Exit) as exc:
+    with pytest.raises(_CLI_EXIT) as exc:
         cli.cmd_deps_install(extra=["aaa"], all_extras=False, dry_run=False)
     err = capsys.readouterr().err
     assert exc.value.exit_code == 2

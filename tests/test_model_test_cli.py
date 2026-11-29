@@ -605,6 +605,10 @@ def test_model_test_cli_force_reruns_matching_existing_test_non_interactive(monk
 
     monkeypatch.setattr("smartrain.core.workflow_adapters.testing_runtime_api.run_native_format_backend", _fake_native)
     monkeypatch.setattr("smartrain.services.testing.model_test_cli_surface.has_matching_test_artifacts", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(
+        "smartrain.services.testing.model_test_cli_surface._check_onnx_format_preflight",
+        lambda _policy: (True, None),
+    )
 
     smartrain_test_main(["--workspace", str(tmp_path), "--run", str(run_dir), "--formats", "onnx", "--force", "-y"])
     out = capsys.readouterr().out
