@@ -140,6 +140,14 @@ def _run_with_coordination(
             raise typer.Exit(1) from exc
 
 
+def forwarded_ctx_args(ctx: typer.Context) -> list[str]:
+    """Return Typer ``ctx.args`` with an optional leading ``--`` separator removed."""
+    args = list(ctx.args)
+    if args and args[0] == "--":
+        return args[1:]
+    return args
+
+
 def _forward_analyze_command(
     ctx: typer.Context,
     subcommand: str,
@@ -172,7 +180,7 @@ def _forward_argparse_command(
     empty_args_mode: str = "help",
     ensure_scan: bool = False,
 ) -> None:
-    raw = list(prepend_args or []) + list(ctx.args)
+    raw = list(prepend_args or []) + forwarded_ctx_args(ctx)
     filtered, meta_stripped = strip_typer_meta_non_interactive_flags(raw)
     auto_scan_disabled = any(
         tok == "--no-auto-scan" or tok.startswith("--no-auto-scan=") for tok in raw

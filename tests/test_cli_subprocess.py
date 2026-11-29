@@ -100,7 +100,6 @@ HELP_MATRIX: list[list[str]] = [
 NO_ARGS_USAGE_CASES: list[str] = [
     "queue",
     "registry",
-    "scan",
     "merge",
     "fusion",
     "split",
@@ -119,6 +118,20 @@ NO_ARGS_USAGE_CASES: list[str] = [
     "orient",
     "providers",
     "deps",
+]
+
+# Minimal argv that must reach argparse (not Typer stub-help / false usage).
+# allowed_codes: nonzero incomplete/error is OK; bare usage+0 on valid args is not.
+MINIMAL_INVOKE_MATRIX: list[tuple[list[str], set[int]]] = [
+    (["queue", "clear", "-y"], {0}),
+    (["queue", "clear", "--yes"], {0}),
+    (["model", "release", "--run", "missing-run"], {1, 2}),
+    (["analyze", "all", "--baseline", "missing", "--profile", "speed"], {1, 2}),
+    (["heatmap", "--model", "missing.pt", "--source", "missing.jpg"], {1, 2}),
+    # rotate may still exit 0 on hard-fail today; assert forwarding (no usage) instead.
+    (["rotate", "--dataset", "missing", "--angle", "90"], {0, 1, 2}),
+    (["migrate", "unified", "--mode", "dry-run"], {0, 1, 2}),
+    (["inference", "--weights", "missing.pt", "--source-dir", "missing"], {1, 2}),
 ]
 
 
@@ -376,6 +389,52 @@ def test_command_without_args_shows_help(cmd: str, subprocess_env: dict[str, str
     out = (r.stdout or "") + (r.stderr or "")
     assert r.returncode == 0, out
     assert "usage:" in out.lower()
+
+
+def test_scan_without_args_invokes_indexing(
+    subprocess_env: dict[str, str],
+    tmp_path: Path,
+) -> None:
+    deploy_workspace(str(tmp_path))
+    raw = tmp_path / "raw_data" / "ds_scan_zero"
+    (raw / "images").mkdir(parents=True)
+    (raw / "labels").mkdir(parents=True)
+    (raw / "images" / "a.jpg").write_bytes(b"\x00")
+    (raw / "labels" / "a.txt").write_text("0 0.5 0.5 0.1 0.1\n", encoding="utf-8")
+    (raw / "data.yaml").write_text("nc: 1\nnames: ['bee']\n", encoding="utf-8")
+    env = dict(subprocess_env)
+    env[WORKSPACE_ENV_VAR] = str(tmp_path.resolve())
+    r = _run(["scan"], cwd=tmp_path, env=env)
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode == 0, out
+    assert "usage:" not in out.lower()
+    info = tmp_path / "datasets" / "datasets_info.json"
+    if not info.is_file():
+        info = tmp_path / "datasets_info.json"
+    assert info.is_file(), out
+    payload = json.loads(info.read_text(encoding="utf-8"))
+    assert isinstance(payload, dict) and len(payload) >= 1, out
+    assert "ds_scan_zero" in payload or "Added datasets" in out
+
+
+@pytest.mark.parametrize("argv,allowed", MINIMAL_INVOKE_MATRIX)
+def test_minimal_invoke_matrix_forwards_args(
+    argv: list[str],
+    allowed: set[int],
+    subprocess_env: dict[str, str],
+    tmp_path: Path,
+) -> None:
+    deploy_workspace(str(tmp_path))
+    env = dict(subprocess_env)
+    env[WORKSPACE_ENV_VAR] = str(tmp_path.resolve())
+    r = _run(argv, cwd=tmp_path, env=env)
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode in allowed, f"argv={argv} rc={r.returncode}\n{out}"
+    # Valid/incomplete forwarded args must not look like a Typer-only stub help page.
+    if "Show this message and exit" in out and "Options:" in out and "usage:" not in out.lower():
+        raise AssertionError(f"Typer stub help leaked for argv={argv}\n{out}")
+    if r.returncode == 0:
+        assert "unrecognized arguments" not in out.lower(), out
 
 
 def test_analyze_no_subcommand_requires_tty(subprocess_env: dict[str, str], tmp_path: Path) -> None:

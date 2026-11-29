@@ -37,6 +37,7 @@ from smartrain.cli_entrypoints.cli_forwarding import (
     _interactive_flag_env,
     _invoke_module_main,
     _is_detection_model_alias,
+    forwarded_ctx_args,
 )
 from smartrain.cli_entrypoints.help_texts import (
     ARGPARSE_HELP_EXAMPLES,
@@ -211,7 +212,7 @@ def cmd_scan(ctx: typer.Context) -> None:
         module="smartrain.workflows.datasets.datasets_entry",
         build_parser=build_datasets_json_arg_parser,
         prog="smartrain scan",
-        empty_args_mode="invoke_if_tty_else_help",
+        empty_args_mode="invoke",
     )
 
 
@@ -653,34 +654,54 @@ queue_app = plain_sub_typer(
 )
 
 
-@queue_app.command("list", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@queue_app.command(
+    "list",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_queue_list(ctx: typer.Context) -> None:
     """List queued training tasks and statuses."""
-    _invoke_module_main("smartrain.workflows.queue.training_queue_cli", ["list", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.queue.training_queue_cli", ["list", *forwarded_ctx_args(ctx)])
 
 
-@queue_app.command("add", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@queue_app.command(
+    "add",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_queue_add(ctx: typer.Context) -> None:
     """Add a training command to queue."""
-    _invoke_module_main("smartrain.workflows.queue.training_queue_cli", ["add", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.queue.training_queue_cli", ["add", *forwarded_ctx_args(ctx)])
 
 
-@queue_app.command("remove", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@queue_app.command(
+    "remove",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_queue_remove(ctx: typer.Context) -> None:
     """Remove a queued task by id."""
-    _invoke_module_main("smartrain.workflows.queue.training_queue_cli", ["remove", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.queue.training_queue_cli", ["remove", *forwarded_ctx_args(ctx)])
 
 
-@queue_app.command("clear", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@queue_app.command(
+    "clear",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_queue_clear(ctx: typer.Context) -> None:
     """Remove all tasks from queue."""
-    _invoke_module_main("smartrain.workflows.queue.training_queue_cli", ["clear", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.queue.training_queue_cli", ["clear", *forwarded_ctx_args(ctx)])
 
 
-@queue_app.command("run", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@queue_app.command(
+    "run",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_queue_run_sub(ctx: typer.Context) -> None:
     """Run queue executor through queue subcommand."""
-    _invoke_module_main("smartrain.workflows.queue.training_queue_cli", ["run", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.queue.training_queue_cli", ["run", *forwarded_ctx_args(ctx)])
 
 
 def _queue_group_callback(ctx: typer.Context) -> None:
@@ -730,46 +751,74 @@ registry_app = plain_sub_typer(
 )
 
 
-@registry_app.command("runs-list", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@registry_app.command(
+    "runs-list",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_registry_runs_list(ctx: typer.Context) -> None:
     """List runs in workspace runs/."""
-    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["runs-list", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["runs-list", *forwarded_ctx_args(ctx)])
 
 
-@registry_app.command("runs-info", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@registry_app.command(
+    "runs-info",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_registry_runs_info(ctx: typer.Context) -> None:
     """Show training_info and key paths for a run."""
-    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["runs-info", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["runs-info", *forwarded_ctx_args(ctx)])
 
 
-@registry_app.command("runs-metrics", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@registry_app.command(
+    "runs-metrics",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_registry_runs_metrics(ctx: typer.Context) -> None:
     """Show metrics files for a run."""
-    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["runs-metrics", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["runs-metrics", *forwarded_ctx_args(ctx)])
 
 
-@registry_app.command("models-add", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@registry_app.command(
+    "models-add",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_registry_models_add(ctx: typer.Context) -> None:
     """Promote model artifact from run into models/."""
-    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["models-add", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["models-add", *forwarded_ctx_args(ctx)])
 
 
-@registry_app.command("models-list", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@registry_app.command(
+    "models-list",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_registry_models_list(ctx: typer.Context) -> None:
     """List promoted models in models/."""
-    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["models-list", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["models-list", *forwarded_ctx_args(ctx)])
 
 
-@registry_app.command("models-info", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@registry_app.command(
+    "models-info",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_registry_models_info(ctx: typer.Context) -> None:
     """Show model manifest for a promoted model."""
-    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["models-info", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["models-info", *forwarded_ctx_args(ctx)])
 
 
-@registry_app.command("models-remove", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@registry_app.command(
+    "models-remove",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_registry_models_remove(ctx: typer.Context) -> None:
     """Remove a promoted model from models/."""
-    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["models-remove", *list(ctx.args)])
+    _invoke_module_main("smartrain.workflows.registry.registry_cli", ["models-remove", *forwarded_ctx_args(ctx)])
 
 
 def _registry_group_callback(ctx: typer.Context) -> None:
@@ -796,24 +845,40 @@ providers_app = plain_sub_typer(
 )
 
 
-@providers_app.command("install", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@providers_app.command(
+    "install",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_providers_install(ctx: typer.Context) -> None:
-    _invoke_module_main("smartrain.providers.cli", ["install", *list(ctx.args)])
+    _invoke_module_main("smartrain.providers.cli", ["install", *forwarded_ctx_args(ctx)])
 
 
-@providers_app.command("uninstall", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@providers_app.command(
+    "uninstall",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_providers_uninstall(ctx: typer.Context) -> None:
-    _invoke_module_main("smartrain.providers.cli", ["uninstall", *list(ctx.args)])
+    _invoke_module_main("smartrain.providers.cli", ["uninstall", *forwarded_ctx_args(ctx)])
 
 
-@providers_app.command("status", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@providers_app.command(
+    "status",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_providers_status(ctx: typer.Context) -> None:
-    _invoke_module_main("smartrain.providers.cli", ["status", *list(ctx.args)])
+    _invoke_module_main("smartrain.providers.cli", ["status", *forwarded_ctx_args(ctx)])
 
 
-@providers_app.command("doctor", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+@providers_app.command(
+    "doctor",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
 def cmd_providers_doctor(ctx: typer.Context) -> None:
-    _invoke_module_main("smartrain.providers.cli", ["doctor", *list(ctx.args)])
+    _invoke_module_main("smartrain.providers.cli", ["doctor", *forwarded_ctx_args(ctx)])
 
 
 def _providers_group_callback(ctx: typer.Context) -> None:
@@ -950,6 +1015,7 @@ analyze_app = plain_sub_typer(
     "all",
     short_help="Interactive full analysis orchestrator.",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
 )
 def cmd_analyze_all(ctx: typer.Context) -> None:
     """Run end-to-end analysis session and build report artifacts."""
@@ -960,6 +1026,7 @@ def cmd_analyze_all(ctx: typer.Context) -> None:
     "scan",
     short_help="List runs and basic metadata.",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
 )
 def cmd_analyze_scan(ctx: typer.Context) -> None:
     """List available runs and basic metadata.
@@ -976,6 +1043,7 @@ def cmd_analyze_scan(ctx: typer.Context) -> None:
     "export-table",
     short_help="Export summary CSV across runs.",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
 )
 def cmd_analyze_export_table(ctx: typer.Context) -> None:
     """Export summary table (CSV) across runs.
@@ -992,6 +1060,7 @@ def cmd_analyze_export_table(ctx: typer.Context) -> None:
     "compare",
     short_help="Compare selected runs and generate artifacts.",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
 )
 def cmd_analyze_compare(ctx: typer.Context) -> None:
     """Compare selected runs and generate comparison artifacts.
@@ -1008,6 +1077,7 @@ def cmd_analyze_compare(ctx: typer.Context) -> None:
     "pr-curves",
     short_help="Build PR curves for a runs group.",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
 )
 def cmd_analyze_pr_curves(ctx: typer.Context) -> None:
     """Generate PR curves for all models in a runs group.
@@ -1024,6 +1094,7 @@ def cmd_analyze_pr_curves(ctx: typer.Context) -> None:
     "inference-benchmark",
     short_help="Benchmark inference speed across models.",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
 )
 def cmd_analyze_inference_benchmark(ctx: typer.Context) -> None:
     """Benchmark inference speed across models in runs group.
@@ -1040,6 +1111,7 @@ def cmd_analyze_inference_benchmark(ctx: typer.Context) -> None:
     "inference-plot",
     short_help="Plot chart from benchmark CSV.",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
 )
 def cmd_analyze_inference_plot(ctx: typer.Context) -> None:
     """Build chart from inference benchmark CSV.
@@ -1056,6 +1128,7 @@ def cmd_analyze_inference_plot(ctx: typer.Context) -> None:
     "test-metrics-plot",
     short_help="Plot test metrics from CSV files.",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
 )
 def cmd_analyze_test_metrics_plot(ctx: typer.Context) -> None:
     _forward_analyze_command(ctx, "test-metrics-plot", prog="smartrain analyze test-metrics-plot")
@@ -1065,6 +1138,7 @@ def cmd_analyze_test_metrics_plot(ctx: typer.Context) -> None:
     "leaderboard",
     short_help="Rank runs by composite score.",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
 )
 def cmd_analyze_leaderboard(ctx: typer.Context) -> None:
     """Build leaderboard CSV from run metrics.

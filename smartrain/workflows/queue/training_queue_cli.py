@@ -224,6 +224,13 @@ def build_queue_cli_arg_parser() -> argparse.ArgumentParser:
     p_rem.set_defaults(func=cmd_remove)
 
     p_clear = sub.add_parser("clear", parents=[common], help="Delete all tasks")
+    p_clear.add_argument(
+        "-y",
+        "--yes",
+        "--non-interactive",
+        action="store_true",
+        help="Accepted for CLI consistency; clear does not prompt",
+    )
     p_clear.set_defaults(func=cmd_clear)
 
     p_run = sub.add_parser("run", parents=[common], help="Start queue executor")
