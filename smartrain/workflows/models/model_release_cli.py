@@ -58,6 +58,13 @@ def build_model_release_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="One-line comment for the released model (optional; empty string allowed)",
     )
+    p.add_argument(
+        "-y",
+        "--yes",
+        "--non-interactive",
+        action="store_true",
+        help="Do not prompt for confirmation",
+    )
     return p
 
 
