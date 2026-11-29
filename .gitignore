@@ -28,3 +28,6 @@ dist/
 .mypy_cache/
 .ruff_cache/
 
+# Local multi-host verify workspaces, logs, and scratch (tracked reports stay if already committed)
+verification-artifacts/
+
