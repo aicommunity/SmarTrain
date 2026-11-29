@@ -204,10 +204,58 @@ def test_smartrain_shell_completion_lists_commands(subprocess_env: dict[str, str
 
 
 def test_smartrain_show_completion_smoke(subprocess_env: dict[str, str], tmp_path: Path) -> None:
-    r = _run(["--show-completion"], cwd=tmp_path, env=subprocess_env)
+    env = dict(subprocess_env)
+    # Headless/CI shells are often undetectable; pin bash so Typer can emit a script.
+    env["SHELL"] = "/bin/bash"
+    r = _run(["--show-completion"], cwd=tmp_path, env=env)
     out = (r.stdout or "") + (r.stderr or "")
     assert r.returncode == 0, out
     assert "smartrain" in out
+
+
+def test_sanitize_powershell_completion_removes_spaced_env_names() -> None:
+    from smartrain.core.runtime.completion_autoinstall import (
+        safe_complete_var,
+        sanitize_powershell_completion_text,
+    )
+
+    broken = (
+        'Import-Module PSReadLine\n'
+        '$Env:_PYTHON _M SMARTRAIN_COMPLETE = "complete_powershell"\n'
+        "python -m smartrain | ForEach-Object {\n"
+        "    $commandArray = $_ -Split \":::\"\n"
+        "}\n"
+        "Register-ArgumentCompleter -Native -CommandName python -m smartrain "
+        "-ScriptBlock $scriptblock\n"
+    )
+    fixed = sanitize_powershell_completion_text(broken)
+    assert "$Env:_PYTHON _M" not in fixed
+    assert "$Env:_PYTHON_M_SMARTRAIN_COMPLETE" in fixed
+    assert "python -m smartrain |" not in fixed
+    assert "smartrain |" in fixed
+    assert "-CommandName smartrain" in fixed
+    assert safe_complete_var("python -m smartrain") == "_PYTHON_M_SMARTRAIN_COMPLETE"
+    assert safe_complete_var("smartrain") == "_SMARTRAIN_COMPLETE"
+
+
+def test_repair_powershell_profile_rewrites_broken_env(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from smartrain.core.runtime import completion_autoinstall as ca
+
+    docs = tmp_path / "Documents" / "WindowsPowerShell"
+    docs.mkdir(parents=True)
+    profile = docs / "Microsoft.PowerShell_profile.ps1"
+    profile.write_text(
+        '$Env:_PYTHON _M SMARTRAIN_COMPLETE = "complete_powershell"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(ca, "powershell_profile_paths", lambda: [profile])
+    assert ca.repair_powershell_profile(profile) is True
+    text = profile.read_text(encoding="utf-8")
+    assert "$Env:_PYTHON _M" not in text
+    assert "$Env:_PYTHON_M_SMARTRAIN_COMPLETE" in text
+    assert ca.repair_powershell_profile(profile) is False
 
 
 def test_smartrain_auto_completion_attempt_writes_state(
