@@ -6,7 +6,7 @@ The document describes the minimal steps to get started with `smartrain` from so
 
 ## Requirements
 
-- Python `3.10+`
+- Python **3.10–3.13** (tested). Python 3.14 may work, but some dependency wheels (e.g. `click`/`torch`) are still uneven — prefer 3.12/3.13.
 
 ## Installation from source
 

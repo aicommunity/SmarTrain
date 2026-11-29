@@ -589,14 +589,14 @@ def main(argv=None) -> None:
     interactive_allowed = is_interactive_allowed(argv)
     if args.dataset is None and not interactive_allowed:
         print("[ERROR] Incomplete arguments: specify --dataset.")
-        return
+        sys.exit(2)
     interactive_used = False
     root = resolve_workspace_root(args.workspace)
     layout = WorkspaceLayout(root)
     catalog = load_datasets_catalog(layout)
     if not catalog:
         print(EMPTY_DATASETS_INFO_MESSAGE)
-        return
+        sys.exit(2)
 
     interactive_used = try_prompt_dataset_interactive(
         args=args,
@@ -605,13 +605,13 @@ def main(argv=None) -> None:
     )
     if not args.dataset:
         print("[ERROR] Incomplete arguments: specify --dataset.")
-        return
+        sys.exit(2)
     if args.dataset not in catalog:
         print(f"[ERROR] Unknown dataset: {args.dataset}")
-        return
+        sys.exit(2)
     if args.method == "reference" and not args.reference:
         print("[ERROR] At least one --reference is needed.")
-        return
+        sys.exit(2)
     replay_cmd = None
     if interactive_used:
         replay_cmd = build_non_interactive_command("orient", parser, args)
@@ -621,7 +621,7 @@ def main(argv=None) -> None:
     structure = str(entry.get("structure", "split"))
     if structure == "cvat11":
         print("[ERROR] structure=cvat11 is not supported for orient (by agreement we only work with datasets/without cvat11).")
-        return
+        sys.exit(2)
 
     src_root = resolve_dataset_root_for_entry(
         args.dataset,
@@ -640,7 +640,7 @@ def main(argv=None) -> None:
     )
     if not buckets:
         print("[ERROR] No images/labels pairs were found in the dataset.")
-        return
+        sys.exit(2)
     refs = _load_references([str(p) for p in args.reference]) if args.method == "reference" else []
     rotnet_model = None
     rotnet_device = None
@@ -651,7 +651,7 @@ def main(argv=None) -> None:
         all_images = _iter_dataset_images(buckets)
         if not all_images:
             print("[ERROR] There are no images in the dataset for RotNet training/inference.")
-            return
+            sys.exit(2)
         rotnet_model, rotnet_device, rotnet_image_size, rotnet_model_path = _train_or_load_rotnet(
             args,
             src_root=src_root,

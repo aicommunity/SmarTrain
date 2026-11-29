@@ -7,7 +7,7 @@ import json
 import os
 import shutil
 import traceback
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -324,7 +324,7 @@ def _run_external_provider_flow(
     )
     try:
         marker = {
-            "created_at": datetime.utcnow().isoformat() + "Z",
+            "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "provider": {"type": "external", "id": external_provider},
             "model": model_version,
             "dataset_path": data,

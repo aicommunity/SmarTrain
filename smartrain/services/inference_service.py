@@ -6,7 +6,7 @@ import argparse
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -546,7 +546,7 @@ def run_inference_job(args: argparse.Namespace, layout: WorkspaceLayout) -> tupl
                 + f"for {capability_gap_images} images (task={task_type}); degraded contract applied."
             )
         external_report = {
-            "created_at": datetime.utcnow().isoformat() + "Z",
+            "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "task_type": task_type,
             "workspace": {"root_absolute": layout.root},
             "model": {

@@ -10,7 +10,10 @@
 smartrain train --data my_dataset -y
 smartrain train --data my_seg_dataset --task segment --model yolo11s-seg.pt -y
 smartrain train --test-only --model-dir /path/to/run --data /path/to/dataset
+smartrain train --data my_dataset --model yolo11n.pt --epochs 1 --img-size 640 --batch 8 -y
 ```
+
+Флаг размера изображения в CLI: `--img-size` (не Ultralytics-стиль `--imgsz`).
 
 ### Instance segmentation
 

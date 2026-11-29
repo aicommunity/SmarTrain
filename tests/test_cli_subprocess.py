@@ -106,7 +106,6 @@ NO_ARGS_USAGE_CASES: list[str] = [
     "augment",
     "balance",
     "prune",
-    "hash",
     "stats",
     "roi",
     "queue-run",
@@ -389,6 +388,53 @@ def test_command_without_args_shows_help(cmd: str, subprocess_env: dict[str, str
     out = (r.stdout or "") + (r.stderr or "")
     assert r.returncode == 0, out
     assert "usage:" in out.lower()
+
+
+def test_hash_without_args_exits_incomplete(
+    subprocess_env: dict[str, str],
+    tmp_path: Path,
+) -> None:
+    deploy_workspace(str(tmp_path))
+    env = dict(subprocess_env)
+    env[WORKSPACE_ENV_VAR] = str(tmp_path.resolve())
+    r = _run(["hash"], cwd=tmp_path, env=env)
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode == 2, out
+    assert "usage:" in out.lower()
+
+
+def test_orient_reference_without_reference_exits_nonzero(
+    subprocess_env: dict[str, str],
+    tmp_path: Path,
+) -> None:
+    deploy_workspace(str(tmp_path))
+    env = dict(subprocess_env)
+    env[WORKSPACE_ENV_VAR] = str(tmp_path.resolve())
+    # Minimal catalog entry so orient reaches the reference check.
+    ds = tmp_path / "datasets" / "ds_orient"
+    (ds / "images" / "train").mkdir(parents=True)
+    (ds / "labels" / "train").mkdir(parents=True)
+    (ds / "images" / "train" / "a.jpg").write_bytes(b"\x00")
+    (ds / "labels" / "train" / "a.txt").write_text("0 0.5 0.5 0.1 0.1\n", encoding="utf-8")
+    info = {
+        "ds_orient": {
+            "name": "ds_orient",
+            "structure": "split",
+            "classes": {"bee": 0},
+            "path": "datasets/ds_orient",
+        }
+    }
+    (tmp_path / "datasets" / "datasets_info.json").write_text(
+        json.dumps(info), encoding="utf-8"
+    )
+    r = _run(
+        ["orient", "--dataset", "ds_orient", "--method", "reference", "-y"],
+        cwd=tmp_path,
+        env=env,
+    )
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode != 0, out
+    assert "reference" in out.lower() or "ERROR" in out
 
 
 def test_scan_without_args_invokes_indexing(

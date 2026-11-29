@@ -535,6 +535,7 @@ def cmd_hash(ctx: typer.Context) -> None:
         module="smartrain.services.datasets.dataset_hash",
         build_parser=build_hash_arg_parser,
         prog="smartrain hash",
+        empty_args_mode="incomplete",
         ensure_scan=True,
     )
 

@@ -686,7 +686,7 @@ def main(argv=None):
     interactive_allowed = is_interactive_allowed(argv)
     if args.dataset is None and not interactive_allowed:
         print("[ERROR] Incomplete arguments: specify --dataset.")
-        return
+        sys.exit(2)
     provided_flags = _provided_flags(argv)
     _apply_preset_defaults(args, provided_flags)
     _apply_hybrid_aug_default_mode(args, provided_flags)
@@ -696,7 +696,7 @@ def main(argv=None):
     catalog = load_datasets_catalog(layout)
     if not catalog:
         print(EMPTY_DATASETS_INFO_MESSAGE)
-        return
+        sys.exit(2)
 
     interactive_used = try_prompt_dataset_interactive(
         args=args,
@@ -709,10 +709,10 @@ def main(argv=None):
     )
     if not args.dataset:
         print("[ERROR] Incomplete arguments: specify --dataset.")
-        return
+        sys.exit(2)
     if args.dataset not in catalog:
         print(f"[ERROR] Unknown dataset: {args.dataset}")
-        return
+        sys.exit(2)
     replay_cmd = None
     if interactive_used:
         replay_cmd = build_non_interactive_command("balance", parser, args)
@@ -731,19 +731,19 @@ def main(argv=None):
         unknown = [c for c in selected_classes if c not in class_map]
         if unknown:
             print(f"[ERROR] Unknown classes in the filter: {', '.join(unknown)}")
-            return
+            sys.exit(2)
     try:
         manual_class_multipliers = _parse_class_weight_multiplier(args.class_weight_multiplier)
     except ValueError as e:
         print(f"[ERROR] {e}")
-        return
+        sys.exit(2)
     unknown_multiplier_classes = [c for c in manual_class_multipliers if c not in class_map]
     if unknown_multiplier_classes:
         print(
             "[ERROR] Unknown classes in --class-weight-multiplier: "
             + ", ".join(sorted(unknown_multiplier_classes))
         )
-        return
+        sys.exit(2)
 
     src_root = resolve_dataset_root_for_entry(
         args.dataset, entry, workspace_root=layout.root, source_catalog_dir=layout.datasets, legacy_source_parent=layout.datasets
@@ -781,7 +781,7 @@ def main(argv=None):
 
     if not train_items:
         print("[ERROR] There is no train data for balancing in the source dataset.")
-        return
+        sys.exit(2)
 
     selected_pool = []
     for it in train_items:
@@ -1063,7 +1063,7 @@ def main(argv=None):
                 "[ERROR] balance: augment did not create the expected output dataset; "
                 "intermediate dataset left in place for recovery."
             )
-            return
+            sys.exit(2)
         if not bool(getattr(args, "keep_hybrid_intermediate", False)):
             try:
                 shutil.rmtree(out_dir)

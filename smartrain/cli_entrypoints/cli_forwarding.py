@@ -232,7 +232,8 @@ def _forward_argparse_command(
             _enhance_parser_help(parser)
             if hasattr(parser, "print_help"):
                 parser.print_help()
-            raise typer.Exit(0)
+            # ``incomplete``: usage for missing required args → nonzero exit.
+            raise typer.Exit(2 if empty_args_mode == "incomplete" else 0)
 
     if build_parser and any(tok in ("--help", "-h") for tok in filtered):
         parser = build_parser()

@@ -6,7 +6,7 @@ import platform
 import socket
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +30,7 @@ def _read_command_output(command: list[str]) -> str | None:
 
 def collect_environment_profile() -> dict[str, Any]:
     profile: dict[str, Any] = {
-        "created_at": datetime.utcnow().isoformat() + "Z",
+        "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "host": {
             "hostname": socket.gethostname(),
             "platform": platform.platform(),
