@@ -1615,6 +1615,12 @@ def cmd_rotate(ctx: typer.Context) -> None:
 
 def main() -> None:
     ensure_stdin_isatty_truthful()
+    # Windows consoles often default to a legacy code page; argparse help may include Unicode.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except Exception:
+            pass
     app()
 
 

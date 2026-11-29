@@ -217,9 +217,8 @@ def test_smartrain_shell_completion_lists_commands(subprocess_env: dict[str, str
 
 def test_smartrain_show_completion_smoke(subprocess_env: dict[str, str], tmp_path: Path) -> None:
     env = dict(subprocess_env)
-    # Headless/CI shells are often undetectable; pin bash so Typer can emit a script.
-    env["SHELL"] = "/bin/bash"
-    r = _run(["--show-completion"], cwd=tmp_path, env=env)
+    # Explicit shell name: Windows parent often detects as unsupported ``cmd``.
+    r = _run(["--show-completion", "bash"], cwd=tmp_path, env=env)
     out = (r.stdout or "") + (r.stderr or "")
     assert r.returncode == 0, out
     assert "smartrain" in out
