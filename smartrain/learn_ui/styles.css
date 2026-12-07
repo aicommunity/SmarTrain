@@ -1,0 +1,77 @@
+:root {
+  --bg: #f4f6f8;
+  --panel: #ffffff;
+  --ink: #1c2430;
+  --muted: #5b6775;
+  --accent: #0b6e4f;
+  --line: #d7dee7;
+  --danger: #9b1c1c;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: "Segoe UI", "IBM Plex Sans", sans-serif;
+  color: var(--ink);
+  background: linear-gradient(180deg, #e8eef5, var(--bg));
+  min-height: 100vh;
+}
+.topbar, .layout, .sidebar, main, .markdown, .log, textarea {
+  border: 1px solid var(--line);
+}
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+}
+.eyebrow { margin: 0; letter-spacing: 0.08em; font-size: 0.75rem; color: var(--muted); }
+h1, h2 { margin: 0.2rem 0; }
+.layout { display: grid; grid-template-columns: 280px 1fr; gap: 0; min-height: calc(100vh - 88px); }
+.sidebar { background: #f8fafc; padding: 1rem; overflow: auto; }
+.unit-list { display: flex; flex-direction: column; gap: 0.35rem; }
+.unit-list button {
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0.55rem 0.7rem;
+  cursor: pointer;
+}
+.unit-list button.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.unit-list .meta { display: block; color: var(--muted); font-size: 0.8rem; }
+main { background: var(--panel); padding: 1.25rem; overflow: auto; }
+.intro, .assignment { color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
+button {
+  background: var(--accent);
+  color: white;
+  border: 0;
+  padding: 0.55rem 0.9rem;
+  cursor: pointer;
+}
+#btn-stop, #btn-hint { background: #345; }
+.feedback { min-height: 1.4rem; }
+.feedback.error { color: var(--danger); }
+.editor-label { display: block; margin-top: 1rem; }
+textarea {
+  width: 100%;
+  min-height: 220px;
+  margin-top: 0.4rem;
+  font-family: Consolas, "Courier New", monospace;
+  padding: 0.75rem;
+}
+.log {
+  margin-top: 1rem;
+  background: #0f1720;
+  color: #d7e2ef;
+  padding: 0.75rem;
+  min-height: 120px;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+.markdown { padding: 0.75rem; background: #fbfcfd; white-space: pre-wrap; }
+.progress-count { color: var(--muted); font-weight: normal; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+}

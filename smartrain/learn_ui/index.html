@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="st-token" content="__ST_TOKEN__">
+  <title>SmarTrain — учебный помощник</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">SMART TRAIN LEARN</p>
+      <h1>Офлайн-курс YOLO и SmarTrain</h1>
+    </div>
+    <label class="track-picker">Маршрут
+      <select id="track">
+        <option value="operator">Operator · CLI</option>
+        <option value="engineer">Engineer · Ultralytics/Python</option>
+      </select>
+    </label>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <h2>Блоки <span id="progress-count" class="progress-count"></span></h2>
+      <nav id="units" class="unit-list"></nav>
+    </aside>
+    <main id="main">
+      <section id="lesson">
+        <h2 id="unit-title">Выберите блок</h2>
+        <p id="unit-intro" class="intro"></p>
+        <article id="markdown" class="markdown"></article>
+        <p id="assignment" class="assignment"></p>
+        <div class="actions">
+          <button id="btn-open" type="button">Открыть проект</button>
+          <button id="btn-run" type="button">Запуск</button>
+          <button id="btn-check" type="button">Проверка</button>
+          <button id="btn-hint" type="button">Подсказка</button>
+          <button id="btn-stop" type="button">Стоп</button>
+        </div>
+        <p id="feedback" class="feedback" role="status"></p>
+        <label class="editor-label">Код / заметки
+          <textarea id="editor" spellcheck="false"></textarea>
+        </label>
+        <button id="btn-save" type="button">Сохранить</button>
+        <pre id="log" class="log" aria-live="polite"></pre>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

@@ -24,6 +24,13 @@ dependencies = [
     "fpdf2>=2.7.0",
     "odfpy>=1.4.0",
     "pypandoc-binary>=1.14.0",
+    "tomli>=2.0.0; python_version < '3.11'",
+]
+
+[tool.setuptools.package-data]
+smartrain = [
+    "courses/**/*",
+    "learn_ui/*",
 ]
 
 [project.scripts]
@@ -53,6 +60,11 @@ export = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+    "learn: SmarTrain learn course unit/integration tests",
+    "learn_slow: learn checks that may train a tiny model",
+    "learn_gpu: learn checks that require CUDA",
+]
 filterwarnings = [
     "ignore:Error fetching version info:UserWarning:albumentations\\.check_version",
     "ignore:ShiftScaleRotate is a special case of Affine transform\\. Please use Affine transform instead\\.:UserWarning:albumentations\\.core\\.validation",

@@ -37,6 +37,14 @@ COMMANDS: dict[str, CommandHelp] = {
             "and run analysis. Useful for first-time orientation."
         ),
     ),
+    "learn": CommandHelp(
+        name="learn",
+        summary="Offline course: Ultralytics API basics and SmarTrain CLI pipeline.",
+        description=(
+            "Open the local learning helper or use subcommands list/start/check/ui. "
+            "Progress is stored under SmarTrain-Learn (or SMART_TRAIN_LEARN_ROOT)."
+        ),
+    ),
     "scan": CommandHelp(
         name="scan",
         summary="Discover raw_data sources and refresh datasets_info.json.",
@@ -316,7 +324,7 @@ COMMANDS: dict[str, CommandHelp] = {
 COMMAND_GROUPS: list[tuple[str, list[str]]] = [
     (
         "Workspace",
-        ["deploy", "info", "quickstart", "sync", "update"],
+        ["deploy", "info", "quickstart", "learn", "sync", "update"],
     ),
     (
         "Dataset catalog and preparation",

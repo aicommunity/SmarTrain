@@ -23,11 +23,23 @@ smartrain merge --dataset ds_a --dataset ds_b --classes "class_a,class_b"
 smartrain train --data 2026-01-01_12-00-00-merged --device 0 -y
 ```
 
+Offline learning course (Ultralytics basics + SmarTrain CLI):
+
+```bash
+smartrain learn doctor
+smartrain learn start ult_01_dataset
+smartrain learn check --device cpu
+smartrain learn ui
+```
+
+See [docs/ru/learn/first-run.md](docs/ru/learn/first-run.md).
+
 ## What's included
 
 - Single entry point: `smartrain` (module `smartrain.cli`).
 - Single-workspace model: `raw_data/`, `datasets/`, `runs/`, `analytics/`, `models/`, `inference/`, `tmp/`.
 - Pipeline support: `scan -> merge -> train -> analyze`.
+- Offline course: `smartrain learn` (CLI checks + local browser helper).
 - Additional tools: `queue`, `registry`, `dataset` (`report`, `rename`, `convert`), `model`, `normalize-data-yaml`, `migrate`, `migrate-models`, `clearml-upload`, `plot`, `sahi`, `heatmap`, `orient`, `rotate`, `vis`, `deps`.
 - Internal package layout is being cleaned up from a flat root into domain folders:
   - `smartrain/providers/*` for provider CLI/index/state internals

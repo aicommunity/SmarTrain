@@ -1,0 +1,8 @@
+path: REPLACE_ME
+train: train/images
+val: broken/images
+test: test/images
+nc: 2
+names:
+  - helmet
+  - vest

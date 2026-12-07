@@ -1,0 +1,50 @@
+[[units]]
+id = "lab_01_prep"
+title = "Лабораторная: prep (balance/augment)"
+category = "lab"
+duration_minutes = 25
+objective = "Применить balance или augment к demo-датасету."
+tracks = ["operator", "engineer"]
+source = "labs/lab_01_prep.md"
+starter = "starters/lab_01_prep"
+task = "lab_01_prep_practice"
+transfer_task = "lab_01_prep_transfer"
+transfer_prompt = "Проверьте выходной датасет после prep."
+skills = ["lab_prep"]
+operator_intro = "Запустите готовый prep-скрипт."
+engineer_intro = "Сравните balance vs augment по эффекту на объём."
+hints = ["Сначала выполните setup_workspace.py", "Затем python prep.py"]
+version = 1
+
+[[units]]
+id = "lab_02_knobs"
+title = "Лабораторная: epochs и imgsz"
+category = "lab"
+duration_minutes = 25
+objective = "Сравнить два коротких train с разными knobs."
+tracks = ["operator", "engineer"]
+source = "labs/lab_02_knobs.md"
+starter = "starters/lab_02_knobs"
+task = "lab_02_knobs_practice"
+transfer_task = "lab_02_knobs_transfer"
+transfer_prompt = "Должны существовать два каталога runs с весами."
+skills = ["lab_knobs"]
+operator_intro = "Прогоните compare_knobs.py."
+engineer_intro = "Зафиксируйте влияние imgsz на время/метрики toy-сета."
+version = 1
+
+[[units]]
+id = "project_capstone"
+title = "Итоговый проект"
+category = "project"
+duration_minutes = 45
+objective = "Собрать свой мини-пайплайн и кратко описать его."
+tracks = ["operator", "engineer"]
+source = "labs/project_capstone.md"
+starter = "starters/project_capstone"
+task = "project_capstone_review"
+check_level = "transfer"
+skills = ["project"]
+operator_intro = "Обучите модель любым путём и заполните README."
+engineer_intro = "Свяжите Ultralytics API и/или SmarTrain CLI в одном отчёте."
+version = 1

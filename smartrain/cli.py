@@ -134,6 +134,24 @@ def cmd_quickstart() -> None:
     _print_en_quick_start()
 
 
+@app.command(
+    "learn",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+)
+def cmd_learn(ctx: typer.Context) -> None:
+    """Offline learning course: Ultralytics basics and SmarTrain workflows."""
+    from smartrain.workflows.learn import learn_cli
+
+    _forward_argparse_command(
+        ctx,
+        module="smartrain.workflows.learn.learn_cli",
+        build_parser=learn_cli.build_arg_parser,
+        prog="smartrain learn",
+        prepend_args=[],
+        empty_args_mode="invoke",
+    )
+
+
 @app.command("info")
 def cmd_info(
     provider: Annotated[

@@ -1,0 +1,174 @@
+"""CLI for smartrain learn."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
+from smartrain.services.learn import LEARN_NO_BROWSER_ENV
+from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
+from smartrain.services.learn.workspace import LearningError, LearningWorkspace, resolve_learn_root
+
+
+def _add_common(sp: argparse.ArgumentParser) -> None:
+    sp.add_argument("--root", default=None, help="Learn root directory (or SMART_TRAIN_LEARN_ROOT)")
+    sp.add_argument("--json", action="store_true", help="JSON output where applicable")
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    p = CliArgumentParser(prog="smartrain learn", description="Offline SmarTrain learning course")
+    _add_common(p)
+    sub = p.add_subparsers(dest="cmd")
+
+    list_p = sub.add_parser("list", help="List units for current track")
+    _add_common(list_p)
+    show = sub.add_parser("show", help="Show unit details")
+    _add_common(show)
+    show.add_argument("unit_id")
+    start = sub.add_parser("start", help="Create/open unit project")
+    _add_common(start)
+    start.add_argument("unit_id")
+    check = sub.add_parser("check", help="Run practice/transfer check")
+    _add_common(check)
+    check.add_argument("task_id", nargs="?", default=None)
+    check.add_argument("--device", default=None, help="cpu|0|cuda:0|auto")
+    hint = sub.add_parser("hint", help="Reveal next hint for current unit")
+    _add_common(hint)
+    track = sub.add_parser("track", help="Set route operator|engineer")
+    _add_common(track)
+    track.add_argument("name", choices=["operator", "engineer"])
+    seed = sub.add_parser("seed-demo", help="Seed demo dataset into a workspace")
+    _add_common(seed)
+    seed.add_argument("--workspace", default=None)
+    seed.add_argument("--force", action="store_true")
+    path_p = sub.add_parser("path", help="Print learn root")
+    _add_common(path_p)
+    doctor = sub.add_parser("doctor", help="Environment and catalog doctor")
+    _add_common(doctor)
+    status = sub.add_parser("status", help="Progress status")
+    _add_common(status)
+    ui = sub.add_parser("ui", help="Start local learning helper UI")
+    _add_common(ui)
+    ui.add_argument("--port", type=int, default=8765)
+    ui.add_argument("--no-browser", action="store_true")
+    ui.add_argument("--bind", default="127.0.0.1")
+    return p
+
+
+def _print(data, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    elif isinstance(data, dict):
+        for key, value in data.items():
+            print(f"{key}: {value}")
+    else:
+        print(data)
+
+
+def main(argv: list[str] | None = None) -> None:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    parser = build_arg_parser()
+    args = parser.parse_args(argv)
+    # Subparser defaults can shadow pre-command globals; prefer any non-empty root/json.
+    root = resolve_learn_root(getattr(args, "root", None))
+    ws = LearningWorkspace(root)
+    as_json = bool(args.json)
+    cmd = args.cmd
+
+    try:
+        if cmd is None or cmd == "status":
+            # Stage 2: bare `learn` with TTY opens UI unless disabled
+            if cmd is None and sys.stdin.isatty() and not as_json:
+                no_browser_env = (os.environ.get(LEARN_NO_BROWSER_ENV) or "").strip().lower() in {
+                    "1",
+                    "true",
+                    "yes",
+                    "on",
+                }
+                if not no_browser_env:
+                    from smartrain.services.learn.http_service import start_learning_ui
+
+                    start_learning_ui(ws, port=8765, open_browser=True, bind="127.0.0.1")
+                    return
+            _print(ws.status(), as_json)
+            return
+        if cmd == "list":
+            units = ws.list_units()
+            if as_json:
+                print(json.dumps(units, ensure_ascii=False, indent=2))
+            else:
+                for unit in units:
+                    flags = []
+                    if unit["mastered"]:
+                        flags.append("mastered")
+                    elif unit["completed"]:
+                        flags.append("completed")
+                    mark = f" [{', '.join(flags)}]" if flags else ""
+                    print(f"{unit['id']:24s} {unit['title']}{mark}")
+            return
+        if cmd == "show":
+            _print(ws.unit_view(args.unit_id), as_json)
+            return
+        if cmd == "start":
+            folder = ws.create_project(args.unit_id)
+            view = ws.unit_view(args.unit_id)
+            payload = {"project": str(folder), "unit": view}
+            if as_json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"Project: {folder}")
+                print(f"Task: {view.get('task_id')}")
+                if view.get("assignment"):
+                    print(view["assignment"][:500])
+            return
+        if cmd == "check":
+            result = ws.run_check(args.task_id, device=args.device)
+            if as_json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                print(f"learn.device={result.get('device')}")
+                print(f"task={result.get('task_id')} status={result.get('status')} ok={result.get('ok')}")
+                print(result.get("detail"))
+                if result.get("success"):
+                    print(result["success"])
+                if result.get("stderr_tail"):
+                    print(result["stderr_tail"][-400:])
+            raise SystemExit(0 if result.get("ok") or result.get("skipped") else 1)
+        if cmd == "hint":
+            _print(ws.reveal_hint(), as_json)
+            return
+        if cmd == "track":
+            _print(ws.set_track(args.name), as_json)
+            return
+        if cmd == "seed-demo":
+            target = Path(args.workspace).resolve() if args.workspace else Path.cwd()
+            path = seed_demo_into_workspace(target, force=bool(args.force))
+            _print({"seeded": str(path)}, as_json)
+            return
+        if cmd == "path":
+            _print({"root": str(root)}, as_json)
+            return
+        if cmd == "doctor":
+            doc = ws.doctor()
+            _print(doc, as_json)
+            raise SystemExit(0 if doc.get("ok") else 2)
+        if cmd == "ui":
+            from smartrain.services.learn.http_service import start_learning_ui
+
+            open_browser = not bool(args.no_browser)
+            if (os.environ.get(LEARN_NO_BROWSER_ENV) or "").strip().lower() in {"1", "true", "yes", "on"}:
+                open_browser = False
+            start_learning_ui(ws, port=int(args.port), open_browser=open_browser, bind=str(args.bind))
+            return
+        parser.print_help()
+    except LearningError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
+
+
+if __name__ == "__main__":
+    main()
