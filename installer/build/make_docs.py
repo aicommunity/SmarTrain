@@ -23,7 +23,7 @@ try:
 except ModuleNotFoundError:  # Python 3.10
     import tomli as tomllib
 
-from common import ROOT, fail, say, safe_relative
+from common import ROOT, safe_relative, say
 
 COURSE_ROOT = ROOT / "smartrain" / "courses"
 DOCS_MANIFEST = ROOT / "installer" / "docs.toml"
@@ -127,10 +127,12 @@ def build_source_map(manifest: dict) -> tuple[dict[str, str], list[dict]]:
 def _plain_html(value: str) -> str:
     class Text(HTMLParser):
         def __init__(self):
-            super().__init__(); self.parts: list[str] = []
+            super().__init__()
+            self.parts: list[str] = []
         def handle_data(self, data: str) -> None:
             self.parts.append(data)
-    parser = Text(); parser.feed(value)
+    parser = Text()
+    parser.feed(value)
     return " ".join(" ".join(parser.parts).split())
 
 
@@ -167,6 +169,11 @@ def _validate_output_links(out_dir: Path, *, pdfs_built: bool) -> None:
                 raise FileNotFoundError(f"broken generated HTML link: {page.relative_to(out_dir)} -> {value}")
 
 
+def _normalize_book_text(value: str) -> str:
+    # PDF text extraction omits inline Markdown delimiters such as backticks.
+    return " ".join(re.sub(r"`|\*{1,2}|~~", "", value).split())
+
+
 def _validate_books(manifest: dict, pages: list[tuple[str, str, str, str, str]], out_dir: Path) -> dict:
     try:
         from pypdf import PdfReader
@@ -189,9 +196,9 @@ def _validate_books(manifest: dict, pages: list[tuple[str, str, str, str, str]],
         if len(reader.pages) < 2:
             raise ValueError(f"PDF выглядит неполным: {pdf_path}")
         text = " ".join((page.extract_text() or "") for page in reader.pages)
-        normalized = " ".join(text.split())
+        normalized = _normalize_book_text(text)
         required_titles = [by_source[source] for source in sources if source in by_source]
-        missing_titles = [title for title in required_titles if " ".join(title.split()) not in normalized]
+        missing_titles = [title for title in required_titles if _normalize_book_text(title) not in normalized]
         if missing_titles:
             raise ValueError(f"В {pdf_name} отсутствуют разделы: {missing_titles}")
         if "\ufffd" in text:
@@ -389,6 +396,13 @@ def _build_search(out_dir: Path, entries: list[dict]) -> None:
         encoding="utf-8")
 
 
+def _book_chapter(title: str, body: str) -> str:
+    # Markdown pages already carry their own H1. Adding a separate book-level
+    # H1 duplicated every chapter title in the printed PDFs.
+    heading = "" if re.search(r"<h1(?:\s|>)", body, re.IGNORECASE) else f"<h1>{html.escape(title)}</h1>"
+    return f'<section class="chapter">{heading}{body}</section>'
+
+
 def _build_books(manifest: dict, pages: list[tuple[str, str, str, str, str]], out_dir: Path, *, skip_pdf: bool) -> None:
     books_dir = out_dir / "_print"
     books_dir.mkdir(parents=True, exist_ok=True)
@@ -416,7 +430,7 @@ def _build_books(manifest: dict, pages: list[tuple[str, str, str, str, str]], ou
                 path = (out_dir / prefix / url.split("#", 1)[0]).resolve()
                 return f'{attr}="{path.as_uri()}' + ("#" + url.split("#", 1)[1] if "#" in url else "") + '"'
             body_abs = re.sub(r'(src|href)="([^"]+)"', absolutize, body)
-            parts.append(f'<section class="chapter"><h1>{html.escape(chapter_title)}</h1>{body_abs}</section>')
+            parts.append(_book_chapter(chapter_title, body_abs))
         print_html = books_dir / ("user-guide.html" if key == "user_guide" else "learn.html")
         print_html.write_text(f'<!doctype html><html lang="ru"><meta charset="utf-8"><style>{CSS}</style><body>' +
                               "".join(parts) + "</body></html>", encoding="utf-8")

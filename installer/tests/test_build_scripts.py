@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -10,12 +11,13 @@ ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / "installer" / "build"
 sys.path.insert(0, str(BUILD))
 
-import version  # noqa: E402
 import common  # noqa: E402
-import build as installer_build  # noqa: E402
 import make_docs  # noqa: E402
 import make_notices  # noqa: E402
 import make_payload  # noqa: E402
+import version  # noqa: E402
+
+import build as installer_build  # noqa: E402
 
 
 def test_installer_version_matches_smartrain_package_metadata() -> None:
@@ -64,6 +66,25 @@ def test_offline_docs_include_english_legacy_and_all_course_pages() -> None:
     assert mapping["docs/ru/index.md"] == "index.html"
     assert len([source for source in mapping if source.startswith("smartrain/courses/")]) == 17
     assert len(units) == 17
+
+
+def test_printed_book_chapter_does_not_duplicate_markdown_h1() -> None:
+    chapter = make_docs._book_chapter("Нейросети и техническое зрение",
+                                      '<h1 id="neuro">Нейросети и техническое зрение</h1><p>Теория</p>')
+    assert len(re.findall(r"<h1(?:\s|>)", chapter, re.IGNORECASE)) == 1
+    assert chapter.startswith('<section class="chapter"><h1 id="neuro">')
+
+
+def test_printed_book_adds_heading_when_markdown_page_has_none() -> None:
+    chapter = make_docs._book_chapter("Раздел", "<p>Текст</p>")
+    assert len(re.findall(r"<h1(?:\s|>)", chapter, re.IGNORECASE)) == 1
+    assert "<h1>Раздел</h1>" in chapter
+
+
+def test_pdf_section_validation_ignores_inline_markdown_delimiters() -> None:
+    assert make_docs._normalize_book_text(
+        "Данные и версия: `training_metadata.json`"
+    ) == "Данные и версия: training_metadata.json"
 
 
 def test_russian_index_english_link_is_mapped(tmp_path: Path) -> None:
