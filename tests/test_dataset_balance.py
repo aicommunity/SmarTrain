@@ -51,6 +51,47 @@ def _prepare_workspace_tiny(tmp_path: Path) -> None:
     scan_main(["--workspace", str(tmp_path)])
 
 
+def _prepare_imbalanced_workspace(tmp_path: Path) -> Path:
+    deploy_workspace(str(tmp_path))
+    raw = tmp_path / "raw_data" / "ds_imbalanced"
+    for split in ("train", "val", "test"):
+        (raw / split / "images").mkdir(parents=True, exist_ok=True)
+        (raw / split / "labels").mkdir(parents=True, exist_ok=True)
+    for index in range(20):
+        class_id = 0 if index < 18 else 1
+        stem = f"train_{index:02d}"
+        image_path = raw / "train" / "images" / f"{stem}.jpg"
+        Image.new("RGB", (32, 24), color=(index * 7 % 255, index * 11 % 255, index * 13 % 255)).save(
+            image_path, format="JPEG", quality=90
+        )
+        (raw / "train" / "labels" / f"{stem}.txt").write_text(
+            f"{class_id} 0.5 0.5 0.2 0.2\n", encoding="utf-8"
+        )
+    for split, index_base in (("val", 40), ("test", 50)):
+        for class_id in (0, 1):
+            stem = f"{split}_{class_id}"
+            Image.new(
+                "RGB", (32, 24), color=(index_base + class_id, 80 + class_id, 120 + class_id)
+            ).save(raw / split / "images" / f"{stem}.jpg", format="JPEG", quality=90)
+            (raw / split / "labels" / f"{stem}.txt").write_text(
+                f"{class_id} 0.5 0.5 0.2 0.2\n", encoding="utf-8"
+            )
+    (raw / "data.yaml").write_text("nc: 2\nnames: ['helmet', 'vest']\n", encoding="utf-8")
+    scan_main(["--workspace", str(tmp_path)])
+    return raw
+
+
+def _count_label_rows(labels_dir: Path) -> dict[int, int]:
+    counts: dict[int, int] = {}
+    for label in labels_dir.glob("*.txt"):
+        for line in label.read_text(encoding="utf-8").splitlines():
+            fields = line.split()
+            if fields:
+                class_id = int(fields[0])
+                counts[class_id] = counts.get(class_id, 0) + 1
+    return counts
+
+
 def _source_key_from_output_name(name: str) -> str:
     stem = Path(name).stem
     stem = re.sub(r"_\d+$", "", stem)
@@ -78,6 +119,38 @@ def test_balance_creates_new_dataset_and_passport(tmp_path: Path) -> None:
     info = json.loads((tmp_path / "datasets" / "datasets_info.json").read_text(encoding="utf-8"))
     assert "ds_b_balanced" in info
     assert info["ds_b_balanced"]["data_path"] == "datasets/ds_b_balanced"
+
+
+def test_oversample_weights_rare_classes_and_preserves_eval_splits(tmp_path: Path) -> None:
+    raw = _prepare_imbalanced_workspace(tmp_path)
+    source_rare = _count_label_rows(raw / "train" / "labels")[1]
+    eval_before = {
+        split: {
+            "images": sorted(path.read_bytes() for path in (raw / split / "images").glob("*.*")),
+            "labels": sorted(path.read_bytes() for path in (raw / split / "labels").glob("*.txt")),
+        }
+        for split in ("val", "test")
+    }
+
+    balance_main(
+        [
+            "--workspace", str(tmp_path), "--dataset", "ds_imbalanced", "--strategy", "oversample",
+            "--target", "3.0", "--max-ratio", "8", "--max-repeat-per-image", "20",
+            "--seed", "23", "--output-name", "ds_imbalanced_over", "--emit-balance-report",
+        ]
+    )
+
+    out = tmp_path / "datasets" / "ds_imbalanced_over"
+    output_counts = _count_label_rows(out / "train" / "labels")
+    assert len(list((out / "train" / "images").glob("*.*"))) > 20
+    assert output_counts[1] > source_rare
+    for split, expected in eval_before.items():
+        eval_after = {
+            "images": sorted(path.read_bytes() for path in (out / split / "images").glob("*.*")),
+            "labels": sorted(path.read_bytes() for path in (out / split / "labels").glob("*.txt")),
+        }
+        assert eval_after == expected
+        assert _count_label_rows(out / split / "labels") == _count_label_rows(raw / split / "labels")
 
 
 def test_balance_name_increment_and_class_filter(tmp_path: Path) -> None:
