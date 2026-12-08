@@ -10,6 +10,24 @@ from smartrain.services.learn.demo_dataset import write_yolo_split_dataset
 pytestmark = pytest.mark.learn
 
 
+def test_json_metric_contract_rejects_non_finite_and_out_of_range_values(tmp_path) -> None:
+    from smartrain.services.learn.checking import _evaluate_static
+
+    report_path = tmp_path / "validation.json"
+    report_path.write_text('{"metrics":{"map50":0.72},"per_class":[{},{}]}', encoding="utf-8")
+    condition = {"kind": "json_number_between", "path": "validation.json",
+                 "json_path": "metrics.map50", "minimum": 0.0, "maximum": 1.0}
+    ok, detail = _evaluate_static(condition, tmp_path, {})
+    assert ok and "0.72" in detail
+    report_path.write_text('{"metrics":{"map50":NaN},"per_class":[{},{}]}', encoding="utf-8")
+    assert not _evaluate_static(condition, tmp_path, {})[0]
+    report_path.write_text('{"metrics":{"map50":1.01},"per_class":[{},{}]}', encoding="utf-8")
+    assert not _evaluate_static(condition, tmp_path, {})[0]
+    list_condition = {"kind": "json_list_length_gte", "path": "validation.json",
+                      "json_path": "per_class", "minimum": 2}
+    assert _evaluate_static(list_condition, tmp_path, {})[0]
+
+
 def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:
     ds = write_yolo_split_dataset(tmp_path, name="dataset")
     # reuse check ids by writing matching layout and calling low-level evaluate via dedicated tiny checks

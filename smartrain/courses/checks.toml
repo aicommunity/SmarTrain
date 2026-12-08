@@ -205,7 +205,7 @@ success = "nc=2 после правки классов."
 
 [[checks]]
 id = "ult_02_train_practice"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -214,46 +214,58 @@ expect_files = ["runs/detect/learn_train/weights/best.pt"]
 conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/learn_train/weights/best.pt" },
   { kind = "stdout_contains", expected = "TRAIN_IMGSZ=64" },
+  { kind = "yaml_path_equals", path = "runs/detect/learn_train/args.yaml", yaml_path = "imgsz", expected = 64 },
 ]
 success = "Обучение завершено, best.pt найден."
 
 [[checks]]
 id = "ult_02_train_transfer"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "train.py"
-script_args = ["--imgsz", "96"]
 timeout_sec = 900
 device = "auto"
 expect_files = ["runs/detect/learn_train/weights/best.pt"]
 conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/learn_train/weights/best.pt" },
   { kind = "stdout_contains", expected = "TRAIN_IMGSZ=96" },
+  { kind = "yaml_path_equals", path = "runs/detect/learn_train/args.yaml", yaml_path = "imgsz", expected = 96 },
 ]
 success = "Повторное обучение с другим imgsz прошло."
 
 [[checks]]
 id = "ult_03_val_practice"
-version = 1
-kind = "script_stdout_number_gte"
+version = 2
+kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
-prefix = "VAL_MAP="
-minimum = 0.0
-required_stdout = "VAL_IMGSZ=64"
-success = "Валидация завершилась и выдала числовую метрику mAP50."
+expect_files = ["runs/detect/learn_val/validation_report.json"]
+conditions = [
+  { kind = "json_path_equals", path = "runs/detect/learn_val/validation_report.json", json_path = "imgsz", expected = 64 },
+  { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.precision", minimum = 0.0, maximum = 1.0 },
+  { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.recall", minimum = 0.0, maximum = 1.0 },
+  { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50", minimum = 0.0, maximum = 1.0 },
+  { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50_95", minimum = 0.0, maximum = 1.0 },
+  { kind = "json_list_length_gte", path = "runs/detect/learn_val/validation_report.json", json_path = "per_class", minimum = 2 },
+]
+success = "Валидация сформировала четыре конечные метрики и результаты по классам."
 
 [[checks]]
 id = "ult_03_val_transfer"
-version = 1
-kind = "script_stdout_number_gte"
+version = 2
+kind = "script_and_artifacts"
 script = "val.py"
-script_args = ["--imgsz", "96"]
 timeout_sec = 600
-prefix = "VAL_MAP="
-minimum = 0.0
-required_stdout = "VAL_IMGSZ=96"
-success = "Валидация завершилась и выдала числовую метрику mAP50."
+expect_files = ["runs/detect/learn_val/validation_report.json"]
+conditions = [
+  { kind = "json_path_equals", path = "runs/detect/learn_val/validation_report.json", json_path = "imgsz", expected = 96 },
+  { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.precision", minimum = 0.0, maximum = 1.0 },
+  { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.recall", minimum = 0.0, maximum = 1.0 },
+  { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50", minimum = 0.0, maximum = 1.0 },
+  { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50_95", minimum = 0.0, maximum = 1.0 },
+  { kind = "json_list_length_gte", path = "runs/detect/learn_val/validation_report.json", json_path = "per_class", minimum = 2 },
+]
+success = "Валидация с изменённым imgsz сформировала четыре конечные метрики и результаты по классам."
 
 [[checks]]
 id = "ult_04_predict_practice"

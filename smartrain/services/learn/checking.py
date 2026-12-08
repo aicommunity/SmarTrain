@@ -190,6 +190,31 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             return False, f"missing {dotted}"
         ok = actual == expected
         return ok, f"{dotted}={actual!r}"
+    if kind == "json_number_between":
+        rel = str(check.get("path") or "")
+        dotted = str(check.get("json_path") or "")
+        data = _read_json(_safe_project_file(project, rel))
+        try:
+            actual = float(_json_path_get(data, dotted))
+        except (KeyError, TypeError, ValueError):
+            return False, f"{rel}:{dotted} отсутствует или не является числом"
+        minimum = float(check.get("minimum", -math.inf))
+        maximum = float(check.get("maximum", math.inf))
+        ok = math.isfinite(actual) and minimum <= actual <= maximum
+        return ok, f"{dotted}={actual:g}; ожидается число от {minimum:g} до {maximum:g}"
+    if kind == "json_list_length_gte":
+        rel = str(check.get("path") or "")
+        dotted = str(check.get("json_path") or "")
+        data = _read_json(_safe_project_file(project, rel))
+        try:
+            value = _json_path_get(data, dotted)
+        except KeyError:
+            return False, f"{rel}:{dotted} отсутствует"
+        minimum = int(check.get("minimum", 1))
+        if not isinstance(value, list):
+            return False, f"{dotted} должен быть списком"
+        ok = len(value) >= minimum
+        return ok, f"{dotted}: найдено {len(value)}, требуется не менее {minimum}"
     if kind == "dataset_valid":
         return _dataset_valid(project, str(check.get("dataset") or "dataset"))
     if kind == "dataset_config_valid":
