@@ -176,6 +176,14 @@ namespace SmarTrain.Setup
                 case 1: Show(2); break;
                 case 2:
                     if (rbExisting.Checked && cbPython.SelectedItem == null) return;
+                    if (s.Options.Action == "repair" && s.Report.Existing != null &&
+                        string.Equals(s.Report.Existing.ComputeProfile, "cuda", StringComparison.OrdinalIgnoreCase) &&
+                        !s.Report.CudaSupported)
+                    {
+                        MessageBox.Show(this, "Для восстановления текущего CUDA-профиля нужен совместимый NVIDIA GPU и драйвер. Чтобы переключиться на CPU, запустите установщик с /action=modify.",
+                            Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
                     if (s.Options.Compute == "cuda" && !s.Report.CudaSupported)
                     {
                         MessageBox.Show(this, s.Report.CudaReason, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -200,15 +208,18 @@ namespace SmarTrain.Setup
 
         void PageWelcome()
         {
-            SetHeader("SmarTrain " + BuildVersion.Text, "Учебный виртуальный компьютер для тех, кто учится программировать");
-            var about = Para("SmarTrain — простой компьютер внутри вашего компьютера. У него есть память, экран с "
-               + "текстовым и графическим режимами, клавиатура, мышь, звук и диск.\n\n"
-               + "Вы пишете обычные программы на Python и шаг за шагом проходите путь от первой буквы на экране "
-               + "до своей игры — понимая, как всё устроено внутри.\n\n"
-               + "Вместе с программой устанавливаются локальный учебный помощник, уроки, примеры (например, «Змейка»), редактор и документация.", 0);
+            string actionTitle = s.Options.Action == "repair" ? "Восстановление установки SmarTrain"
+                : s.Options.Action == "modify" ? "Изменение установки SmarTrain"
+                : "Установка SmarTrain";
+            SetHeader(actionTitle + " " + BuildVersion.Text, "Среда для обучения и разработки систем технического зрения");
+            var about = Para("SmarTrain объединяет инструменты командной строки для подготовки данных, обучения, проверки "
+               + "и анализа моделей компьютерного зрения с локальным интерактивным курсом.\n\n"
+               + "Курс открывается в браузере и включает теорию, практические задания и проверку решений. В комплект входят "
+               + "закреплённая учебная модель YOLO, документация и изолированное окружение Python.\n\n"
+               + "Папки Workspace и Learn хранятся отдельно от программы и остаются при обновлении или удалении.", 0);
             var net = Para(s.IsLite
-                    ? "Нужные файлы (около 60 МБ) будут скачаны из интернета."
-                    : "Интернет для установки не нужен.", 0, 0, Color.DimGray);
+                    ? "Lite получит общий комплект и выбранный профиль CPU/CUDA из локального источника, кэша или интернета. Размер выбранного профиля показан на следующем шаге."
+                    : "Full включает профили CPU и CUDA; при установке будет использоваться только выбранный профиль. Интернет для установки не нужен.", 0, 0, Color.DimGray);
             net.Top = about.Bottom + D(18);
             Para("Нажмите «Далее», чтобы продолжить.", 0, 0, Color.DimGray).Top = net.Bottom + D(6);
         }
@@ -295,7 +306,7 @@ namespace SmarTrain.Setup
             if (suitable.Count == 0)
             {
                 rbExisting.Enabled = cbPython.Enabled = false;
-                SetText(info, "Подходящий Python (3.10 или новее, 64 бит) не найден.");
+                SetText(info, "Подходящий CPython 3.13 x64 не найден.");
             }
             else
             {
@@ -328,9 +339,15 @@ namespace SmarTrain.Setup
             string selectedCompute = s.Options.Compute == "auto"
                 ? (s.Report.Existing != null ? s.Report.Existing.ComputeProfile : s.Report.RecommendedCompute)
                 : s.Options.Compute;
-            if (selectedCompute == "cuda" && !s.Report.CudaSupported) selectedCompute = "cpu";
+            if (selectedCompute == "cuda" && !s.Report.CudaSupported && s.Options.Action != "repair") selectedCompute = "cpu";
             rbCpu.Checked = selectedCompute != "cuda";
             rbCuda.Checked = selectedCompute == "cuda";
+            if (s.Options.Action == "repair")
+            {
+                rbOwn.Enabled = rbExisting.Enabled = cbPython.Enabled = false;
+                rbCpu.Enabled = selectedCompute == "cpu";
+                rbCuda.Enabled = selectedCompute == "cuda" && s.Report.CudaSupported;
+            }
         }
 
         string ProfileSizeText(string profile)
@@ -389,7 +406,8 @@ namespace SmarTrain.Setup
             if (s.Report.Existing != null)
                 Below(Para("Найдена версия " + s.Report.Existing.Version + ". Она будет заменена, только если оставить ту же папку программы; ваши работы останутся.",
                      0, 0, Color.DarkGreen), menuText, 8);
-            next.Text = "Установить";
+            next.Text = s.Options.Action == "repair" ? "Восстановить"
+                : s.Options.Action == "modify" ? "Изменить" : "Установить";
         }
 
         void Browse(TextBox tb)
@@ -419,8 +437,8 @@ namespace SmarTrain.Setup
                 ProgramDir = dir,
                 AllUsers = chkAllUsers.Checked,
                 UserDir = chkAllUsers.Checked ? null : NullIfDefault(tbUser.Text.Trim()),
-                WorkspaceDir = NullIfDefaultPath(s.Options.WorkspaceDir),
-                LearnDir = NullIfDefaultPath(s.Options.LearnDir),
+                WorkspaceDir = NullIfDefaultPath(s.Options.WorkspaceDir ?? (s.Report.Existing == null ? null : s.Report.Existing.WorkspacePath)),
+                LearnDir = NullIfDefaultPath(s.Options.LearnDir ?? (s.Report.Existing == null ? null : s.Report.Existing.LearnPath)),
                 ComputeProfile = rbCuda.Checked ? "cuda" : "cpu",
                 DesktopMain = chkDesktopMain.Checked,
                 DesktopLearn = chkDesktopLearn.Checked,
@@ -430,6 +448,12 @@ namespace SmarTrain.Setup
                 RegisterArp = !s.Options.NoArp,
                 Quiet = s.Options.Quiet,
             };
+            string actionError = s.ValidateAction(plan);
+            if (actionError != null)
+            {
+                MessageBox.Show(this, actionError, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
             // те же решения — в параметры (для повторного запуска с правами или полного установщика)
             s.Options.Mode = plan.OwnPython ? "own" : "existing";
             s.Options.Python = plan.Existing != null ? plan.Existing.Exe : null;
@@ -498,6 +522,8 @@ namespace SmarTrain.Setup
                     plan = s.PlanFromOptions(out err);
                     if (plan == null) throw new InvalidOperationException(err);
                 }
+                string actionError = s.ValidateAction(plan);
+                if (actionError != null) throw new InvalidOperationException(actionError);
                 return s.Install(plan, (pct, text) => BeginInvoke((Action)(() => { bar.Value = Math.Min(100, pct); stage.Text = text; })), token);
             }, token).ContinueWith(t =>
             {

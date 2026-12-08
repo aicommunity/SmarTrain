@@ -1,8 +1,8 @@
 """Проверка Python для установщика SmarTrain.
 
 Запускается установщиком как `python -E -s probe.py` и печатает одну строку JSON:
-версия, разрядность, есть ли venv/ensurepip/tkinter/pip, стоит ли pygame. Без зависимостей,
-работает и на старых версиях Python (тогда установщик просто отметит их как неподходящие).
+версия, разрядность и наличие venv/ensurepip/tkinter/pip. Без зависимостей,
+работает на разных версиях Python, чтобы отметить неподходящие среды понятной причиной.
 """
 
 import json
@@ -54,8 +54,6 @@ def main():
         "ensurepip": has_module("ensurepip"),
         "tkinter": has_module("tkinter"),
         "pip": dist_version("pip"),
-        "pygame": dist_version("pygame"),
-        "pygame_ce": dist_version("pygame-ce"),
         "smartrain": dist_version("smartrain"),
         "site_writable": writable(purelib),
     }

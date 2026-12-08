@@ -19,9 +19,8 @@ namespace SmarTrain.Setup
         public string Implementation = "";
         public int Bits;
         public bool IsVenv, Conda, Store, HasVenv, HasEnsurepip, HasTk;
-        public string Pip, Pygame, PygameCe;
+        public string Pip;
         public bool Suitable;
-        public bool OfflineWheel;        // колесо pygame-ce для него есть в комплекте/манифесте
         public readonly List<string> Problems = new List<string>();
         public readonly List<string> Notes = new List<string>();
 
@@ -352,8 +351,6 @@ namespace SmarTrain.Setup
                 p.HasEnsurepip = Json.Bool(d, "ensurepip");
                 p.HasTk = Json.Bool(d, "tkinter");
                 p.Pip = Json.Str(d, "pip");
-                p.Pygame = Json.Str(d, "pygame");
-                p.PygameCe = Json.Str(d, "pygame_ce");
                 log("Проверен " + p.Title);
             }
             catch (Exception e)
@@ -372,11 +369,9 @@ namespace SmarTrain.Setup
             if (p.Bits != 64) p.Problems.Add("нужен 64-битный Python");
             if (!p.HasVenv || !p.HasEnsurepip) p.Problems.Add("нет модуля venv/ensurepip");
             if (p.IsVenv) p.Problems.Add("это виртуальное окружение — выберите исходный Python");
-            p.OfflineWheel = p.Tag == "cp313";
-            if (!p.HasTk) p.Notes.Add("нет tkinter — редактор IDLE работать не будет");
+            if (!p.HasTk) p.Notes.Add("нет tkinter — пакет IDLE работать не будет");
             if (p.Conda) p.Notes.Add("Anaconda: подходит, но рекомендуется свой Python");
             if (p.Store) p.Notes.Add("Python из Microsoft Store");
-            if (!string.IsNullOrEmpty(p.Pygame)) p.Notes.Add("установлен классический pygame " + p.Pygame + " — не помешает (будет отдельное окружение)");
             p.Suitable = p.Problems.Count == 0;
         }
 

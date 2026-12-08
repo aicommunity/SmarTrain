@@ -67,6 +67,10 @@ powershell.exe -NoProfile -File installer/tests/local_bundle_smoke.ps1 `
   -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe `
   -FullBundleDirectory installer/dist `
   -ScratchDirectory installer/.cache/validation
+
+powershell.exe -NoProfile -File installer/tests/action_policy_smoke.ps1 `
+  -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe `
+  -ScratchDirectory verification-artifacts/windows-installer
 ```
 
 Собранный Setup запускайте через `installer/tests/run_setup_smoke.ps1` с JSON-массивом аргументов.

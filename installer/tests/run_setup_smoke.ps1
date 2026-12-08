@@ -29,10 +29,19 @@ function Quote-WindowsArgument([string]$value) {
 }
 
 if (-not (Test-Path -LiteralPath $SetupPath -PathType Leaf)) { throw "Setup EXE not found: $SetupPath" }
-$installerArguments = @(Get-Content -LiteralPath $ArgumentsFile -Raw | ConvertFrom-Json)
+$argumentsJson = Get-Content -LiteralPath $ArgumentsFile -Raw
+Add-Type -AssemblyName System.Web.Extensions
+$serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+$parsedArguments = $serializer.DeserializeObject($argumentsJson)
+if ($parsedArguments -isnot [Array]) { throw 'ArgumentsFile must contain a JSON array of strings.' }
+$installerArguments = New-Object 'System.Collections.Generic.List[string]'
+foreach ($argument in $parsedArguments) {
+    if ($argument -isnot [string]) { throw 'Every installer argument must be a JSON string.' }
+    $installerArguments.Add($argument)
+}
 $psi = [System.Diagnostics.ProcessStartInfo]::new()
 $psi.FileName = (Resolve-Path -LiteralPath $SetupPath).Path
-$psi.Arguments = (($installerArguments | ForEach-Object { Quote-WindowsArgument ([string]$_) }) -join ' ')
+$psi.Arguments = (($installerArguments.ToArray() | ForEach-Object { Quote-WindowsArgument $_ }) -join ' ')
 $psi.WorkingDirectory = Split-Path -Parent $psi.FileName
 $psi.UseShellExecute = $false
 $psi.CreateNoWindow = $true
@@ -45,7 +54,7 @@ if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
 
 $result = [ordered]@{
     setup_path = $psi.FileName
-    arguments = $installerArguments
+    arguments = $installerArguments.ToArray()
     exit_code = $process.ExitCode
     finished_at = [DateTime]::UtcNow.ToString('o')
 }

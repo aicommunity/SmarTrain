@@ -123,7 +123,46 @@ namespace SmarTrain.Setup
                 if (plan.Existing == null) { error = "Подходящий Python не найден"; return null; }
                 if (!plan.Existing.Suitable) { error = "Python не подходит: " + string.Join("; ", plan.Existing.Problems); return null; }
             }
+            error = ValidateAction(plan);
+            if (error != null) return null;
             return plan;
+        }
+
+        public string ValidateAction(InstallPlan plan)
+        {
+            if (Options.Action == "install" || Options.Action == "uninstall") return null;
+            if (Options.Action != "repair" && Options.Action != "modify")
+                return "Неизвестное действие установщика: " + Options.Action;
+            if (Report == null || Report.Existing == null)
+                return "Действие «" + Options.Action + "» требует существующую установку SmarTrain.";
+            if (!Engine.SameDirectory(plan.ProgramDir, Report.ExistingDir))
+                return "Действие «" + Options.Action + "» разрешено только для найденной установки: " + Report.ExistingDir;
+            if (Options.Action == "repair")
+            {
+                InstallRecord existing = Report.Existing;
+                if (!string.Equals(plan.ComputeProfile, existing.ComputeProfile, StringComparison.OrdinalIgnoreCase))
+                    return "Профиль CPU/CUDA нельзя менять при восстановлении. Выберите действие «modify».";
+                bool existingOwnPython = string.Equals(existing.Mode, "own", StringComparison.OrdinalIgnoreCase);
+                if (plan.OwnPython != existingOwnPython)
+                    return "Режим Python нельзя менять при восстановлении. Выберите действие «modify».";
+                if (plan.AllUsers != existing.AllUsers)
+                    return "Область установки нельзя менять при восстановлении. Выберите действие «modify».";
+                string plannedUserDir = string.IsNullOrWhiteSpace(plan.UserDir)
+                    ? InstallRecord.DefaultUserDir() : plan.UserDir;
+                if (!Engine.SameDirectory(plannedUserDir, existing.ResolveUserDir()))
+                    return "Папку пользовательских данных нельзя менять при восстановлении. Выберите действие «modify».";
+                string plannedWorkspace = string.IsNullOrWhiteSpace(plan.WorkspaceDir)
+                    ? Path.Combine(plannedUserDir, "Workspace") : plan.WorkspaceDir;
+                string plannedLearn = string.IsNullOrWhiteSpace(plan.LearnDir)
+                    ? Path.Combine(plannedUserDir, "Learn") : plan.LearnDir;
+                if (!Engine.SameDirectory(plannedWorkspace, existing.WorkspaceDir) ||
+                    !Engine.SameDirectory(plannedLearn, existing.LearnDir))
+                    return "Папки Workspace и Learn нельзя менять при восстановлении. Выберите действие «modify».";
+                if (plan.Existing != null && !string.IsNullOrWhiteSpace(existing.BasePython) &&
+                    !string.Equals(Path.GetFullPath(plan.Existing.Exe), Path.GetFullPath(existing.BasePython), StringComparison.OrdinalIgnoreCase))
+                    return "Python нельзя менять при восстановлении. Выберите действие «modify».";
+            }
+            return null;
         }
 
         public bool NeedsElevation(InstallPlan plan)
@@ -220,8 +259,12 @@ namespace SmarTrain.Setup
             if (plan == null)
             {
                 Log.Write(error);
-                if (Options.Compute == "cuda") return ExitCodes.CudaFailed;
-                return Options.Mode == "existing" || Report.SuitablePythons.Any() ? ExitCodes.NoPython : ExitCodes.Error;
+                if (Options.Compute == "cuda" || (Options.Compute == "auto" && Report.Existing != null &&
+                    string.Equals(Report.Existing.ComputeProfile, "cuda", StringComparison.OrdinalIgnoreCase) && !Report.CudaSupported))
+                    return ExitCodes.CudaFailed;
+                if (Options.Action == "repair" || Options.Action == "modify") return ExitCodes.Error;
+                return error != null && error.IndexOf("Python", StringComparison.OrdinalIgnoreCase) >= 0
+                    ? ExitCodes.NoPython : ExitCodes.Error;
             }
             if (NeedsElevation(plan)) { Log.Write("Для установки для всех пользователей нужны права администратора"); return ExitCodes.NeedAdmin; }
             try
