@@ -424,6 +424,7 @@ class LearningWorkspace:
             "id": ident,
             "title": unit["title"],
             "category": unit["category"],
+            "duration_minutes": unit.get("duration_minutes"),
             "track": track,
             "intro": unit.get(f"{track}_intro") or "",
             "objective": unit.get("objective"),

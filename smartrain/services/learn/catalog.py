@@ -23,8 +23,8 @@ _LESSON_SECTIONS = (
     "Зачем это нужно",
     "Теория",
     "Схема",
-    "Маршрут инженера",
-    "Маршрут исследователя",
+    "Пошагово",
+    "Глубже: как это устроено",
     "Практика",
     "Ожидаемый результат",
     "Типичные ошибки",
@@ -157,6 +157,9 @@ def validate_catalog_integrity() -> list[str]:
             problems.append(f"{unit['id']}: missing source {source}")
         else:
             lesson = course_resource(source)
+            title_match = re.search(r"(?m)^#\s+(.+?)\s*$", lesson)
+            if not title_match or title_match.group(1) != unit["title"]:
+                problems.append(f"{unit['id']}: lesson heading must match catalog title {unit['title']!r}")
             headings = set(re.findall(r"(?m)^##\s+(.+?)\s*$", lesson))
             for section in _LESSON_SECTIONS:
                 if section not in headings:

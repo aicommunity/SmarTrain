@@ -137,6 +137,7 @@ def cmd_quickstart() -> None:
 @app.command(
     "learn",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
 )
 def cmd_learn(ctx: typer.Context) -> None:
     """Offline learning course: Ultralytics basics and SmarTrain workflows."""

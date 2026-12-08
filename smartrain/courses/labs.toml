@@ -1,9 +1,9 @@
 [[units]]
 id = "lab_01_prep"
-title = "Лабораторная: prep (balance/augment)"
+title = "Лабораторная: подготовка датасета"
 category = "lab"
 duration_minutes = 25
-objective = "Применить balance или augment к demo-датасету."
+objective = "Применить balance или augment к демо-датасету."
 tracks = ["operator", "engineer"]
 source = "labs/lab_01_prep.md"
 starter = "starters/lab_01_prep"
@@ -12,17 +12,17 @@ transfer_task = "lab_01_prep_transfer"
 transfer_prompt = "Проверьте выходной датасет после prep."
 skills = ["lab_prep"]
 operator_intro = "Запустите готовый prep-скрипт."
-engineer_intro = "Сравните balance vs augment по эффекту на объём."
+engineer_intro = "Сравните, как balance и augment меняют объём набора."
 hints = ["Сначала выполните setup_workspace.py", "Затем python prep.py"]
 version = 2
 project = { interaction = "code", default_file = "prep.py", editable_files = ["prep.py"], run = { kind = "python", target = "prep.py" }, artifact_patterns = ["datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"], first_step = "Выберите подготовку набора и проверьте выходной датасет.", result_location = "Подготовленный датасет и отчёт balance появятся среди результатов." }
 
 [[units]]
 id = "lab_02_knobs"
-title = "Лабораторная: epochs и imgsz"
+title = "Лабораторная: влияние параметров обучения"
 category = "lab"
 duration_minutes = 25
-objective = "Сравнить два коротких train с разными knobs."
+objective = "Сравнить два коротких обучения с разными параметрами."
 tracks = ["operator", "engineer"]
 source = "labs/lab_02_knobs.md"
 starter = "starters/lab_02_knobs"
@@ -31,13 +31,13 @@ transfer_task = "lab_02_knobs_transfer"
 transfer_prompt = "Должны существовать два каталога runs с весами."
 skills = ["lab_knobs"]
 operator_intro = "Прогоните compare_knobs.py."
-engineer_intro = "Зафиксируйте влияние imgsz на время/метрики toy-сета."
+engineer_intro = "Зафиксируйте влияние imgsz на время и метрики учебного набора."
 version = 2
 project = { interaction = "code", default_file = "compare_knobs.py", editable_files = ["compare_knobs.py"], run = { kind = "python", target = "compare_knobs.py" }, artifact_patterns = ["runs/detect/knob_*/weights/best.pt", "runs/detect/knob_*/results.csv"], first_step = "Сравните влияние параметров двух коротких запусков.", result_location = "Логи, таблицы метрик и веса появятся среди результатов." }
 
 [[units]]
 id = "project_capstone"
-title = "Итоговый проект"
+title = "Итоговый проект: свой мини-пайплайн"
 category = "project"
 duration_minutes = 45
 objective = "Собрать свой мини-пайплайн и кратко описать его."

@@ -72,7 +72,7 @@ id = "ult_01_dataset"
 title = "Анатомия YOLO-датасета"
 category = "ultralytics"
 duration_minutes = 15
-objective = "Исправить data.yaml и убедиться, что layout train/val/test валиден."
+objective = "Исправить data.yaml и убедиться, что структура train/val/test корректна."
 tracks = ["operator", "engineer"]
 source = "ultralytics/ult_01_dataset.md"
 starter = "starters/ult_01_dataset"
@@ -90,7 +90,7 @@ id = "ult_02_train"
 title = "Первое обучение Ultralytics"
 category = "ultralytics"
 duration_minutes = 25
-objective = "Запустить model.train на 1 epoch и получить веса."
+objective = "Запустить model.train на одну эпоху и получить веса."
 tracks = ["operator", "engineer"]
 source = "ultralytics/ult_02_train.md"
 starter = "starters/ult_02_train"
@@ -99,7 +99,7 @@ transfer_task = "ult_02_train_transfer"
 transfer_prompt = "Повторите обучение с imgsz=96 (или оставьте 64 на CPU) и снова получите best.pt."
 skills = ["ult_train"]
 operator_intro = "Запустите готовый train.py и дождитесь весов."
-engineer_intro = "Проследите kwargs train: data, epochs, imgsz, device."
+engineer_intro = "Проследите параметры вызова train: data, epochs, imgsz, device."
 version = 2
 project = { interaction = "code", default_file = "train.py", editable_files = ["train.py"], run = { kind = "python", target = "train.py" }, artifact_patterns = ["runs/detect/learn_train/weights/best.pt", "runs/detect/learn_train/results.csv"], first_step = "Посмотрите параметры и запустите однократное обучение.", result_location = "Вывод появится в журнале; веса и метрики — во вкладках файлов и метрик." }
 
@@ -123,10 +123,10 @@ project = { interaction = "code", default_file = "val.py", editable_files = ["va
 
 [[units]]
 id = "ult_04_predict"
-title = "Predict на изображениях"
+title = "Предсказания на изображениях"
 category = "ultralytics"
 duration_minutes = 15
-objective = "Сделать predict и сохранить визуализации."
+objective = "Получить предсказания и сохранить изображения с рамками."
 tracks = ["operator", "engineer"]
 source = "ultralytics/ult_04_predict.md"
 starter = "starters/ult_04_predict"
@@ -141,7 +141,7 @@ project = { interaction = "code", default_file = "predict.py", editable_files = 
 
 [[units]]
 id = "ult_05_export"
-title = "Export в ONNX"
+title = "Экспорт модели в ONNX"
 category = "ultralytics"
 duration_minutes = 15
 objective = "Экспортировать веса в ONNX."
@@ -159,10 +159,10 @@ project = { interaction = "code", default_file = "export.py", editable_files = [
 
 [[units]]
 id = "st_01_workspace"
-title = "Workspace SmarTrain"
+title = "Структура рабочего пространства SmarTrain"
 category = "smartrain"
 duration_minutes = 10
-objective = "Создать layout deploy в учебном проекте."
+objective = "Создать структуру рабочего пространства командой deploy в учебном проекте."
 tracks = ["operator", "engineer"]
 source = "smartrain/st_01_workspace.md"
 starter = "starters/st_01_workspace"
@@ -170,17 +170,17 @@ task = "st_01_workspace_practice"
 transfer_task = "st_01_workspace_transfer"
 transfer_prompt = "Проверьте, что raw_data и datasets существуют."
 skills = ["st_workspace"]
-operator_intro = "Выполните smartrain deploy в папке юнита."
-engineer_intro = "Изучите контракт директорий workspace."
+operator_intro = "Выполните smartrain deploy в папке урока."
+engineer_intro = "Изучите, за что отвечает каждый каталог рабочего пространства."
 version = 2
 project = { interaction = "code", default_file = "README.md", editable_files = ["README.md"], run = { kind = "cli", args = ["deploy", "."] }, artifact_patterns = ["raw_data", "datasets", "runs"], first_step = "Ознакомьтесь со структурой и создайте layout учебного workspace.", result_location = "Каталоги появятся в файловом списке проекта." }
 
 [[units]]
 id = "st_02_scan"
-title = "scan и datasets_info"
+title = "Индексирование источников командой scan"
 category = "smartrain"
 duration_minutes = 15
-objective = "Посеять demo и проиндексировать scan."
+objective = "Добавить демонстрационный датасет и проиндексировать его командой scan."
 tracks = ["operator", "engineer"]
 source = "smartrain/st_02_scan.md"
 starter = "starters/st_02_scan"
@@ -188,35 +188,35 @@ task = "st_02_scan_practice"
 transfer_task = "st_02_scan_transfer"
 transfer_prompt = "Убедитесь, что в datasets_info.json есть ключ датасета."
 skills = ["st_scan"]
-operator_intro = "seed-demo + scan в workspace юнита."
-engineer_intro = "Свяжите raw_data layout с записью каталога."
+operator_intro = "Добавьте демо-датасет и выполните scan в рабочем пространстве урока."
+engineer_intro = "Свяжите структуру raw_data с записью в каталоге датасетов."
 version = 2
 project = { interaction = "code", default_file = "setup_and_scan.py", editable_files = ["setup_and_scan.py"], run = { kind = "python", target = "setup_and_scan.py" }, artifact_patterns = ["datasets/datasets_info.json", "datasets/class_names.json"], first_step = "Запустите подготовку demo и scan каталога.", result_location = "Каталог датасетов появится в файлах проекта." }
 
 [[units]]
 id = "st_03_merge"
-title = "merge датасетов"
+title = "Объединение датасетов командой merge"
 category = "smartrain"
 duration_minutes = 20
-objective = "Собрать merged dataset с фильтром классов."
+objective = "Собрать объединённый датасет с фильтром классов."
 tracks = ["operator", "engineer"]
 source = "smartrain/st_03_merge.md"
 starter = "starters/st_03_merge"
 task = "st_03_merge_practice"
 transfer_task = "st_03_merge_transfer"
-transfer_prompt = "Проверьте, что merged data.yaml существует."
+transfer_prompt = "Проверьте, что data.yaml объединённого набора существует."
 skills = ["st_merge"]
-operator_intro = "Смержите demo-датасет в datasets/."
-engineer_intro = "Проследите class filter при merge."
+operator_intro = "Объедините демо-датасет в новый набор в datasets/."
+engineer_intro = "Проследите, как фильтр классов работает при merge."
 version = 2
 project = { interaction = "code", default_file = "setup_and_merge.py", editable_files = ["setup_and_merge.py"], run = { kind = "python", target = "setup_and_merge.py" }, artifact_patterns = ["datasets/**/data.yaml"], first_step = "Проследите, как скрипт собирает merged dataset.", result_location = "data.yaml результата merge появится в файлах проекта." }
 
 [[units]]
 id = "st_04_train_cli"
-title = "smartrain train"
+title = "Обучение через CLI SmarTrain"
 category = "smartrain"
 duration_minutes = 30
-objective = "Короткий train через CLI и training_metadata.json."
+objective = "Провести короткое обучение через CLI и найти training_metadata.json."
 tracks = ["operator", "engineer"]
 source = "smartrain/st_04_train_cli.md"
 starter = "starters/st_04_train_cli"
@@ -224,17 +224,17 @@ task = "st_04_train_cli_practice"
 transfer_task = "st_04_train_cli_transfer"
 transfer_prompt = "Найдите training_metadata.json в runs/."
 skills = ["st_train"]
-operator_intro = "Запустите короткий train -y на demo."
+operator_intro = "Запустите короткое обучение (train -y) на демо-датасете."
 engineer_intro = "Сравните с нативным Ultralytics train."
 version = 2
 project = { interaction = "code", default_file = "setup_and_train.py", editable_files = ["setup_and_train.py"], run = { kind = "python", target = "setup_and_train.py" }, artifact_patterns = ["runs/**/training_metadata.json"], first_step = "Запустите короткое обучение через CLI SmarTrain.", result_location = "Журнал покажет команды; training_metadata.json появится в runs/." }
 
 [[units]]
 id = "st_05_analyze"
-title = "analyze прогона"
+title = "Анализ результатов запуска"
 category = "smartrain"
 duration_minutes = 20
-objective = "Построить краткий analyze-отчёт."
+objective = "Построить краткий отчёт командой analyze."
 tracks = ["operator", "engineer"]
 source = "smartrain/st_05_analyze.md"
 starter = "starters/st_05_analyze"
@@ -242,23 +242,23 @@ task = "st_05_analyze_practice"
 transfer_task = "st_05_analyze_transfer"
 transfer_prompt = "Проверьте появление файлов в analytics/ или отчёта analyze."
 skills = ["st_analyze"]
-operator_intro = "Запустите analyze по последнему run."
+operator_intro = "Запустите analyze по последнему запуску."
 engineer_intro = "Свяжите артефакты runs/ с отчётом."
 version = 2
 project = { interaction = "code", default_file = "setup_and_analyze.py", editable_files = ["setup_and_analyze.py"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/**/*"], first_step = "Запустите analyze и просмотрите сформированный отчёт.", result_location = "Отчёт и таблицы появятся в списке файлов и метрик." }
 
 [[units]]
 id = "st_06_test_registry"
-title = "test и registry"
+title = "Тестирование модели и каталог артефактов"
 category = "smartrain"
 duration_minutes = 20
-objective = "Протестировать pt-веса и зафиксировать в registry при возможности."
+objective = "Протестировать веса .pt и, если возможно, записать результат в registry."
 tracks = ["operator", "engineer"]
 source = "smartrain/st_06_test_registry.md"
 starter = "starters/st_06_test_registry"
 task = "st_06_test_registry_practice"
 transfer_task = "st_06_test_registry_transfer"
-transfer_prompt = "Подтвердите наличие test-артефактов или registry записи."
+transfer_prompt = "Подтвердите наличие результатов test или записи в registry."
 skills = ["st_test"]
 operator_intro = "smartrain test --formats pt на учебном run."
 engineer_intro = "Отделите test backend от train."

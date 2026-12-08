@@ -55,9 +55,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     _add_common(status)
     ui = sub.add_parser("ui", help="Start local learning helper UI")
     _add_common(ui)
-    ui.add_argument("--port", type=int, default=8765)
-    ui.add_argument("--no-browser", action="store_true")
-    ui.add_argument("--bind", default="127.0.0.1")
+    ui.add_argument("--port", type=int, default=8765, help="Local HTTP port for the helper UI")
+    ui.add_argument("--no-browser", action="store_true", help="Do not open the browser automatically")
+    ui.add_argument("--bind", default="127.0.0.1", help="Address to bind (keep 127.0.0.1 unless you know why)")
     ui.add_argument("--launcher-ready", action="store_true",
                     help="Print a single machine-readable readiness line for the Windows launcher")
     return p

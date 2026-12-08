@@ -9,7 +9,7 @@
   const assignmentEl = $("assignment"), quizEl = $("quiz"), editor = $("editor"), feedback = $("feedback");
   const logEl = $("log"), trackInputs = Array.from(document.querySelectorAll('input[name="track"]'));
   const lineNumbers = $("line-numbers");
-  let activeTrack = "operator", currentId = null, currentUnit = null, currentPath = "";
+  let catalogUnits = [], activeTrack = "operator", currentId = null, currentUnit = null, currentPath = "";
   let editorBaseline = "", codeMeta = { sha256: "", editable: false, path: "" }, activeJob = null;
   let activeJobKind = null, activeJobState = null, actionPending = false;
   let loadSequence = 0, pollTimer = null, currentConflict = null, imageUrls = [];
@@ -105,24 +105,34 @@
         const status = unit.needs_recheck ? "Решение изменено после проверки" : mastered.has(unit.id) ? "Навык подтверждён" : completed.has(unit.id) ? "Практика пройдена" : "";
         const title = document.createElement("strong"); title.textContent = unit.title;
         const meta = document.createElement("span"); meta.className = "meta";
-        meta.textContent = [unit.id, status].filter(Boolean).join(" · "); button.append(title, meta);
+        meta.textContent = [unit.duration_minutes ? `≈ ${unit.duration_minutes} мин.` : "", status].filter(Boolean).join(" · "); button.title = unit.id; button.append(title, meta);
         button.addEventListener("click", () => navigateToUnit(unit.id).catch(showError)); list.append(button);
       });
       section.append(list); unitsEl.append(section);
     });
+    catalogUnits = data.units; renderNextUnit();
     return { units: data.units, progress };
   }
 
-  function selectRouteSections(markdown, track) {
-    const routeName = track === "engineer" ? "исследователя" : "инженера";
-    let activeRoute = null; const selected = [];
-    for (const line of String(markdown || "").split(/\r?\n/)) {
-      const heading = line.match(/^##\s+Маршрут\s+(инженера|исследователя)\s*$/i);
-      if (heading) { activeRoute = heading[1].toLowerCase(); continue; }
-      if (/^##\s+/.test(line)) activeRoute = null;
-      if (!activeRoute || activeRoute === routeName) selected.push(line);
-    }
-    return selected.join("\n");
+  function nextUnitAfterCurrent() {
+    const index = catalogUnits.findIndex((unit) => unit.id === currentId);
+    if (index < 0 || !catalogUnits[index].mastered) return null;
+    return catalogUnits.slice(index + 1).find((unit) => !unit.mastered) || catalogUnits[index + 1] || { done: true };
+  }
+  function nextUnitButton(next) {
+    const button = document.createElement("button"); button.type = "button";
+    button.textContent = `Следующий урок: ${next.title} →`;
+    button.addEventListener("click", () => navigateToUnit(next.id).catch(showError));
+    return button;
+  }
+  function renderNextUnit() {
+    const box = $("next-unit"); if (!box) return null;
+    const next = nextUnitAfterCurrent(); box.replaceChildren(); box.hidden = !next;
+    if (!next) return null;
+    const text = document.createElement("span");
+    text.textContent = next.done ? "Навык подтверждён. Все уроки курса освоены." : "Навык подтверждён.";
+    box.append(text); if (!next.done) box.append(nextUnitButton(next));
+    return next;
   }
 
   function appendInline(parent, source) {
@@ -322,10 +332,10 @@
     if (sequence !== loadSequence) return;
     currentUnit = unit;
     titleEl.textContent = unit.title; introEl.textContent = unit.intro || unit.objective || "";
-    $("unit-meta").textContent = `${categoryNames[unit.category] || unit.category} · ${unit.duration_minutes || ""} мин.`;
+    $("unit-meta").textContent = [categoryNames[unit.category] || unit.category, unit.duration_minutes ? `≈ ${unit.duration_minutes} мин.` : ""].filter(Boolean).join(" · ");
     $("phase-badge").textContent = phaseLabel(unit);
     $("task-title").textContent = unit.interaction === "quiz" ? "Проверьте понимание" : unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
-    renderMarkdown(mdEl, selectRouteSections(unit.markdown, track));
+    renderMarkdown(mdEl, unit.markdown);
     assignmentEl.textContent = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
     renderHints(unit); renderQuiz(unit);
     const quiz = unit.interaction === "quiz";
@@ -560,6 +570,9 @@
           if (job.unit_id === currentId && job.track === activeTrack && isQuiz) {
             if (job.state === "passed" && job.phase === "practice" && currentUnit.has_transfer) {
               await openUnit(currentId, activeTrack, { focusTask: true });
+            } else if (job.state === "passed") {
+              currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
+              $("phase-badge").textContent = phaseLabel(currentUnit);
             }
           } else if (job.state === "passed" && job.unit_id === currentId && job.track === activeTrack) {
             phaseChanged = await refreshCurrentUnitAfterCheck();
@@ -573,6 +586,10 @@
           jump.textContent = "Показать новое задание";
           jump.addEventListener("click", () => document.querySelector(".task-card").scrollIntoView({ block: "start", behavior: "smooth" }));
           $("job-summary").append(note, jump);
+        }
+        if (job.kind === "check" && job.state === "passed" && job.unit_id === currentId && !isQuiz) {
+          const next = nextUnitAfterCurrent();
+          if (next && !next.done) { const space = document.createElement("span"); space.textContent = " "; $("job-summary").append(space, nextUnitButton(next)); }
         }
         if (!isQuiz) await refreshResultFiles(jobId);
       } catch (error) {
@@ -673,7 +690,6 @@
 
   async function initialize() {
     const progress = await api("/api/progress"); activeTrack = progress.track || "operator"; selectTrack(activeTrack);
-    $("route-label").textContent = `Маршрут «${activeTrack === "engineer" ? "Исследователь" : "Инженер"}»`;
     const status = await api("/api/status"); $("service-id").textContent = `${status.instance_id} · ${status.ui_version}`;
     const catalog = await refreshCatalog(), route = routeProgress(progress, activeTrack);
     const saved = route.current_unit || progress.current_unit;
