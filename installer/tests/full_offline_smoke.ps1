@@ -22,6 +22,9 @@ $startMenu = Join-Path $root 'Start Menu'
 $workspace = Join-Path $userData 'Workspace'
 $learnRoot = Join-Path $userData 'Learn'
 $setupLog = Join-Path $root 'setup.log'
+$installLogEvidence = Join-Path $root 'install.log'
+$uninstallLog = Join-Path $root 'uninstall.log'
+$distribution = if ([IO.Path]::GetFileNameWithoutExtension($SetupPath) -match '(?i)-lite$') { 'lite' } else { 'full' }
 $runner = Join-Path $PSScriptRoot 'run_setup_smoke.ps1'
 $powershell = Join-Path $PSHOME 'powershell.exe'
 $steps = New-Object 'System.Collections.Generic.List[object]'
@@ -52,7 +55,7 @@ try {
     Invoke-SetupStep -name 'install' -setupArgs $installArgs -expectedExit 0
 
     $installJson = Join-Path $program 'install.json'
-    if (-not (Test-Path -LiteralPath $installJson -PathType Leaf)) { throw 'Full install did not create install.json.' }
+    if (-not (Test-Path -LiteralPath $installJson -PathType Leaf)) { throw 'CPU bundle install did not create install.json.' }
     $installed = Get-Content -LiteralPath $installJson -Raw | ConvertFrom-Json
     $runtimeDir = [string]$installed.runtime_dir
     $python = [string]$installed.python_exe
@@ -61,7 +64,7 @@ try {
     $validationEvidence = Join-Path $root 'runtime-validation.json'
     $installEvidence = Join-Path $root 'install.json'
     if ($installed.python_mode -ne 'own' -or $installed.compute_profile -ne 'cpu') {
-        throw 'Full install did not keep the requested own-Python CPU profile.'
+        throw 'CPU bundle install did not keep the requested own-Python profile.'
     }
     if (-not $python.StartsWith($program + '\', [StringComparison]::OrdinalIgnoreCase) -or
         -not (Test-Path -LiteralPath $python -PathType Leaf)) {
@@ -117,10 +120,11 @@ try {
         [char]0x438, [char]0x432, [char]0x430, [char]0x44E)
     $downloadPattern = '^\d{2}:\d{2}:\d{2}\s+' + [regex]::Escape($downloadVerb) + '\s+https?://'
     if (Select-String -LiteralPath $setupLog -Pattern $downloadPattern -Quiet) {
-        throw 'Full install unexpectedly tried a network source.'
+        throw 'CPU bundle install unexpectedly used a network source.'
     }
+    Copy-Item -LiteralPath $setupLog -Destination $installLogEvidence -Force
     $uninstallArgs = @('/quiet', '/action=uninstall', ('/dir=' + $program),
-        '/noarp', ('/log=' + $setupLog))
+        '/noarp', ('/log=' + $uninstallLog))
     Invoke-SetupStep -name 'uninstall' -setupArgs $uninstallArgs -expectedExit 0
     if (Test-Path -LiteralPath $program) { throw 'Uninstall left the program directory behind.' }
     if ((Get-Sha256 $workspaceSentinel) -ne $workspaceHash -or (Get-Sha256 $learnSentinel) -ne $learnHash) {
@@ -130,11 +134,14 @@ try {
     $summary = [ordered]@{
         ok = $true
         installer = $SetupPath
+        distribution_type = $distribution
         profile = 'cpu'
         python_mode = 'own'
         python_version = $pythonVersion
         runtime_validation = $validationEvidence
         install_record = $installEvidence
+        install_log = $installLogEvidence
+        uninstall_log = $uninstallLog
         learn_http_report = $learnReport
         network_source_used = $false
         preserved = @(
@@ -146,7 +153,7 @@ try {
     }
     $summaryPath = Join-Path $root 'full-offline-summary.json'
     $summary | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $summaryPath -Encoding UTF8
-    Write-Output 'PASS: Full CPU bundle installed its own Python, ran CLI and Learn, and preserved user data on uninstall.'
+    Write-Output "PASS: $distribution CPU bundle installed its own Python, ran CLI and Learn, and preserved user data on uninstall."
     Write-Output "Summary: $summaryPath"
 }
 catch {
