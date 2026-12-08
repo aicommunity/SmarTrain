@@ -214,7 +214,7 @@ skills = ["st_scan"]
 operator_intro = "Добавьте демо-датасет и выполните scan в рабочем пространстве урока."
 engineer_intro = "Свяжите структуру raw_data с записью в каталоге датасетов."
 self_check = "st_02_scan_self"
-version = 3
+version = 4
 project = { interaction = "code", default_file = "setup_and_scan.py", editable_files = ["setup_and_scan.py"], run = { kind = "python", target = "setup_and_scan.py" }, artifact_patterns = ["datasets/datasets_info.json", "datasets/class_names.json", "datasets/datasets_scan_summary.json", "datasets/**/dataset_passport.json"], first_step = "Запустите подготовку выбранного набора и scan каталога.", result_location = "Индекс, сводка scan и паспорт появятся в файлах проекта.", input_patterns = ["raw_data/**"], check_clean_paths = ["datasets"] }
 
 [[units]]

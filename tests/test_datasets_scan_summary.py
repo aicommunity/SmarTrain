@@ -80,6 +80,19 @@ def test_datasets_json_writes_scan_summary_and_diff(tmp_path: Path) -> None:
     p1 = json.loads(passport_1.read_text(encoding="utf-8"))
     assert p1["command"] == "scan"
     assert p1["parameters"]["kind"] == "initial"
+    assert p1["stats_after"]["classes"] == 1
+    index_path = tmp_path / "datasets" / DATASETS_INFO_FILE
+    first_hash = json.loads(index_path.read_text(encoding="utf-8"))["ds_a"]["dataset_hash"]
+
+    # The passport is scan metadata; writing it must not make an untouched
+    # working copy look like a learner edit on the next scan.
+    datasets_json_main(["--workspace", str(tmp_path)])
+    repeat_index = json.loads(index_path.read_text(encoding="utf-8"))["ds_a"]
+    repeat_summary = json.loads(sum1.read_text(encoding="utf-8"))
+    assert repeat_index["modified"] is False
+    assert repeat_index["dataset_hash"] == first_hash
+    assert repeat_summary["datasets"]["added"] == []
+    assert repeat_summary["datasets"]["removed"] == []
 
     _flat_dataset(sd, "ds_b")
     (sd / "ds_b" / "data.yaml").write_text("nc: 1\nnames: ['antelope']\n", encoding="utf-8")

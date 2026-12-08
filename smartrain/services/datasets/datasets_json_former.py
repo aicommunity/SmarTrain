@@ -391,6 +391,7 @@ def _ensure_scan_initial_passport(
     }
     # Clean None to keep passport compact and deterministic.
     src_payload = {k: v for k, v in src_payload.items() if v is not None}
+    classes = entry.get("classes") or entry.get("names") or []
     write_dataset_passport(
         output_dataset_dir=dataset_dir,
         command="scan",
@@ -410,7 +411,7 @@ def _ensure_scan_initial_passport(
         random_seed=None,
         stats_before={},
         stats_after={
-            "classes": len(entry.get("names", []) or []),
+            "classes": len(classes),
             "dataset_hash": entry.get(DATASET_HASH_KEY),
         },
     )
