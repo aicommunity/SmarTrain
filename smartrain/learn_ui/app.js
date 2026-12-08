@@ -11,6 +11,7 @@
   const lineNumbers = $("line-numbers");
   let activeTrack = "operator", currentId = null, currentUnit = null, currentPath = "";
   let editorBaseline = "", codeMeta = { sha256: "", editable: false, path: "" }, activeJob = null;
+  let activeJobKind = null, activeJobState = null;
   let loadSequence = 0, pollTimer = null, currentConflict = null, imageUrls = [];
 
   async function api(path, opts = {}) {
@@ -76,10 +77,10 @@
   }
 
   function selectRouteSections(markdown, track) {
-    const routeName = track === "engineer" ? "инженера" : "оператора";
+    const routeName = track === "engineer" ? "исследователя" : "инженера";
     let activeRoute = null; const selected = [];
     for (const line of String(markdown || "").split(/\r?\n/)) {
-      const heading = line.match(/^##\s+Маршрут\s+(оператора|инженера)\s*$/i);
+      const heading = line.match(/^##\s+Маршрут\s+(инженера|исследователя)\s*$/i);
       if (heading) { activeRoute = heading[1].toLowerCase(); continue; }
       if (/^##\s+/.test(line)) activeRoute = null;
       if (!activeRoute || activeRoute === routeName) selected.push(line);
@@ -158,16 +159,69 @@
   function renderQuiz(unit) {
     quizEl.replaceChildren(); quizEl.hidden = unit.interaction !== "quiz";
     if (unit.interaction !== "quiz") return;
+    const history = unit.quiz_history || {};
+    if (unit.phase === "transfer" && history.practice) {
+      const details = document.createElement("details"); details.className = "quiz-history";
+      const summary = document.createElement("summary");
+      summary.textContent = `Практика пройдена · ${(history.practice.diagnostics || []).length} вопроса · показать ответы`;
+      details.append(summary);
+      const list = document.createElement("ol");
+      (history.practice.diagnostics || []).forEach((item, index) => {
+        const row = document.createElement("li"); row.className = item.correct ? "quiz-history-correct" : "quiz-history-wrong";
+        const prompt = document.createElement("strong"); prompt.textContent = `${index + 1}. ${item.prompt}`;
+        const answer = document.createElement("p"); answer.textContent = `Ваш ответ: ${item.selected_text || "нет ответа"}`;
+        const expected = document.createElement("p"); expected.textContent = `Правильный ответ: ${item.expected_text}`;
+        const explanation = document.createElement("p"); explanation.textContent = item.explanation || "";
+        row.append(prompt, answer, expected, explanation); list.append(row);
+      });
+      details.append(list); quizEl.append(details);
+    }
+    const phaseResult = history[unit.phase];
+    if (phaseResult) {
+      const banner = document.createElement("div");
+      banner.className = `quiz-outcome ${phaseResult.ok ? "passed" : "failed"}`;
+      banner.setAttribute("role", "status");
+      banner.textContent = phaseResult.ok
+        ? (unit.phase === "practice" && unit.has_transfer
+          ? "Практика пройдена. Теперь ответьте на последний вопрос, чтобы подтвердить навык."
+          : "Навык подтверждён. Все три ответа и пояснения сохранены ниже.")
+        : "Ответы проверены. Изучите пояснения и попробуйте ещё раз.";
+      quizEl.append(banner);
+    }
+    const start = Number(unit.quiz_question_start || 1), total = Number(unit.quiz_question_total || (unit.quiz_questions || []).length);
+    const progress = document.createElement("p"); progress.id = "quiz-progress"; progress.className = "quiz-progress";
+    progress.textContent = unit.phase === "transfer"
+      ? `Вопрос ${start} из ${total}`
+      : `Вопросы ${start}–${start + (unit.quiz_questions || []).length - 1} из ${total}`;
+    quizEl.append(progress);
+    const prior = new Map((phaseResult && phaseResult.diagnostics || []).map((item) => [item.question_id, item]));
     (unit.quiz_questions || []).forEach((question, index) => {
       const fieldset = document.createElement("fieldset"); fieldset.className = "quiz-question";
-      const legend = document.createElement("legend"); legend.textContent = `${index + 1}. ${question.prompt}`; fieldset.append(legend);
+      const legend = document.createElement("legend"); legend.textContent = `${start + index}. ${question.prompt}`; fieldset.append(legend);
+      const saved = prior.get(question.id);
       (question.options || []).forEach((option) => {
         const label = document.createElement("label"); label.className = "quiz-option";
         const input = document.createElement("input"); input.type = "radio"; input.name = question.id; input.value = option.id;
+        input.checked = Boolean(saved && saved.selected === option.id);
         const text = document.createElement("span"); text.textContent = option.text; label.append(input, text); fieldset.append(label);
       });
+      if (saved) appendQuizFeedback(fieldset, saved);
       quizEl.append(fieldset);
     });
+  }
+
+  function appendQuizFeedback(fieldset, item) {
+    const note = document.createElement("p");
+    note.className = `quiz-feedback ${item.correct ? "correct" : "incorrect"}`;
+    const answer = item.selected_text ? ` Ваш ответ: ${item.selected_text}.` : " Ответ не выбран.";
+    note.textContent = `${item.message || "Проверьте ответ."}${answer} Правильный ответ: ${item.expected_text || ""} ${item.explanation || ""}`;
+    fieldset.append(note);
+  }
+
+  function showQuizNotice(message, state = "failed") {
+    const old = quizEl.querySelector(".quiz-outcome"); if (old) old.remove();
+    const banner = document.createElement("div"); banner.className = `quiz-outcome ${state}`;
+    banner.setAttribute("role", "status"); banner.textContent = message; quizEl.prepend(banner);
   }
 
   function renderEditorLines() {
@@ -200,7 +254,7 @@
     $("file-select").disabled = select.options.length < 2; renderEditorLines(); updateDirty();
   }
 
-  async function openUnit(id, track = activeTrack) {
+  async function openUnit(id, track = activeTrack, { focusTask = false } = {}) {
     const sequence = ++loadSequence;
     currentId = id; currentPath = ""; currentConflict = null; $("conflict-panel").hidden = true;
     await api("/api/workspace", { method: "POST", body: JSON.stringify({ id, track }) });
@@ -210,11 +264,12 @@
     titleEl.textContent = unit.title; introEl.textContent = unit.intro || unit.objective || "";
     $("unit-meta").textContent = `${categoryNames[unit.category] || unit.category} · ${unit.duration_minutes || ""} мин.`;
     $("phase-badge").textContent = phaseLabel(unit);
-    $("task-title").textContent = unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
+    $("task-title").textContent = unit.interaction === "quiz" ? "Проверьте понимание" : unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
     renderMarkdown(mdEl, selectRouteSections(unit.markdown, track));
     assignmentEl.textContent = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
     renderHints(unit); renderQuiz(unit);
     const quiz = unit.interaction === "quiz";
+    document.querySelector(".results-card").classList.toggle("quiz-result-mode", quiz);
     $("workbench").hidden = quiz;
     $("quiz-actions").hidden = !quiz;
     $("btn-run").hidden = quiz || unit.project.run.kind === "none";
@@ -226,8 +281,13 @@
     else await loadCode();
     setFeedback(unit.phase === "transfer" ? "Практика пройдена. Подтвердите навык на новом варианте." : "Начните с текущего задания.");
     await refreshCatalog();
-    titleEl.setAttribute("tabindex", "-1"); titleEl.focus({ preventScroll: true });
-    document.querySelector("#lesson").scrollIntoView({ block: "start", behavior: "smooth" });
+    if (focusTask) {
+      document.querySelector(".task-card").scrollIntoView({ block: "start", behavior: "smooth" });
+      $("btn-check-quiz").focus({ preventScroll: true });
+    } else {
+      titleEl.setAttribute("tabindex", "-1"); titleEl.focus({ preventScroll: true });
+      document.querySelector("#lesson").scrollIntoView({ block: "start", behavior: "smooth" });
+    }
   }
 
   async function saveCode({ allowConflict = false } = {}) {
@@ -309,11 +369,15 @@
     const body = { kind, id: currentId, track: activeTrack };
     if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(); }
     const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
-    activeJob = job.job_id; localStorage.setItem("smartrain-learn-active-job", activeJob);
-    renderJob(job); showResultTab("output"); pollJob(activeJob);
+    activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state;
+    localStorage.setItem("smartrain-learn-active-job", activeJob);
+    renderJob(job);
+    if (currentUnit.interaction !== "quiz") showResultTab("output");
+    pollJob(activeJob);
   }
 
   function renderJob(job) {
+    activeJobKind = job.kind; activeJobState = job.state;
     $("job-state").textContent = `${job.state}${job.phase ? ` · ${job.phase}` : ""}`;
     $("job-context").textContent = [job.unit_id, job.track, job.attempt_id, job.job_id].filter(Boolean).join(" · ");
     const started = Number(job.started_at || job.created_at || 0), finished = Number(job.finished_at || Date.now() / 1000);
@@ -327,24 +391,45 @@
       exitCode === null || exitCode === undefined ? "Код завершения: —" : `Код завершения: ${exitCode}`,
       job.log_truncated ? "Журнал сокращён" : "",
     ].filter(Boolean).join(" · ");
-    logEl.textContent = job.log || (job.detail || "Ожидание вывода…");
+    const isQuiz = Boolean(job.kind === "check" && job.unit_id === currentId && job.track === activeTrack && (
+      job.result && job.result.kind === "quiz" || currentUnit && currentUnit.interaction === "quiz"
+    ));
+    document.querySelector(".results-card").classList.toggle("quiz-result-mode", isQuiz);
+    logEl.textContent = isQuiz ? "" : (job.log || (job.detail || "Ожидание вывода…"));
     $("stdin-form").hidden = !(job.kind === "run" && job.state === "running");
-    if (job.result && job.result.diagnostics) renderDiagnostics(job.result.diagnostics);
+    $("btn-check-quiz").disabled = isQuiz && ["queued", "running"].includes(job.state);
+    if (isQuiz) {
+      if (["queued", "running"].includes(job.state) && !quizEl.querySelector(".quiz-outcome.running")) {
+        showQuizNotice("Проверяем все три ответа…", "running");
+      }
+      else if (job.result && Array.isArray(job.result.diagnostics)) {
+        renderDiagnostics(job.result.diagnostics);
+        renderQuizOutcome(job.result);
+      }
+    }
   }
 
   function renderDiagnostics(items) {
-    const old = quizEl.querySelectorAll(".quiz-feedback"); old.forEach((node) => node.remove());
     items.forEach((item) => {
       if (item.question_id) {
         const question = quizEl.querySelector(`input[name="${CSS.escape(item.question_id)}"]`)?.closest("fieldset");
-        if (question) {
-          const note = document.createElement("p");
-          note.className = "quiz-feedback";
-          note.textContent = `${item.message || "Проверьте ответ."} Правильный вариант: ${item.expected_text || ""} ${item.explanation || ""}`;
-          question.append(note);
-        }
+        if (question && !question.querySelector(".quiz-feedback")) appendQuizFeedback(question, item);
       }
     });
+  }
+
+  function renderQuizOutcome(result) {
+    const old = quizEl.querySelector(".quiz-outcome"); if (old) old.remove();
+    const banner = document.createElement("div");
+    const passed = result.ok && !result.stale;
+    banner.className = `quiz-outcome ${passed ? "passed" : "failed"}`;
+    banner.setAttribute("role", "status");
+    banner.textContent = passed
+      ? (result.phase === "practice" && currentUnit && currentUnit.has_transfer
+        ? "Практика пройдена. Переходим к последнему вопросу."
+        : "Навык подтверждён. Все три ответа и пояснения сохранены.")
+      : (result.stale ? "Проверка устарела. Отправьте ответы ещё раз." : "Проверка не пройдена. Исправьте ответы по пояснениям ниже.");
+    quizEl.prepend(banner);
   }
 
   function pollJob(jobId) {
@@ -355,15 +440,28 @@
         if (["queued", "running"].includes(job.state)) { pollTimer = setTimeout(poll, 400); return; }
         pollTimer = null; localStorage.removeItem("smartrain-learn-active-job");
         const result = job.result || {};
-        setFeedback(job.state === "passed" ? (result.success || result.detail || "Задание пройдено") : (job.detail || result.detail || `Итог: ${job.state}`), !["passed", "skipped"].includes(job.state));
+        const isQuiz = job.kind === "check" && job.unit_id === currentId && job.track === activeTrack
+          && (result.kind === "quiz" || currentUnit && currentUnit.interaction === "quiz");
+        if (!isQuiz) setFeedback(job.state === "passed" ? (result.success || result.detail || "Задание пройдено") : (job.detail || result.detail || `Итог: ${job.state}`), !["passed", "skipped"].includes(job.state));
         if (job.kind === "check") {
           await refreshCatalog();
-          if (job.state === "passed" && job.unit_id === currentId && job.track === activeTrack) await openUnit(currentId, activeTrack);
+          if (job.unit_id === currentId && job.track === activeTrack && isQuiz) {
+            if (job.state === "passed" && job.phase === "practice" && currentUnit.has_transfer) {
+              await openUnit(currentId, activeTrack, { focusTask: true });
+            } else if (job.state === "passed") {
+              currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
+              $("phase-badge").textContent = phaseLabel(currentUnit);
+            }
+          } else if (job.state === "passed" && job.unit_id === currentId && job.track === activeTrack) {
+            await openUnit(currentId, activeTrack);
+          }
         }
-        await refreshResultFiles(jobId);
+        if (!isQuiz) await refreshResultFiles(jobId);
       } catch (error) {
         $("job-state").textContent = "Переподключение";
-        setFeedback(`Сервис недоступен: ${error.message}. Если сервис перезапускался, обновите вкладку.`, true);
+        const message = `Сервис недоступен: ${error.message}. Если сервис перезапускался, обновите вкладку.`;
+        if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
+        else setFeedback(message, true);
         pollTimer = setTimeout(poll, 1500);
       }
     }
@@ -449,20 +547,31 @@
     setFeedback(`Черновик сохранён как новая попытка ${result.attempt_id}.`);
   }
 
-  function showError(error) { setFeedback(error.message || String(error), true); }
+  function showError(error) {
+    const message = error.message || String(error);
+    if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
+    else setFeedback(message, true);
+  }
 
   async function initialize() {
     const progress = await api("/api/progress"); activeTrack = progress.track || "operator"; selectTrack(activeTrack);
+    $("route-label").textContent = `Маршрут «${activeTrack === "engineer" ? "Исследователь" : "Инженер"}»`;
     const status = await api("/api/status"); $("service-id").textContent = `${status.instance_id} · ${status.ui_version}`;
     const catalog = await refreshCatalog(), route = routeProgress(progress, activeTrack);
     const saved = route.current_unit || progress.current_unit;
     const initial = catalog.units.some((unit) => unit.id === saved) ? saved : (catalog.units[0] && catalog.units[0].id);
     if (initial) await openUnit(initial, activeTrack);
     const jobId = localStorage.getItem("smartrain-learn-active-job");
-    if (jobId) { activeJob = jobId; const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`); renderJob(job); if (["queued", "running"].includes(job.state)) pollJob(jobId); else await refreshResultFiles(jobId); }
+    if (jobId) { activeJob = jobId; const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`); renderJob(job); if (["queued", "running"].includes(job.state)) pollJob(jobId); else if (!(job.result && job.result.kind === "quiz")) await refreshResultFiles(jobId); }
   }
 
   $("btn-save").addEventListener("click", () => saveCode().catch(showError));
+  quizEl.addEventListener("change", (event) => {
+    if (event.target.matches('input[type="radio"]')) {
+      event.target.closest("fieldset")?.querySelector(".quiz-feedback")?.remove();
+      quizEl.querySelector(".quiz-outcome")?.remove();
+    }
+  });
   $("btn-run").addEventListener("click", () => startJob("run").catch(showError));
   $("btn-check").addEventListener("click", () => startJob("check").catch(showError));
   $("btn-check-quiz").addEventListener("click", () => startJob("check").catch(showError));
@@ -479,7 +588,7 @@
   $("btn-load-disk").addEventListener("click", () => chooseDiskVersion().catch(showError));
   $("btn-branch-draft").addEventListener("click", () => branchDraft().catch(showError));
   $("file-select").addEventListener("change", async (event) => { try { if (await prepareAction()) await loadCode(event.target.value); } catch (error) { showError(error); } });
-  $("stdin-form").addEventListener("submit", async (event) => { event.preventDefault(); if (!activeJob) return; try { await api(`/api/jobs/${encodeURIComponent(activeJob)}/input`, { method: "POST", body: JSON.stringify({ value: $("stdin-value").value }) }); $("stdin-value").value = ""; } catch (error) { showError(error); } });
+  $("stdin-form").addEventListener("submit", async (event) => { event.preventDefault(); if (!activeJob || activeJobKind !== "run" || activeJobState !== "running" || $("stdin-form").hidden) return; try { await api(`/api/jobs/${encodeURIComponent(activeJob)}/input`, { method: "POST", body: JSON.stringify({ value: $("stdin-value").value }) }); $("stdin-value").value = ""; } catch (error) { showError(error); } });
   document.querySelectorAll("[data-result-tab]").forEach((button) => button.addEventListener("click", () => showResultTab(button.dataset.resultTab)));
   trackInputs.forEach((input) => input.addEventListener("change", () => { if (input.checked) switchTrack(input.value); }));
   editor.addEventListener("input", () => { renderEditorLines(); updateDirty(); });

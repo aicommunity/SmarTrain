@@ -324,17 +324,19 @@ def _evaluate_quiz(check: dict[str, Any], answers: dict[str, Any] | None) -> tup
     for question in check.get("questions") or []:
         question_id = question["id"]
         selected = submitted.get(question_id)
-        if selected != question.get("correct"):
-            options = {item["id"]: item.get("text", "") for item in question.get("options") or []}
-            valid_selected = selected if isinstance(selected, str) else None
-            diagnostics.append({
-                "question_id": question_id, "prompt": question.get("prompt", ""),
-                "selected": selected, "selected_text": options.get(valid_selected, ""),
-                "expected_text": options.get(question.get("correct"), ""),
-                "explanation": question.get("explanation", ""),
-                "message": "Выбери другой ответ." if valid_selected in options else "Ответь на этот вопрос.",
-            })
-    return not diagnostics, diagnostics
+        options = {item["id"]: item.get("text", "") for item in question.get("options") or []}
+        valid_selected = selected if isinstance(selected, str) else None
+        correct = selected == question.get("correct")
+        diagnostics.append({
+            "question_id": question_id, "prompt": question.get("prompt", ""),
+            "selected": selected, "selected_text": options.get(valid_selected, ""),
+            "expected_text": options.get(question.get("correct"), ""),
+            "explanation": question.get("explanation", ""), "correct": correct,
+            "message": "Верно." if correct else (
+                "Ответ неверный." if valid_selected in options else "Ответь на этот вопрос."
+            ),
+        })
+    return all(item["correct"] for item in diagnostics), diagnostics
 
 
 def _expect_files_ok(project: Path, patterns: list[Any]) -> tuple[bool, str]:
@@ -411,7 +413,8 @@ def check_task(
         ok, diagnostics = _evaluate_quiz(check, answers)
         status = STATUS_OK if ok else STATUS_FAIL
         result = _result(task_id, check, resolved, status, ok,
-                         "quiz passed" if ok else f"{len(diagnostics)} ответ(а/ов) требуют внимания.",
+                         str(check.get("success") or "Проверка пройдена.") if ok
+                         else f"Ответы проверены: верных {sum(bool(item['correct']) for item in diagnostics)} из {len(diagnostics)}.",
                          {"stdout": "", "stderr": "", "exit_code": 0 if ok else 1}, None)
         result["diagnostics"] = diagnostics
         return result

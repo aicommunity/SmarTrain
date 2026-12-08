@@ -29,12 +29,10 @@ tracks = ["operator", "engineer"]
 source = "foundations/ml_01_neural_networks.md"
 starter = "starters/ml_01_neural_networks_quiz"
 task = "ml_01_neural_networks_practice"
-transfer_task = "ml_01_neural_networks_transfer"
-transfer_prompt = "Ответьте на вопрос, почему высокая оценка нейросети не гарантирует правильный ответ."
 skills = ["nn_foundations"]
 operator_intro = "Разберите на бытовом примере, что модель получает на вход и что возвращает."
 engineer_intro = "Свяжите изображение, тензор, параметры модели и вектор выходных оценок."
-version = 2
+version = 3
 project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Ответьте на вопросы по теории.", result_location = "Результат и пояснение появятся под вопросами." }
 
 [[units]]
@@ -47,12 +45,10 @@ tracks = ["operator", "engineer"]
 source = "foundations/ml_02_vision_tasks.md"
 starter = "starters/ml_02_vision_tasks_quiz"
 task = "ml_02_vision_tasks_practice"
-transfer_task = "ml_02_vision_tasks_transfer"
-transfer_prompt = "Выберите задачу для измерения точного пиксельного контура объекта."
 skills = ["cv_tasks"]
 operator_intro = "Сопоставьте вопрос пользователя с типом результата, который должна показать модель."
 engineer_intro = "Сравните структуру предсказаний и требования к разметке для трёх задач."
-version = 2
+version = 3
 project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Выберите вид компьютерной задачи по требуемому результату.", result_location = "Результат и объяснение появятся под вопросами." }
 
 [[units]]
@@ -65,12 +61,10 @@ tracks = ["operator", "engineer"]
 source = "foundations/yolo_01_overview.md"
 starter = "starters/yolo_01_overview_quiz"
 task = "yolo_01_overview_practice"
-transfer_task = "yolo_01_overview_transfer"
-transfer_prompt = "Выберите этап для поиска объектов на новых изображениях и отличите его от проверки метрик."
 skills = ["yolo_basics"]
 operator_intro = "Разберите понятный путь от готовой модели к результату на изображении."
 engineer_intro = "Свяжите объект обнаружения, веса, интерфейс Ultralytics и этапы работы с моделью."
-version = 2
+version = 3
 project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Проверьте понимание YOLO и этапов Ultralytics.", result_location = "Результат и объяснение появятся под вопросами." }
 
 [[units]]

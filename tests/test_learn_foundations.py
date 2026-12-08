@@ -11,12 +11,9 @@ pytestmark = pytest.mark.learn
 @pytest.mark.parametrize(
     ("task_id", "answers"),
     [
-        ("ml_01_neural_networks_practice", {"training": "a", "inference": "a"}),
-        ("ml_01_neural_networks_transfer", {"confidence": "b"}),
-        ("ml_02_vision_tasks_practice", {"whole_image": "a", "boxes": "b"}),
-        ("ml_02_vision_tasks_transfer", {"pixel_mask": "c"}),
-        ("yolo_01_overview_practice", {"terms": "a", "train": "b"}),
-        ("yolo_01_overview_transfer", {"predict": "a"}),
+        ("ml_01_neural_networks_practice", {"training": "a", "inference": "a", "confidence": "b"}),
+        ("ml_02_vision_tasks_practice", {"whole_image": "a", "boxes": "b", "pixel_mask": "c"}),
+        ("yolo_01_overview_practice", {"terms": "a", "train": "b", "predict": "a"}),
     ],
 )
 def test_foundation_quizzes_pass_without_python(tmp_path, task_id: str, answers: dict[str, str]) -> None:
@@ -32,7 +29,7 @@ def test_quiz_requires_every_answer_and_reports_explanation(tmp_path) -> None:
     project.mkdir()
     result = check_task("ml_02_vision_tasks_practice", project, answers={"boxes": "a"})
     assert result["status"] == STATUS_FAIL
-    assert [item["question_id"] for item in result["diagnostics"]] == ["whole_image", "boxes"]
+    assert [item["question_id"] for item in result["diagnostics"]] == ["whole_image", "boxes", "pixel_mask"]
     assert "Детекция" in result["diagnostics"][1]["expected_text"]
     assert "рамку" in result["diagnostics"][1]["explanation"]
 
@@ -53,13 +50,15 @@ def test_unit_api_does_not_expose_quiz_key_and_hints_are_progressive(tmp_path) -
     assert len(second["hints"]) == 2
 
 
-def test_practice_pass_updates_unit_to_transfer_phase(tmp_path) -> None:
+def test_foundation_quiz_shows_and_checks_all_three_questions_at_once(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     workspace.create_project("ml_01_neural_networks", "operator")
     passed = workspace.run_check("ml_01_neural_networks_practice", track="operator",
                                  unit_id="ml_01_neural_networks",
-                                 answers={"training": "a", "inference": "a"})
+                                 answers={"training": "a", "inference": "a", "confidence": "b"})
     assert passed["ok"]
     view = workspace.unit_view("ml_01_neural_networks", "operator")
-    assert view["phase"] == "transfer"
-    assert view["task_id"] == "ml_01_neural_networks_transfer"
+    assert view["phase"] == "practice"
+    assert view["task_id"] == "ml_01_neural_networks_practice"
+    assert [question["id"] for question in view["quiz_questions"]] == ["training", "inference", "confidence"]
+    assert view["mastered"]

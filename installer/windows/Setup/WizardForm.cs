@@ -142,11 +142,33 @@ namespace SmarTrain.Setup
         /// <summary>Поставить элемент под предыдущим с отступом gap (в точках при 96 dpi).</summary>
         static T Below<T>(T c, Control prev, int gap, float scale) where T : Control
         {
-            c.Top = prev.Bottom + (int)Math.Round(gap * scale);
+            c.Top = BottomRelativeTo(prev, c.Parent) + (int)Math.Round(gap * scale);
             return c;
         }
 
         T Below<T>(T c, Control prev, int gap) where T : Control { return Below(c, prev, gap, scale); }
+
+        static int BottomRelativeTo(Control control, Control parent)
+        {
+            int bottom = control.Bottom;
+            Control current = control.Parent;
+            while (current != parent && current != null)
+            {
+                bottom += current.Top;
+                current = current.Parent;
+            }
+            if (current == null)
+                throw new InvalidOperationException("Controls must share a parent or be in its child tree.");
+            return bottom;
+        }
+
+        T PlaceIn<T>(Control parent, T c, int left, int top) where T : Control
+        {
+            c.Left = D(left);
+            c.Top = D(top);
+            parent.Controls.Add(c);
+            return c;
+        }
 
         T Place<T>(T c, int left, int top, int width = -1, int height = -1) where T : Control
         {
@@ -353,13 +375,20 @@ namespace SmarTrain.Setup
         void PageMode()
         {
             SetHeader("Среда и вычисления", "Выберите Python и профиль CPU/CUDA для этой установки");
-            rbOwn = Place(new RadioButton
+            var pythonChoices = Place(new Panel
+            {
+                Name = "pythonModeChoices", BackColor = Color.Transparent, TabStop = false,
+            }, 0, 0, BodyWidth, BodyHeight);
+            rbOwn = PlaceIn(pythonChoices, new RadioButton
             {
                 Text = "Собственный Python " + s.Payload.PythonVersion + " (рекомендуется)",
                 Font = new Font(BaseFont, FontStyle.Bold), Checked = true, AutoSize = true,
             }, 0, 0);
             var ownText = Below(Para("Переносимый CPython 3.13 в каталоге программы. Он не меняет системные пакеты.", 0, 20), rbOwn, 2);
-            rbExisting = Below(Place(new RadioButton { Text = "Уже установленный Python", Font = new Font(BaseFont, FontStyle.Bold), AutoSize = true }, 0, 0), ownText, 16);
+            rbExisting = PlaceIn(pythonChoices,
+                new RadioButton { Text = "Уже установленный Python", Font = new Font(BaseFont, FontStyle.Bold), AutoSize = true },
+                0, ownText.Bottom + D(16) - pythonChoices.Top);
+            pythonChoices.Height = rbExisting.Bottom + D(2);
             var existingText = Below(Para("Подойдёт только CPython 3.13 x64. Пакеты ставятся в отдельное окружение.", 0, 20), rbExisting, 2);
             cbPython = Below(Place(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, 20, 0), existingText, 8);
             cbPython.Width = BodyWidth - D(20);
@@ -394,8 +423,17 @@ namespace SmarTrain.Setup
             }
 
             var computeTitle = Below(Place(new Label { Text = "Профиль вычислений:", Font = new Font(BaseFont, FontStyle.Bold), AutoSize = true }, 0, 0), info, 18);
-            rbCpu = Below(Place(new RadioButton { Text = "CPU — работает без NVIDIA GPU", AutoSize = true }, 20, 0), computeTitle, 6);
-            rbCuda = Below(Place(new RadioButton { Text = "NVIDIA GPU / CUDA 12.8", AutoSize = true }, 20, 0), rbCpu, 4);
+            var computeChoices = new Panel
+            {
+                Name = "computeProfileChoices", Left = body.Padding.Left,
+                Top = computeTitle.Bottom + D(6), Width = BodyWidth, Height = BodyHeight,
+                BackColor = Color.Transparent, TabStop = false,
+            };
+            body.Controls.Add(computeChoices);
+            rbCpu = PlaceIn(computeChoices, new RadioButton { Text = "CPU — работает без NVIDIA GPU", AutoSize = true }, 20, 0);
+            rbCuda = Below(PlaceIn(computeChoices,
+                new RadioButton { Text = "NVIDIA GPU / CUDA 12.8", AutoSize = true }, 20, 0), rbCpu, 4);
+            computeChoices.Height = rbCuda.Bottom + D(2);
             var computeInfo = Below(Para(s.Report.GpuSummary + "\n" + s.Report.CudaReason + "\n"
                 + ProfileSizeText("cpu") + "\n" + ProfileSizeText("cuda"), 0, 20, Color.DimGray), rbCuda, 2);
             rbCuda.Enabled = s.Report.CudaSupported;

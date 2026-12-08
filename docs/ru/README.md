@@ -51,7 +51,7 @@ smartrain train --data 2026-01-01_12-00-00-merged -y
 - Единая точка входа: `smartrain` (модуль `smartrain.cli`).
 - Модель единого рабочего каталога: `raw_data/`, `datasets/`, `runs/`, `analytics/`, `models/`, `inference/`, `tmp/`.
 - Поддержка конвейера: `scan -> merge -> train -> analyze`.
-- Офлайн-курс Learn: 17 уроков, маршруты «Оператор» и «Инженер», теория с иллюстрациями, локальный браузерный редактор и проверки.
+- Офлайн-курс Learn: 17 уроков, единая программа (названия маршрутов — «Инженер» и «Исследователь»), теория с иллюстрациями, локальный браузерный редактор и проверки.
 - Отдельные инструменты: `queue`, `registry`, `dataset` (`report`, `rename`, `convert`), `model`, `normalize-data-yaml`, `migrate`, `migrate-models`, `clearml-upload`, `plot`, `sahi`, `heatmap`, `orient`, `rotate`, `vis`, `deps`.
 
 ## Принцип работы

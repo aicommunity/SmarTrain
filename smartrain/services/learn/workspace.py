@@ -389,8 +389,23 @@ class LearningWorkspace:
         if unit.get("check_level") == "transfer":
             task_id = unit.get("task")
         quiz_questions = []
+        quiz_history = {}
+        quiz_question_start = 1
+        quiz_question_total = 0
         check = self.checks.get(task_id or "", {})
         if manifest.get("interaction") == "quiz" and check.get("kind") == "quiz":
+            practice_check = self.checks.get(unit.get("task") or "", {})
+            transfer_check = self.checks.get(unit.get("transfer_task") or "", {})
+            practice_questions = practice_check.get("questions") or []
+            transfer_questions = transfer_check.get("questions") or []
+            quiz_question_start = len(practice_questions) + 1 if in_transfer else 1
+            quiz_question_total = len(practice_questions) + len(transfer_questions)
+            history = (data.get("quiz_history") or {}).get(key) or {}
+            for history_phase, entry in history.items():
+                if (history_phase in {"practice", "transfer"} and isinstance(entry, dict)
+                        and entry.get("attempt_id") == active_attempt_id
+                        and entry.get("unit_version") == unit.get("version", 1)):
+                    quiz_history[history_phase] = entry
             quiz_questions = [
                 {"id": q.get("id"), "prompt": q.get("prompt"),
                  "options": [{"id": option.get("id"), "text": option.get("text")}
@@ -413,6 +428,7 @@ class LearningWorkspace:
             "phase": "transfer" if in_transfer else "practice",
             "in_transfer": in_transfer,
             "transfer_prompt": unit.get("transfer_prompt"),
+            "has_transfer": bool(unit.get("transfer_task")),
             "completed": ident in state["completed"],
             "mastered": ident in state["mastered"],
             "needs_recheck": needs_recheck,
@@ -422,6 +438,9 @@ class LearningWorkspace:
             "first_step": manifest.get("first_step", ""),
             "result_location": manifest.get("result_location", ""),
             "quiz_questions": quiz_questions,
+            "quiz_question_start": quiz_question_start,
+            "quiz_question_total": quiz_question_total,
+            "quiz_history": quiz_history,
             "project_dir": str(folder),
         }
 
@@ -644,6 +663,17 @@ class LearningWorkspace:
             data = self.load_progress()
             state = data["tracks"][track]
             data["last_device"] = result.get("device")
+            if (self.checks.get(task_id, {}).get("kind") == "quiz"
+                    and result.get("status") != STATUS_SKIPPED and not stale):
+                history_key = f"{track}:{ident}"
+                data.setdefault("quiz_history", {}).setdefault(history_key, {})[phase] = {
+                    "task_id": task_id,
+                    "unit_version": unit.get("version", 1),
+                    "attempt_id": attempt_id,
+                    "ok": bool(result.get("ok")),
+                    "diagnostics": result.get("diagnostics") or [],
+                    "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                }
             if result.get("status") == STATUS_OK and not stale:
                 key = f"{track}:{ident}"
                 data.setdefault("verified_files", {})[key] = {
@@ -683,6 +713,8 @@ class LearningWorkspace:
                 self.save_progress(data)
             elif result.get("status") == STATUS_SKIPPED:
                 data["last_device"] = result.get("device")
+                self.save_progress(data)
+            elif self.checks.get(task_id, {}).get("kind") == "quiz" and not stale:
                 self.save_progress(data)
             self._activity(
                 "check_result",

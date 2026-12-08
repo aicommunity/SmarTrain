@@ -87,7 +87,7 @@ def test_check_stays_bound_to_the_attempt_phase_and_inputs_from_start(tmp_path) 
     assert workspace.unit_view("ml_01_neural_networks", "operator")["needs_recheck"] is True
 
 
-def test_changed_lesson_version_requires_practice_then_transfer_again(tmp_path) -> None:
+def test_changed_lesson_version_requires_full_quiz_again(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     folder = workspace.create_project("ml_01_neural_networks", "operator")
     key = "operator:ml_01_neural_networks"
@@ -107,15 +107,9 @@ def test_changed_lesson_version_requires_practice_then_transfer_again(tmp_path) 
     assert old_progress["phase"] == "practice"
     practice = workspace.run_check(
         "ml_01_neural_networks_practice", track="operator", unit_id="ml_01_neural_networks",
-        answers={"training": "a", "inference": "a"},
+        answers={"training": "a", "inference": "a", "confidence": "b"},
     )
     assert practice["ok"]
-    assert workspace.unit_view("ml_01_neural_networks", "operator")["phase"] == "transfer"
-    transfer = workspace.run_check(
-        "ml_01_neural_networks_transfer", track="operator", unit_id="ml_01_neural_networks",
-        answers={"confidence": "b"},
-    )
-    assert transfer["ok"]
     view = workspace.unit_view("ml_01_neural_networks", "operator")
     assert view["mastered"] is True
     assert view["needs_recheck"] is False
