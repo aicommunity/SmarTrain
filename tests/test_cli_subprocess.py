@@ -18,6 +18,7 @@ from smartrain.workflows.analyze.results_analyzer import build_analyze_arg_parse
 HELP_MATRIX: list[list[str]] = [
     ["--help"],
     ["quickstart"],
+    ["learn", "--help"],
     ["deploy", "--help"],
     ["info", "--help"],
     ["scan", "--", "--help"],
