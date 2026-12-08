@@ -10,6 +10,7 @@ import os
 import platform
 import struct
 import sys
+import tempfile
 import time
 import traceback
 from importlib import metadata
@@ -215,8 +216,25 @@ def main(argv: list[str] | None = None) -> int:
     os.environ["SMARTRAIN_RUNTIME_MANIFEST"] = str(args.manifest.resolve())
     captured_out = io.StringIO()
     captured_err = io.StringIO()
-    with contextlib.redirect_stdout(captured_out), contextlib.redirect_stderr(captured_err):
-        report = validate(args.profile, args.lock, args.manifest, args.course_root)
+    # Installer processes inherit the launching user's environment. Never let a custom
+    # YOLO_CONFIG_DIR point validation at their existing Ultralytics settings.
+    previous_config_dir = os.environ.get("YOLO_CONFIG_DIR")
+    previous_autoinstall = os.environ.get("YOLO_AUTOINSTALL")
+    with tempfile.TemporaryDirectory(prefix="smartrain-ultralytics-validation-") as config_dir:
+        os.environ["YOLO_CONFIG_DIR"] = config_dir
+        os.environ["YOLO_AUTOINSTALL"] = "False"
+        try:
+            with contextlib.redirect_stdout(captured_out), contextlib.redirect_stderr(captured_err):
+                report = validate(args.profile, args.lock, args.manifest, args.course_root)
+        finally:
+            if previous_config_dir is None:
+                os.environ.pop("YOLO_CONFIG_DIR", None)
+            else:
+                os.environ["YOLO_CONFIG_DIR"] = previous_config_dir
+            if previous_autoinstall is None:
+                os.environ.pop("YOLO_AUTOINSTALL", None)
+            else:
+                os.environ["YOLO_AUTOINSTALL"] = previous_autoinstall
     report["captured_output"] = (captured_out.getvalue() + captured_err.getvalue())[-16000:]
     serialized = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:

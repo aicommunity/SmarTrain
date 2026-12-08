@@ -18,11 +18,16 @@ namespace SmarTrain.Setup
             if (!string.IsNullOrWhiteSpace(runtimeManifest) && File.Exists(runtimeManifest))
             {
                 string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string settings = Path.Combine(local, "SmarTrain", "ultralytics", "settings.json");
+                string settingsDir = Path.Combine(local, "SmarTrain", "ultralytics");
+                string settings = Path.Combine(settingsDir, "settings.json");
                 if (!File.Exists(settings))
                 {
                     var environment = new System.Collections.Generic.Dictionary<string, string>
-                        { { "SMARTRAIN_RUNTIME_MANIFEST", runtimeManifest } };
+                    {
+                        { "SMARTRAIN_RUNTIME_MANIFEST", runtimeManifest },
+                        { "YOLO_CONFIG_DIR", settingsDir },
+                        { "YOLO_AUTOINSTALL", "False" },
+                    };
                     int settingsRc = Proc.Run(record.Python, new[] { "-E", "-X", "utf8", "-s", "-c",
                         "from smartrain.core.training.managed_model_resolver import configure_managed_runtime; configure_managed_runtime()" },
                         record.WorkspaceDir, log, 5 * 60 * 1000, record.Python, environment);
