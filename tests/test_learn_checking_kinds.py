@@ -1,4 +1,5 @@
 import json
+import hashlib
 import zipfile
 
 import pytest
@@ -26,6 +27,53 @@ def test_json_metric_contract_rejects_non_finite_and_out_of_range_values(tmp_pat
     list_condition = {"kind": "json_list_length_gte", "path": "validation.json",
                       "json_path": "per_class", "minimum": 2}
     assert _evaluate_static(list_condition, tmp_path, {})[0]
+
+
+def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tmp_path) -> None:
+    from smartrain.services.learn.checking import _evaluate_static
+
+    image = tmp_path / "dataset" / "test" / "images" / "frame.jpg"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"test-frame")
+    checkpoint = tmp_path / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.write_bytes(b"checkpoint")
+    baseline_out = tmp_path / "runs" / "detect" / "learn_predict_conf025"
+    selected_out = tmp_path / "runs" / "detect" / "learn_predict_selected"
+    baseline_out.mkdir(parents=True)
+    selected_out.mkdir(parents=True)
+    (baseline_out / "frame.jpg").write_bytes(b"predicted baseline")
+    (selected_out / "frame.jpg").write_bytes(b"predicted selected")
+    script = tmp_path / "predict.py"
+    script.write_text(
+        'parser.add_argument("--conf", type=float, default=0.01)\n'
+        'def predict_at(confidence):\n'
+        '    return model.predict(source=source, conf=confidence, imgsz=64)\n'
+        'baseline = predict_at(0.25)\n'
+        'selected = predict_at(args.conf)\n',
+        encoding="utf-8",
+    )
+    frame = {"name": "frame.jpg", "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+             "box_count": 1, "class_counts": {"0": 1}}
+    selected_frame = {**frame, "box_count": 2, "class_counts": {"0": 2}}
+    report = {
+        "checkpoint": "runs/detect/learn_train/weights/best.pt",
+        "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+        "baseline": {"conf": 0.25, "imgsz": 64, "frames": [frame],
+                     "output_dir": "runs/detect/learn_predict_conf025"},
+        "selected": {"conf": 0.01, "imgsz": 64, "frames": [selected_frame],
+                     "output_dir": "runs/detect/learn_predict_selected"},
+    }
+    report_path = tmp_path / "runs" / "detect" / "learn_predict_comparison" / "prediction_report.json"
+    report_path.parent.mkdir(parents=True)
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    condition = {"kind": "prediction_comparison", "report": str(report_path.relative_to(tmp_path)),
+                 "script": "predict.py", "expected_selected_conf": 0.01}
+
+    assert _evaluate_static(condition, tmp_path, {})[0]
+    report["selected"]["frames"][0]["box_count"] = 0
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    assert not _evaluate_static(condition, tmp_path, {})[0]
 
 
 def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:

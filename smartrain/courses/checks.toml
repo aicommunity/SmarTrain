@@ -269,24 +269,23 @@ success = "Валидация с изменённым imgsz сформирова
 
 [[checks]]
 id = "ult_04_predict_practice"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
-expect_files = ["runs/detect/learn_predict/**/*.jpg"]
-conditions = [{ kind = "stdout_contains", expected = "PREDICT_CONF=0.25" }]
-success = "Predict сохранил изображения."
+expect_files = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"]
+conditions = [{ kind = "prediction_comparison", script = "predict.py", expected_selected_conf = 0.25 }]
+success = "Два predict-прогона на test-кадрах сохранены и сопоставлены."
 
 [[checks]]
 id = "ult_04_predict_transfer"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "predict.py"
-script_args = ["--conf", "0.01"]
 timeout_sec = 600
-expect_files = ["runs/detect/learn_predict/**/*.jpg"]
-conditions = [{ kind = "stdout_contains", expected = "PREDICT_CONF=0.01" }]
-success = "Predict с conf=0.01 выполнен."
+expect_files = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"]
+conditions = [{ kind = "prediction_comparison", script = "predict.py", expected_selected_conf = 0.01 }]
+success = "Predict с изменённым conf сравнил те же test-кадры и checkpoint."
 
 [[checks]]
 id = "ult_05_export_practice"

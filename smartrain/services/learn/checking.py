@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import csv
+import ast
+import hashlib
 import json
 import math
 import re
@@ -215,6 +217,107 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             return False, f"{dotted} должен быть списком"
         ok = len(value) >= minimum
         return ok, f"{dotted}: найдено {len(value)}, требуется не менее {minimum}"
+    if kind == "prediction_comparison":
+        report_rel = str(check.get("report") or "runs/detect/learn_predict_comparison/prediction_report.json")
+        report_path = _safe_project_file(project, report_rel)
+        payload = _read_json(report_path)
+        try:
+            baseline = payload["baseline"]
+            selected = payload["selected"]
+            expected_conf = float(check["expected_selected_conf"])
+            baseline_conf = float(baseline["conf"])
+            selected_conf = float(selected["conf"])
+            if baseline_conf != 0.25 or selected_conf != expected_conf:
+                return False, (f"в отчёте conf baseline/selected={baseline_conf:g}/{selected_conf:g}; "
+                               f"ожидается 0.25/{expected_conf:g}")
+            if selected_conf > baseline_conf:
+                return False, "сравнение должно снижать или сохранять conf относительно 0.25"
+            if baseline.get("imgsz") != selected.get("imgsz"):
+                return False, "для сравнения нужны одинаковые imgsz"
+            if baseline.get("frames") != selected.get("frames"):
+                first = baseline.get("frames") or []
+                second = selected.get("frames") or []
+                if [row.get("name") for row in first] != [row.get("name") for row in second]:
+                    return False, "два прогона использовали разные кадры"
+            frames = list(project.glob("dataset/test/images/*"))
+            frames = [path for path in frames if path.is_file() and path.suffix.casefold() in {".jpg", ".jpeg", ".png", ".webp"}]
+            expected_frames = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in frames}
+            if not expected_frames:
+                return False, "dataset/test/images не содержит входных кадров"
+            for label, group in (("baseline", baseline), ("selected", selected)):
+                rows = group.get("frames")
+                if (not isinstance(rows, list) or len(rows) != len(expected_frames)
+                        or {row.get("name") for row in rows} != set(expected_frames)):
+                    return False, f"{label}: отчёт не содержит каждый test-кадр ровно один раз"
+                for row in rows:
+                    name = row.get("name")
+                    if row.get("sha256") != expected_frames.get(name):
+                        return False, f"{label}: hash входного кадра {name!r} не совпадает с test-набором"
+                    count = row.get("box_count")
+                    classes = row.get("class_counts")
+                    if not isinstance(count, int) or count < 0 or not isinstance(classes, dict):
+                        return False, f"{label}: неверный список числа рамок для {name!r}"
+                    if any(not isinstance(value, int) or value < 0 for value in classes.values()) or sum(classes.values()) != count:
+                        return False, f"{label}: число рамок и классы не согласованы для {name!r}"
+            before = {row["name"]: row["box_count"] for row in baseline["frames"]}
+            after = {row["name"]: row["box_count"] for row in selected["frames"]}
+            if any(after[name] < count for name, count in before.items()):
+                return False, "при меньшем conf число рамок не должно уменьшаться на том же кадре"
+            checkpoint = _safe_project_file(project, str(payload.get("checkpoint") or ""))
+            if (not checkpoint.is_file()
+                    or hashlib.sha256(checkpoint.read_bytes()).hexdigest() != payload.get("checkpoint_sha256")):
+                return False, "checkpoint в отчёте отсутствует или его SHA-256 не совпадает"
+            source = _safe_project_file(project, str(check.get("script") or "predict.py"))
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=source.name)
+            configured_conf = None
+            infer_wiring_ok = False
+            baseline_call_ok = False
+            selected_call_ok = False
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument" and node.args:
+                    try:
+                        flag = ast.literal_eval(node.args[0])
+                    except (ValueError, TypeError):
+                        flag = None
+                    if flag == "--conf":
+                        keyword = next((kw for kw in node.keywords if kw.arg == "default"), None)
+                        if keyword is not None:
+                            configured_conf = float(ast.literal_eval(keyword.value))
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "predict_at" and node.args:
+                    try:
+                        first = ast.literal_eval(node.args[0])
+                    except (ValueError, TypeError):
+                        first = None
+                    if first == 0.25:
+                        baseline_call_ok = True
+                    if (len(node.args) >= 1 and isinstance(node.args[0], ast.Attribute)
+                            and isinstance(node.args[0].value, ast.Name)
+                            and node.args[0].value.id == "args" and node.args[0].attr == "conf"):
+                        selected_call_ok = True
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "predict" and isinstance(node.func.value, ast.Name)
+                        and node.func.value.id == "model"):
+                    keywords = {kw.arg: kw.value for kw in node.keywords}
+                    infer_wiring_ok = (
+                        isinstance(keywords.get("conf"), ast.Name)
+                        and keywords["conf"].id == "confidence"
+                        and isinstance(keywords.get("source"), ast.Name)
+                        and keywords["source"].id == "source"
+                        and isinstance(keywords.get("imgsz"), ast.Constant)
+                        and keywords["imgsz"].value == 64
+                    )
+            if configured_conf != expected_conf:
+                return False, f"default параметра --conf в predict.py={configured_conf!r}; ожидается {expected_conf:g}"
+            if not (baseline_call_ok and selected_call_ok and infer_wiring_ok):
+                return False, "predict.py должен реально выполнить baseline 0.25 и прогон args.conf на тех же кадрах и imgsz"
+            for group in (baseline, selected):
+                output_dir = _safe_project_file(project, str(group.get("output_dir") or ""))
+                saved = [path for path in output_dir.glob("*") if path.is_file() and path.suffix.casefold() in {".jpg", ".jpeg", ".png"}] if output_dir.is_dir() else []
+                if len(saved) < len(expected_frames):
+                    return False, f"{output_dir.name}: сохранены не все изображения predict"
+            return True, f"conf=0.25/{expected_conf:g}; {len(expected_frames)} общих кадров, рамки и checkpoint сверены"
+        except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as exc:
+            return False, f"prediction report is incomplete or invalid: {exc}"
     if kind == "dataset_valid":
         return _dataset_valid(project, str(check.get("dataset") or "dataset"))
     if kind == "dataset_config_valid":

@@ -119,8 +119,8 @@ skills = ["ult_train"]
 operator_intro = "Запустите готовый train.py и дождитесь весов."
 engineer_intro = "Проследите параметры вызова train: data, epochs, imgsz, device."
 self_check = "ult_02_train_self"
-version = 2
-project = { interaction = "code", default_file = "train.py", editable_files = ["train.py"], run = { kind = "python", target = "train.py" }, artifact_patterns = ["runs/detect/learn_train/weights/best.pt", "runs/detect/learn_train/results.csv"], first_step = "Посмотрите параметры и запустите однократное обучение.", result_location = "Вывод появится в журнале; веса и метрики — во вкладках файлов и метрик.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+version = 3
+project = { interaction = "code", default_file = "train.py", editable_files = ["train.py"], run = { kind = "python", target = "train.py" }, artifact_patterns = ["runs/detect/learn_train/weights/best.pt", "runs/detect/learn_train/results.csv", "runs/detect/learn_train/args.yaml"], first_step = "Посмотрите параметры и запустите однократное обучение.", result_location = "Вывод появится в журнале; веса и метрики — во вкладках файлов и метрик.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "ult_03_val"
@@ -138,8 +138,8 @@ skills = ["ult_val"]
 operator_intro = "Прогоните валидацию на только что обученных весах."
 engineer_intro = "Снимите map50 (или 0.0) из объекта results."
 self_check = "ult_03_val_self"
-version = 2
-project = { interaction = "code", default_file = "val.py", editable_files = ["val.py"], run = { kind = "python", target = "val.py" }, artifact_patterns = ["runs/detect/**/*.csv"], first_step = "Запустите оценивание модели и разберите выведенную метрику.", result_location = "Метрика и таблицы появятся во вкладке «Метрики».", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+version = 3
+project = { interaction = "code", default_file = "val.py", editable_files = ["val.py"], run = { kind = "python", target = "val.py" }, artifact_patterns = ["runs/detect/**/*.csv", "runs/detect/learn_val/validation_report.json"], first_step = "Запустите оценивание модели и разберите выведенную метрику.", result_location = "Метрика и таблицы появятся во вкладке «Метрики».", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "ult_04_predict"
@@ -157,8 +157,8 @@ skills = ["ult_predict"]
 operator_intro = "Запустите predict.py на картинках датасета."
 engineer_intro = "Настройте conf и project/name для сохранения."
 self_check = "ult_04_predict_self"
-version = 2
-project = { interaction = "code", default_file = "predict.py", editable_files = ["predict.py"], run = { kind = "python", target = "predict.py" }, artifact_patterns = ["runs/detect/learn_predict/**/*.jpg"], first_step = "Выберите conf и запустите predict на учебных изображениях.", result_location = "Изображения с рамками появятся во вкладке «Изображения».", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+version = 3
+project = { interaction = "code", default_file = "predict.py", editable_files = ["predict.py"], run = { kind = "python", target = "predict.py" }, artifact_patterns = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"], first_step = "Выберите conf и запустите predict на test-изображениях.", result_location = "Два набора изображений и prediction_report.json появятся среди результатов.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "ult_05_export"
