@@ -163,3 +163,17 @@ def test_sync_torch_policy_reinstalls_when_non_cuda13_torch_present(monkeypatch)
 
     assert action == "installed"
     assert len(calls) == 1
+
+
+def test_current_managed_cpu_profile_is_not_changed_by_sync_torch(monkeypatch) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(installer, "_sync_torch_cuda_policy", lambda *a, **k: calls.append(list(a)) or ("installed", "bad"))
+    monkeypatch.setattr(
+        "smartrain.core.training.managed_model_resolver.managed_compute_profile", lambda: "cpu"
+    )
+
+    action, message = installer.sync_torch_cuda_policy_current_env(cwd="unused")
+
+    assert action == "skipped"
+    assert "pinned to cpu" in message
+    assert calls == []

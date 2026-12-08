@@ -2,6 +2,7 @@ import argparse
 import os
 from pathlib import Path
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
+from smartrain.core.training.managed_model_resolver import resolve_managed_model
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--conf", type=float, default=0.25)
@@ -13,9 +14,8 @@ weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
 device = (os.environ.get("SMART_TRAIN_LEARN_DEVICE") or "cpu").strip() or "cpu"
 print(f"learn.device={device}")
 from ultralytics import YOLO
-
 if not weights.is_file():
-    model = YOLO("yolo11n.pt")
+    model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
     model.train(
         data=str(ds / "data.yaml"),
         epochs=1,

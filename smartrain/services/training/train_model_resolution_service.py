@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from smartrain.core.training.train_model_resolver import TrainModelResolver
+from smartrain.core.training.managed_model_resolver import resolve_managed_model
 
 
 def normalize_model_spec(
@@ -14,11 +15,12 @@ def normalize_model_spec(
     add_pt_when_missing: bool = False,
 ) -> str:
     resolver = TrainModelResolver()
-    return resolver.resolve(
+    normalized = resolver.resolve(
         None if spec is None else str(spec),
         default_model=default_model,
         add_pt_when_missing=add_pt_when_missing,
     ).normalized
+    return resolve_managed_model(normalized) or normalized
 
 
 def extract_effective_loaded_model(model: Any, fallback: str) -> str:

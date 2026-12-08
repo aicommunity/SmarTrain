@@ -130,6 +130,13 @@ def _venv_python(venv_dir: Path) -> str:
 
 
 def sync_torch_cuda_policy_current_env(*, cwd: str | None = None) -> tuple[str, str]:
+    # The Windows-managed runtime is an immutable CPU/CUDA profile. Do not silently rewrite it.
+    # Provider venv installation uses the private helper below and remains independently configurable.
+    from smartrain.core.training.managed_model_resolver import managed_compute_profile
+
+    managed_profile = managed_compute_profile()
+    if managed_profile:
+        return ("skipped", f"managed SmarTrain runtime is pinned to {managed_profile}; change it with installer Modify")
     run_cwd = cwd or os.getcwd()
     return _sync_torch_cuda_policy(sys.executable, cwd=run_cwd)
 

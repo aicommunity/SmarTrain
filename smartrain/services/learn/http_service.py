@@ -6,13 +6,14 @@ import json
 import mimetypes
 import os
 import secrets
+import sys
 import threading
 import time
 import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from smartrain.services.learn.jobs import JobManager
@@ -30,6 +31,7 @@ class LearningService:
         self.jobs = JobManager(workspace, self.run_session)
         self.instance_id = uuid.uuid4().hex[:12]
         self.ui_version = "learn-ui-2"
+        self.httpd: ThreadingHTTPServer | None = None
 
     def _job_root(self, job_id: str) -> Path:
         job = self.jobs.get(job_id)
@@ -273,6 +275,11 @@ class LearningService:
                 path = urlsplit(self.path).path
                 body = self._read_json()
                 try:
+                    if path == "/api/session/shutdown":
+                        self._json(202, {"status": "shutting_down", "instance_id": service.instance_id})
+                        # BaseHTTPRequestHandler must finish its response before shutdown starts.
+                        threading.Thread(target=service.shutdown_server, name="learn-shutdown", daemon=True).start()
+                        return
                     if path == "/api/code/save":
                         result = service.workspace.save_code(
                             body.get("id", ""),
@@ -348,6 +355,15 @@ class LearningService:
 
         return Handler
 
+    def shutdown_server(self) -> None:
+        """Cancel the active execution and stop serve_forever from a worker thread."""
+        try:
+            self.jobs.cancel_active()
+        finally:
+            server = self.httpd
+            if server is not None:
+                server.shutdown()
+
 
 def start_learning_ui(
     workspace: LearningWorkspace,
@@ -355,20 +371,36 @@ def start_learning_ui(
     port: int = 8765,
     open_browser: bool = True,
     bind: str = "127.0.0.1",
+    launcher_ready: bool = False,
+    readiness_stream: TextIO | None = None,
 ) -> None:
     service = LearningService(workspace)
     handler = service.handler()
     httpd = ThreadingHTTPServer((bind, port), handler)
+    service.httpd = httpd
+    httpd.daemon_threads = True
+    _, actual_port = httpd.server_address[:2]
     httpd.expected_host = bind  # type: ignore[attr-defined]
     httpd.origin = f"http://{bind}"  # type: ignore[attr-defined]
-    url = f"http://{bind}:{port}/"
-    print(f"SmarTrain learn UI: {url}")
-    print("Stop with Ctrl+C")
+    url = f"http://{bind}:{actual_port}/"
+    if launcher_ready:
+        payload = {"protocol": 1, "url": url, "token": service.token,
+                   "instance_id": service.instance_id, "pid": os.getpid()}
+        print("SMARTRAIN_LEARN_READY\t" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+              file=readiness_stream or sys.__stdout__, flush=True)
+    else:
+        print(f"SmarTrain learn UI: {url}")
+        print("Stop with Ctrl+C")
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopped.")
+        if not launcher_ready:
+            print("\nStopped.")
     finally:
+        try:
+            service.jobs.cancel_active()
+        except Exception as exc:  # noqa: BLE001
+            print(f"Не удалось корректно остановить задание: {exc}", file=sys.stderr)
         httpd.server_close()

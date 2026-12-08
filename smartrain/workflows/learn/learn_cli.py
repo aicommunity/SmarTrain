@@ -58,6 +58,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ui.add_argument("--port", type=int, default=8765)
     ui.add_argument("--no-browser", action="store_true")
     ui.add_argument("--bind", default="127.0.0.1")
+    ui.add_argument("--launcher-ready", action="store_true",
+                    help="Print a single machine-readable readiness line for the Windows launcher")
     return p
 
 
@@ -75,6 +77,11 @@ def main(argv: list[str] | None = None) -> None:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_arg_parser()
     args = parser.parse_args(argv)
+    readiness_stream = None
+    if args.cmd == "ui" and bool(args.launcher_ready):
+        # CLI workspace coordination may emit informational messages. Reserve stdout for the launcher protocol.
+        readiness_stream = sys.__stdout__
+        sys.stdout = sys.stderr
     # Subparser defaults can shadow pre-command globals; prefer any non-empty root/json.
     root = resolve_learn_root(getattr(args, "root", None))
     ws = LearningWorkspace(root)
@@ -185,7 +192,12 @@ def main(argv: list[str] | None = None) -> None:
             open_browser = not bool(args.no_browser)
             if (os.environ.get(LEARN_NO_BROWSER_ENV) or "").strip().lower() in {"1", "true", "yes", "on"}:
                 open_browser = False
-            start_learning_ui(ws, port=int(args.port), open_browser=open_browser, bind=str(args.bind))
+            try:
+                start_learning_ui(ws, port=int(args.port), open_browser=open_browser, bind=str(args.bind),
+                                  launcher_ready=bool(args.launcher_ready), readiness_stream=readiness_stream)
+            finally:
+                if readiness_stream is not None:
+                    sys.stdout = readiness_stream
             return
         parser.print_help()
     except LearningError as exc:
