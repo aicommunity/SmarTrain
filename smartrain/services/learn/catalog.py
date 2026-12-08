@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from smartrain.services.learn.lesson_markup import glossary_refs, image_refs, parse_glossary, prose_length
 from smartrain.services.learn.resources import course_resource
 
 if sys.version_info >= (3, 11):
@@ -16,20 +17,23 @@ else:
     import tomli as tomllib  # type: ignore
 
 _ID = re.compile(r"^[a-z0-9_]+$")
-_IMAGE_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
 _CATEGORIES = {"foundations", "ultralytics", "smartrain", "lab", "project"}
 _TRACKS = {"operator", "engineer"}
+# Sections every lesson must keep; the rest of the structure is up to the author.
 _LESSON_SECTIONS = (
     "Зачем это нужно",
-    "Теория",
-    "Схема",
-    "Пошагово",
-    "Глубже: как это устроено",
     "Практика",
     "Ожидаемый результат",
     "Типичные ошибки",
-    "Подсказки",
 )
+_HINTS_SECTION = "Подсказки"
+_IMAGE_SUFFIXES = {".svg", ".png", ".jpg", ".jpeg", ".webp"}
+
+# Content quality gates (see docs/ru/learn/audit-2026-12.md, section 1.4).
+QUALITY_GATES_ENABLED = False
+MIN_PROSE_CHARS = {"foundations": 7000, "ultralytics": 6000, "smartrain": 4500, "lab": 4500, "project": 4000}
+MIN_ILLUSTRATIONS = 2
+MIN_QUIZ_OPTIONS = 3
 
 
 class CatalogError(ValueError):
@@ -55,6 +59,9 @@ def _validate_unit(unit: dict[str, Any], *, source: str) -> None:
         raise CatalogError(f"{source}: unit {ident} bad tracks {tracks!r}")
     if "operator_intro" not in unit or "engineer_intro" not in unit:
         raise CatalogError(f"{source}: unit {ident} needs operator_intro and engineer_intro")
+    shared = unit.get("shared_illustrations", [])
+    if not isinstance(shared, list) or not all(isinstance(item, str) for item in shared):
+        raise CatalogError(f"{source}: unit {ident} shared_illustrations must be a list of paths")
 
 
 @lru_cache(maxsize=1)
@@ -83,6 +90,18 @@ def load_catalog() -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
         "units": list(units.values()),
     }
     return data, units
+
+
+@lru_cache(maxsize=1)
+def load_glossary() -> dict[str, dict[str, str]]:
+    try:
+        text = course_resource("glossary.toml")
+    except FileNotFoundError:
+        return {}
+    try:
+        return parse_glossary(text)
+    except ValueError as exc:
+        raise CatalogError(f"glossary.toml: {exc}") from exc
 
 
 @lru_cache(maxsize=1)
@@ -116,6 +135,8 @@ def load_checks() -> dict[str, dict[str, Any]]:
                     raise CatalogError(f"quiz question {question['id']} has invalid option IDs")
                 if question.get("correct") not in option_ids:
                     raise CatalogError(f"quiz question {question['id']} correct answer is not an option")
+                if not str(question.get("explanation") or "").strip():
+                    raise CatalogError(f"quiz question {question['id']} needs an explanation")
         if ident in checks:
             raise CatalogError(f"duplicate check id {ident}")
         checks[ident] = item
@@ -128,9 +149,17 @@ def validate_catalog_integrity() -> list[str]:
     try:
         _, units = load_catalog()
         checks = load_checks()
+        glossary = load_glossary()
     except (CatalogError, OSError) as exc:
         return [str(exc)]
+    illustration_users: dict[str, list[str]] = {}
     for unit in units.values():
+        self_check = unit.get("self_check")
+        if self_check:
+            if self_check not in checks:
+                problems.append(f"{unit['id']}: self_check={self_check} not in checks.toml")
+            elif checks[self_check].get("kind") != "quiz":
+                problems.append(f"{unit['id']}: self_check must be a quiz check")
         for key in ("task", "transfer_task"):
             task_id = unit.get(key)
             if not task_id:
@@ -160,18 +189,7 @@ def validate_catalog_integrity() -> list[str]:
             title_match = re.search(r"(?m)^#\s+(.+?)\s*$", lesson)
             if not title_match or title_match.group(1) != unit["title"]:
                 problems.append(f"{unit['id']}: lesson heading must match catalog title {unit['title']!r}")
-            headings = set(re.findall(r"(?m)^##\s+(.+?)\s*$", lesson))
-            for section in _LESSON_SECTIONS:
-                if section not in headings:
-                    problems.append(f"{unit['id']}: lesson missing section {section}")
-            images = _IMAGE_RE.findall(lesson)
-            if not images:
-                problems.append(f"{unit['id']}: lesson has no illustration")
-            for image in images:
-                if not image.startswith("illustrations/") or ".." in image.replace("\\", "/").split("/"):
-                    problems.append(f"{unit['id']}: illustration must be a local course asset: {image}")
-                elif not course_resource_path(image).is_file():
-                    problems.append(f"{unit['id']}: missing illustration {image}")
+            problems.extend(_lesson_problems(unit, lesson, glossary, checks, illustration_users))
         starter_path = course_resource_path(starter)
         if not starter_path.exists():
             problems.append(f"{unit['id']}: missing starter {starter}")
@@ -236,9 +254,68 @@ def validate_catalog_integrity() -> list[str]:
             if not isinstance(pattern, str) or not pattern or PurePosixPath(pattern.replace("\\", "/")).is_absolute() \
                     or ".." in pattern.replace("\\", "/").split("/"):
                 problems.append(f"{unit['id']}: unsafe artifact pattern {pattern!r}")
+    if QUALITY_GATES_ENABLED:
+        for image, users in sorted(illustration_users.items()):
+            owners = [ident for ident in users if image not in (units[ident].get("shared_illustrations") or [])]
+            if len(owners) > 1:
+                problems.append(f"illustration {image} is reused by {', '.join(owners)}; "
+                                "declare it in shared_illustrations if reuse is intended")
+    return problems
+
+
+def _lesson_problems(
+    unit: dict[str, Any], lesson: str, glossary: dict[str, dict[str, str]],
+    checks: dict[str, dict[str, Any]], illustration_users: dict[str, list[str]],
+) -> list[str]:
+    from smartrain.services.learn.resources import course_resource_path
+
+    ident = unit["id"]
+    problems: list[str] = []
+    headings = set(re.findall(r"(?m)^##\s+(.+?)\s*$", lesson))
+    required = list(_LESSON_SECTIONS) + ([] if unit.get("hints") else [_HINTS_SECTION])
+    for section in required:
+        if section not in headings:
+            problems.append(f"{ident}: lesson missing section {section}")
+    images = image_refs(lesson)
+    if not images:
+        problems.append(f"{ident}: lesson has no illustration")
+    for alt, image in images:
+        parts = image.replace("\\", "/").split("/")
+        if not image.startswith("illustrations/") or ".." in parts:
+            problems.append(f"{ident}: illustration must be a local course asset: {image}")
+            continue
+        if PurePosixPath(image).suffix.lower() not in _IMAGE_SUFFIXES:
+            problems.append(f"{ident}: unsupported illustration format: {image}")
+        if not course_resource_path(image).is_file():
+            problems.append(f"{ident}: missing illustration {image}")
+        if not alt.strip():
+            problems.append(f"{ident}: illustration needs alt text: {image}")
+        illustration_users.setdefault(image, [])
+        if ident not in illustration_users[image]:
+            illustration_users[image].append(ident)
+    for ref in glossary_refs(lesson):
+        if ref not in glossary:
+            problems.append(f"{ident}: unknown glossary term [[{ref}]]")
+    if QUALITY_GATES_ENABLED:
+        minimum = MIN_PROSE_CHARS.get(unit.get("category", ""), 0)
+        length = prose_length(lesson)
+        if length < minimum:
+            problems.append(f"{ident}: lesson prose is {length} chars, expected at least {minimum}")
+        distinct = {path for _, path in images}
+        if len(distinct) < MIN_ILLUSTRATIONS:
+            problems.append(f"{ident}: lesson needs at least {MIN_ILLUSTRATIONS} distinct illustrations")
+        for key in ("task", "transfer_task", "self_check"):
+            check = checks.get(str(unit.get(key) or ""))
+            if not check or check.get("kind") != "quiz":
+                continue
+            for question in check.get("questions") or []:
+                if len(question.get("options") or []) < MIN_QUIZ_OPTIONS:
+                    problems.append(f"{ident}: quiz question {question.get('id')} needs "
+                                    f"at least {MIN_QUIZ_OPTIONS} options")
     return problems
 
 
 def clear_catalog_cache() -> None:
     load_catalog.cache_clear()
     load_checks.cache_clear()
+    load_glossary.cache_clear()

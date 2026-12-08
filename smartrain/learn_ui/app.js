@@ -135,63 +135,58 @@
     return next;
   }
 
-  function appendInline(parent, source) {
-    const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\(([^)]+)\)/g;
-    let offset = 0, match;
-    while ((match = pattern.exec(source)) !== null) {
-      if (match.index > offset) parent.append(document.createTextNode(source.slice(offset, match.index)));
-      if (match[1]) { const node = document.createElement("code"); node.textContent = match[1]; parent.append(node); }
-      else if (match[2]) { const node = document.createElement("strong"); node.textContent = match[2]; parent.append(node); }
-      else if (match[3]) { const node = document.createElement("em"); node.textContent = match[3]; parent.append(node); }
-      else if (match[4]) {
-        const node = document.createElement("a"); node.textContent = match[4]; const href = match[5].trim();
-        if (/^(https?:\/\/|mailto:)/i.test(href)) { node.href = href; if (/^https?:\/\//i.test(href)) { node.target = "_blank"; node.rel = "noopener noreferrer"; } }
-        parent.append(node);
-      }
-      offset = pattern.lastIndex;
-    }
-    if (offset < source.length) parent.append(document.createTextNode(source.slice(offset)));
+  function renderSelfCheck(unit) {
+    const box = $("self-check"), list = $("self-check-questions");
+    const data = unit.self_check;
+    box.hidden = !data || !(data.questions || []).length;
+    list.replaceChildren(); $("self-check-result").textContent = ""; $("self-check-result").className = "self-check-result";
+    if (box.hidden) return;
+    const prior = new Map(((data.last && data.last.diagnostics) || []).map((item) => [item.question_id, item]));
+    data.questions.forEach((question, index) => {
+      const fieldset = document.createElement("fieldset"); fieldset.className = "quiz-question";
+      const legend = document.createElement("legend"); legend.textContent = `${index + 1}. ${question.prompt}`; fieldset.append(legend);
+      const saved = prior.get(question.id);
+      (question.options || []).forEach((option) => {
+        const label = document.createElement("label"); label.className = "quiz-option";
+        const input = document.createElement("input"); input.type = "radio"; input.name = `self-${question.id}`; input.value = option.id;
+        input.checked = Boolean(saved && saved.selected === option.id);
+        input.addEventListener("change", () => { $("btn-self-check").disabled = false; });
+        const text = document.createElement("span"); text.textContent = option.text; label.append(input, text); fieldset.append(label);
+      });
+      if (saved) appendQuizFeedback(fieldset, saved);
+      list.append(fieldset);
+    });
+    if (data.last) showSelfCheckScore(data.last);
+    $("btn-self-check").disabled = false;
   }
 
-  function assetUrl(relative) {
-    const parts = relative.replace(/\\/g, "/").split("/");
-    if (parts.some((part) => !part || part === "." || part === "..") || parts[0] !== "illustrations") return null;
-    return `/course-assets/${parts.map(encodeURIComponent).join("/")}`;
+  function showSelfCheckScore(result) {
+    const target = $("self-check-result");
+    target.className = `self-check-result ${result.ok ? "passed" : "partial"}`;
+    target.textContent = result.ok
+      ? `Все ${result.total} ответов верны. Можно переходить к практике.`
+      : `Верно ${result.correct} из ${result.total}. Перечитайте пояснения и разделы урока, на которые они ссылаются.`;
   }
-  function isBlockStart(line) {
-    return /^#{1,3}\s+/.test(line) || /^```/.test(line) || /^\s*[-*+]\s+/.test(line) || /^\s*\d+[.)]\s+/.test(line) || /^!\[[^\]]*\]\([^)]+\)\s*$/.test(line);
-  }
-  function renderMarkdown(target, markdown) {
-    const lines = String(markdown || "").split(/\r?\n/); target.replaceChildren(); let index = 0;
-    while (index < lines.length) {
-      const line = lines[index]; if (!line.trim()) { index += 1; continue; }
-      const fence = line.match(/^```\s*([\w+-]*)/);
-      if (fence) {
-        index += 1; const content = [];
-        while (index < lines.length && !/^```\s*$/.test(lines[index])) content.push(lines[index++]);
-        if (index < lines.length) index += 1;
-        const pre = document.createElement("pre"), code = document.createElement("code");
-        if (fence[1]) code.dataset.language = fence[1]; code.textContent = content.join("\n"); pre.append(code); target.append(pre); continue;
-      }
-      const heading = line.match(/^(#{1,3})\s+(.+)$/);
-      if (heading) { const node = document.createElement(`h${heading[1].length}`); appendInline(node, heading[2]); target.append(node); index += 1; continue; }
-      const image = line.match(/^!\[([^\]]*)\]\(([^)]+)\)\s*$/);
-      if (image) {
-        const figure = document.createElement("figure"), img = document.createElement("img"), src = assetUrl(image[2].trim());
-        img.alt = image[1] || "Иллюстрация к уроку"; if (src) img.src = src;
-        figure.append(img); if (image[1]) { const caption = document.createElement("figcaption"); caption.textContent = image[1]; figure.append(caption); }
-        target.append(figure); index += 1; continue;
-      }
-      const first = line.match(/^\s*([-*+]|\d+[.)])\s+(.+)$/);
-      if (first) {
-        const ordered = /^\d/.test(first[1]), list = document.createElement(ordered ? "ol" : "ul");
-        while (index < lines.length) { const item = lines[index].match(/^\s*([-*+]|\d+[.)])\s+(.+)$/); if (!item || /^\d/.test(item[1]) !== ordered) break; const li = document.createElement("li"); appendInline(li, item[2]); list.append(li); index += 1; }
-        target.append(list); continue;
-      }
-      const p = document.createElement("p"), block = [];
-      while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index])) block.push(lines[index++]);
-      if (!block.length) block.push(lines[index++]); appendInline(p, block.join("\n")); target.append(p);
-    }
+
+  async function submitSelfCheck() {
+    if (!currentUnit || !currentUnit.self_check) return;
+    const answers = {};
+    currentUnit.self_check.questions.forEach((question) => {
+      const checked = document.querySelector(`input[name="self-${CSS.escape(question.id)}"]:checked`);
+      if (checked) answers[question.id] = checked.value;
+    });
+    $("btn-self-check").disabled = true;
+    try {
+      const result = await api("/api/self-check", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, answers }) });
+      currentUnit.self_check.last = result;
+      $("self-check-questions").querySelectorAll(".quiz-feedback").forEach((node) => node.remove());
+      const byId = new Map(result.diagnostics.map((item) => [item.question_id, item]));
+      $("self-check-questions").querySelectorAll("fieldset").forEach((fieldset, index) => {
+        const item = byId.get(currentUnit.self_check.questions[index].id); if (item) appendQuizFeedback(fieldset, item);
+      });
+      showSelfCheckScore(result);
+    } catch (error) { showError(error); }
+    finally { $("btn-self-check").disabled = false; }
   }
 
   function renderHints(unit) {
@@ -261,7 +256,8 @@
     const note = document.createElement("p");
     note.className = `quiz-feedback ${item.correct ? "correct" : "incorrect"}`;
     const answer = item.selected_text ? ` Ваш ответ: ${item.selected_text}.` : " Ответ не выбран.";
-    note.textContent = `${item.message || "Проверьте ответ."}${answer} Правильный ответ: ${item.expected_text || ""} ${item.explanation || ""}`;
+    const why = !item.correct && item.selected_why ? ` Почему нет: ${item.selected_why}` : "";
+    note.textContent = `${item.message || "Проверьте ответ."}${answer}${why} Правильный ответ: ${item.expected_text || ""} ${item.explanation || ""}`;
     fieldset.append(note);
   }
 
@@ -335,7 +331,9 @@
     $("unit-meta").textContent = [categoryNames[unit.category] || unit.category, unit.duration_minutes ? `≈ ${unit.duration_minutes} мин.` : ""].filter(Boolean).join(" · ");
     $("phase-badge").textContent = phaseLabel(unit);
     $("task-title").textContent = unit.interaction === "quiz" ? "Проверьте понимание" : unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
-    renderMarkdown(mdEl, unit.markdown);
+    const rendered = window.LearnLesson.renderMarkdown(mdEl, unit.markdown, { glossary: unit.glossary || {} });
+    window.LearnLesson.renderToc($("lesson-toc"), rendered.toc);
+    renderSelfCheck(unit);
     assignmentEl.textContent = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
     renderHints(unit); renderQuiz(unit);
     const quiz = unit.interaction === "quiz";
@@ -710,6 +708,7 @@
   $("btn-check").addEventListener("click", () => startJob("check").catch(showError));
   $("btn-check-quiz").addEventListener("click", () => startJob("check").catch(showError));
   $("btn-stop").addEventListener("click", async () => { if (!activeJob || !["queued", "running"].includes(activeJobState)) return; $("btn-stop").disabled = true; try { const job = await api(`/api/jobs/${encodeURIComponent(activeJob)}/cancel`, { method: "POST", body: "{}" }); renderJob(job); } catch (error) { showError(error); } finally { updateActionAvailability(); } });
+  $("btn-self-check").addEventListener("click", () => submitSelfCheck());
   $("btn-hint").addEventListener("click", async () => withActionLock(async () => {
     try { await saveCode({ allowConflict: true }); if (currentConflict) return;
       await api("/api/hint", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) });

@@ -6,6 +6,7 @@
   <meta name="st-token" content="__ST_TOKEN__">
   <title>SmarTrain Learn</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/lesson.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -17,7 +18,7 @@
     <main id="main">
       <section id="lesson" aria-labelledby="unit-title">
         <div class="lesson-heading"><div><p id="unit-meta" class="eyebrow"></p><h2 id="unit-title">Выберите урок</h2><p id="unit-intro" class="intro"></p></div><span id="phase-badge" class="badge">—</span></div>
-        <article id="markdown" class="markdown"></article>
+        <nav id="lesson-toc" class="lesson-toc" aria-label="Разделы урока" hidden></nav><article id="markdown" class="markdown"></article><section id="self-check" class="self-check" aria-labelledby="self-check-title" hidden><p class="eyebrow">САМОПРОВЕРКА</p><h3 id="self-check-title">Проверьте себя перед практикой</h3><p class="muted">Ответы не влияют на прогресс: это способ найти места, которые стоит перечитать.</p><div id="self-check-questions"></div><button id="btn-self-check" type="button" class="secondary">Проверить себя</button><p id="self-check-result" class="self-check-result" role="status" aria-live="polite"></p></section>
         <section class="task-card"><div><p class="eyebrow">ТЕКУЩЕЕ ЗАДАНИЕ</p><h3 id="task-title">Практика</h3></div><p id="assignment" class="assignment"></p><div id="quiz" class="quiz" hidden></div><div id="quiz-actions" class="quiz-actions" hidden><button id="btn-check-quiz" type="button" disabled>Проверить ответы</button></div><div id="next-unit" class="next-unit" role="status" aria-live="polite" hidden></div></section>
         <details id="hints-card" class="hints-card"><summary>Подсказки <span id="hint-count"></span></summary><ol id="hints-list"></ol><button id="btn-hint" type="button">Показать следующую подсказку</button></details>
         <section id="workbench" class="workbench">

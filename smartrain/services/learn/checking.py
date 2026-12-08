@@ -58,6 +58,10 @@ def _json_path_get(data: Any, dotted: str) -> Any:
     for part in dotted.split("."):
         if isinstance(cur, dict) and part in cur:
             cur = cur[part]
+        elif isinstance(cur, dict) and part.lstrip("-").isdigit() and int(part) in cur:
+            cur = cur[int(part)]  # YAML maps such as names: {0: helmet}
+        elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+            cur = cur[int(part)]
         else:
             raise KeyError(dotted)
     return cur
@@ -142,6 +146,9 @@ def _dataset_config_valid(project: Path, check: dict[str, Any]) -> tuple[bool, s
                     return False, f"label values are out of range in {label.name}"
             pairs += 1
     return True, f"valid dataset: {len(names)} classes, {pairs} image/label pairs"
+
+
+_NUMBER = r"\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
 
 
 def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any]) -> tuple[bool, str]:
@@ -247,6 +254,46 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             except Exception as exc:  # noqa: BLE001 - malformed export is a learner-facing failed check
                 return False, f"ONNX model is unreadable: {exc}"
         return False, f"no readable ONNX file matched {pattern}"
+    if kind == "yaml_path_equals":
+        rel = str(check.get("path") or "data.yaml")
+        dotted = str(check.get("yaml_path") or "")
+        data = yaml.safe_load(_safe_project_file(project, rel).read_text(encoding="utf-8")) or {}
+        try:
+            actual = _json_path_get(data, dotted)
+        except KeyError:
+            return False, f"в {rel} нет ключа {dotted}"
+        expected = check.get("expected")
+        ok = actual == expected
+        return ok, f"{dotted}={actual!r}" if ok else f"{dotted}={actual!r}, ожидается {expected!r}"
+    if kind == "text_file_matches":
+        rel = str(check.get("path") or "")
+        path = _safe_project_file(project, rel)
+        if not path.is_file():
+            return False, f"нет файла {rel}"
+        text = path.read_text(encoding="utf-8", errors="replace")
+        pattern = str(check.get("pattern") or "")
+        ok = re.search(pattern, text, re.MULTILINE) is not None
+        return ok, "содержимое соответствует заданию" if ok else str(check.get("hint") or f"в {rel} нет нужного фрагмента")
+    if kind == "files_count_gte":
+        pattern = str(check.get("pattern") or "")
+        minimum = int(check.get("minimum") or 1)
+        count = sum(1 for path in _glob_paths(project, pattern) if path.is_file() or path.is_dir())
+        ok = count >= minimum
+        return ok, f"найдено {count} по шаблону {pattern}; нужно не меньше {minimum}"
+    if kind == "stdout_number_between":
+        prefix = str(check.get("prefix") or "")
+        match = re.search(re.escape(prefix) + _NUMBER, report.get("stdout") or "")
+        if not match:
+            return False, f"В выводе нет числового значения после {prefix!r}"
+        value = float(match.group(1))
+        minimum = float(check.get("minimum", -math.inf))
+        maximum = float(check.get("maximum", math.inf))
+        ok = math.isfinite(value) and minimum <= value <= maximum
+        return ok, f"{prefix}{value:g}; ожидается значение от {minimum:g} до {maximum:g}"
+    if kind == "stdout_matches":
+        pattern = str(check.get("pattern") or "")
+        ok = re.search(pattern, report.get("stdout") or "", re.MULTILINE) is not None
+        return ok, "вывод соответствует заданию" if ok else str(check.get("hint") or f"в выводе нет строки вида {pattern!r}")
     if kind == "stdout_contains":
         expected = str(check.get("expected") or "")
         text = report.get("stdout") or ""
@@ -325,6 +372,7 @@ def _evaluate_quiz(check: dict[str, Any], answers: dict[str, Any] | None) -> tup
         question_id = question["id"]
         selected = submitted.get(question_id)
         options = {item["id"]: item.get("text", "") for item in question.get("options") or []}
+        reasons = {item["id"]: item.get("why", "") for item in question.get("options") or []}
         valid_selected = selected if isinstance(selected, str) else None
         correct = selected == question.get("correct")
         diagnostics.append({
@@ -332,6 +380,7 @@ def _evaluate_quiz(check: dict[str, Any], answers: dict[str, Any] | None) -> tup
             "selected": selected, "selected_text": options.get(valid_selected, ""),
             "expected_text": options.get(question.get("correct"), ""),
             "explanation": question.get("explanation", ""), "correct": correct,
+            "selected_why": reasons.get(valid_selected, "") if valid_selected else "",
             "message": "Верно." if correct else (
                 "Ответ неверный." if valid_selected in options else "Ответь на этот вопрос."
             ),
@@ -443,6 +492,9 @@ def check_task(
             "dataset_valid",
             "dataset_config_valid",
             "project_review",
+            "yaml_path_equals",
+            "text_file_matches",
+            "files_count_gte",
         }:
             ok, detail = _evaluate_static(check, work, report)
             status = STATUS_OK if ok else STATUS_FAIL
@@ -491,7 +543,7 @@ def check_task(
                                    f"В выводе отсутствует подтверждение параметра {required_text!r}", report,
                                    work if record_workdir else None)
                 prefix = str(check.get("prefix") or "")
-                match = re.search(re.escape(prefix) + r"\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)", run.get("stdout") or "")
+                match = re.search(re.escape(prefix) + _NUMBER, run.get("stdout") or "")
                 if not match:
                     return _result(task_id, check, resolved, STATUS_FAIL, False,
                                    f"В выводе нет числового значения после {prefix!r}", report,

@@ -34,6 +34,8 @@ smartrain = [
     "courses/**/*.md",
     "courses/**/*.py",
     "courses/**/*.svg",
+    "courses/**/*.png",
+    "courses/**/*.jpg",
     "courses/**/*.yaml",
     "learn_ui/*",
     "THIRD_PARTY_NOTICES.md",

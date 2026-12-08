@@ -184,7 +184,7 @@ class LearningService:
                     page = ui_resource("index.html").replace("__ST_TOKEN__", service.token)
                     self._send(200, "text/html; charset=utf-8", page)
                     return
-                if path in ("/app.js", "/styles.css"):
+                if path in ("/app.js", "/lesson.js", "/styles.css"):
                     name = path[1:]
                     ctype = "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8"
                     self._send(200, ctype, ui_resource(name))
@@ -257,6 +257,10 @@ class LearningService:
                                 "started_at": current.get("started_at"),
                                 "ts": time.time(),
                             })
+                    elif path == "/api/glossary":
+                        from smartrain.services.learn.catalog import load_glossary
+
+                        self._json(200, {"terms": load_glossary()})
                     elif path == "/api/status":
                         status = service.workspace.status()
                         status.update({"instance_id": service.instance_id, "ui_version": service.ui_version})
@@ -328,6 +332,9 @@ class LearningService:
                             "attempt_id": job.get("attempt_id"), "phase": job.get("phase"),
                         }
                         self._json(200, result)
+                    elif path == "/api/self-check":
+                        self._json(200, service.workspace.self_check(body.get("id", ""), body.get("track"),
+                                                                     body.get("answers")))
                     elif path == "/api/hint":
                         self._json(200, service.workspace.reveal_hint(body.get("id"), body.get("track")))
                     elif path == "/api/track":

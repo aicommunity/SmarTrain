@@ -11,6 +11,7 @@ import posixpath
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
@@ -24,6 +25,10 @@ except ModuleNotFoundError:  # Python 3.10
     import tomli as tomllib
 
 from common import ROOT, safe_relative, say
+
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from smartrain.services.learn.lesson_markup import parse_glossary, to_standard_markdown  # noqa: E402
 
 COURSE_ROOT = ROOT / "smartrain" / "courses"
 DOCS_MANIFEST = ROOT / "installer" / "docs.toml"
@@ -41,6 +46,8 @@ pre { overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#1
 code { font: .92em Consolas,"Cascadia Mono",monospace; } :not(pre)>code { background:var(--soft); border-radius:4px; padding:2px 5px; }
 table { width:100%; border-collapse:collapse; margin:18px 0; font-size:.94em; } th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; overflow-wrap:anywhere; } th { background:var(--soft); }
 blockquote { border-left:4px solid #83aeca; background:var(--soft); padding:8px 16px; margin:16px 0; }
+details { border:1px solid var(--line); border-radius:8px; padding:8px 16px; margin:16px 0; } summary { cursor:pointer; font-weight:600; }
+abbr[title] { text-decoration:underline dotted; cursor:help; }
 #search { width:min(440px,100%); padding:9px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; }
 #search-results { position:relative; z-index:2; background:white; } #search-results a { display:block; padding:4px 8px; }
 .hint { border:1px solid #e6ca82; background:#fff8df; border-radius:8px; padding:12px 16px; }
@@ -357,8 +364,13 @@ def _nav(page_rel: str, mapping: dict[str, str]) -> str:
             f'<a href="{_relative_href(page_rel, learn)}">Первый запуск Learn</a>')
 
 
+def _course_glossary() -> dict:
+    path = COURSE_ROOT / "glossary.toml"
+    return parse_glossary(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
 def _markdown_html(source_text: str) -> str:
-    return markdown.markdown(source_text, extensions=["tables", "fenced_code", "toc", "sane_lists"],
+    return markdown.markdown(source_text, extensions=["tables", "fenced_code", "toc", "sane_lists", "md_in_html"],
                              extension_configs={"toc": {"slugify": slugify}})
 
 
@@ -371,6 +383,8 @@ def slugify(value: str, separator: str = "-") -> str:
 def _render_page(source_rel: str, output_rel: str, mapping: dict[str, str], out_dir: Path,
                  mmdc: str | None) -> tuple[str, str, str]:
     source_text = (ROOT / source_rel).read_text(encoding="utf-8")
+    if source_rel.startswith("smartrain/courses/"):
+        source_text = to_standard_markdown(source_text, _course_glossary())
     source_text = _render_mermaid(source_text, output_rel, out_dir, mmdc)
     source_text = rewrite_links(source_text, source_rel, output_rel, mapping, out_dir)
     body = _markdown_html(source_text)

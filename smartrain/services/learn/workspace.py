@@ -20,8 +20,9 @@ from typing import Any
 
 from smartrain.services.learn import DEFAULT_LEARN_ROOT_NAME, LEARN_ROOT_ENV, TRACKS
 from smartrain.services.learn.activity import ActivityJournal, make_event
-from smartrain.services.learn.catalog import load_catalog, load_checks
-from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, check_task
+from smartrain.services.learn.catalog import load_catalog, load_checks, load_glossary
+from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, _evaluate_quiz, check_task
+from smartrain.services.learn.lesson_markup import glossary_refs
 from smartrain.services.learn.progress import ProgressError, default_progress, load_progress, save_progress
 from smartrain.services.learn.resources import course_resource, course_resource_path
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
@@ -451,7 +452,56 @@ class LearningWorkspace:
             "quiz_question_total": quiz_question_total,
             "quiz_history": quiz_history,
             "project_dir": str(folder),
+            "glossary": self._lesson_glossary(lesson_markdown),
+            "self_check": self._self_check_view(unit, key),
+            "skills": [
+                {"id": skill, "name": self._catalog_data.get("skill_names", {}).get(skill, skill)}
+                for skill in unit.get("skills") or []
+            ],
         }
+
+    @staticmethod
+    def _public_questions(check: dict[str, Any]) -> list[dict[str, Any]]:
+        return [
+            {"id": q.get("id"), "prompt": q.get("prompt"),
+             "options": [{"id": option.get("id"), "text": option.get("text")} for option in q.get("options") or []]}
+            for q in check.get("questions") or []
+        ]
+
+    def _lesson_glossary(self, markdown: str) -> dict[str, dict[str, str]]:
+        glossary = load_glossary()
+        return {ref: glossary[ref] for ref in dict.fromkeys(glossary_refs(markdown)) if ref in glossary}
+
+    def _self_check_view(self, unit: dict[str, Any], key: str) -> dict[str, Any] | None:
+        check = self.checks.get(str(unit.get("self_check") or ""))
+        if not check or check.get("kind") != "quiz":
+            return None
+        last = ((self.load_progress().get("self_checks") or {}).get(key) or {})
+        if last.get("unit_version") != unit.get("version", 1):
+            last = {}
+        return {"questions": self._public_questions(check), "last": last or None}
+
+    def self_check(self, ident: str, track: str | None, answers: dict[str, Any] | None) -> dict[str, Any]:
+        """Grade the lesson's self-check quiz. It never changes completion or mastery."""
+        unit = self.get_unit(ident)
+        check = self.checks.get(str(unit.get("self_check") or ""))
+        if not check or check.get("kind") != "quiz":
+            raise LearningError(f"у урока {ident} нет вопросов для самопроверки")
+        ok, diagnostics = _evaluate_quiz(check, answers)
+        correct = sum(bool(item["correct"]) for item in diagnostics)
+        with self.lock:
+            data = self.load_progress()
+            track = track or data["track"]
+            if track not in TRACKS:
+                raise LearningError("track must be operator or engineer")
+            entry = {
+                "unit_version": unit.get("version", 1), "ok": ok, "correct": correct,
+                "total": len(diagnostics), "diagnostics": diagnostics,
+                "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            }
+            data.setdefault("self_checks", {})[f"{track}:{ident}"] = entry
+            self.save_progress(data)
+        return {"unit_id": ident, "track": track, **entry}
 
     def reveal_hint(self, ident: str | None = None, track: str | None = None) -> dict[str, Any]:
         data = self.load_progress()
