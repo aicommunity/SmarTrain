@@ -2,6 +2,7 @@
 
 | Дата | Host | OS | Device | Результат |
 |------|------|----|--------|-----------|
+| 2026-12-08 | local | Windows 10 | CPU (torch 2.8.0+cpu) | После переработки курса и интерфейса: `tests/test_learn_*.py` + `test_cli_subprocess.py` + `installer/tests/test_build_scripts.py` (без `learn_slow`): 273 passed, 1 skipped (отключённый ранее тест CLI); расширенный browser smoke: 1 passed; каталог: 18 уроков, пороги качества включены, `validate_catalog_integrity()` без замечаний |
 | 2026-12-08 | local | Windows 10 | CPU (torch 2.8.0+cpu) | `pytest -m learn`: 47 passed; browser smoke: 1 passed; CPU-матрица: 14/14 практических уроков и 27/27 проверок; установленный wheel загружает 17 уроков и 33 проверки |
 | 2026-12-08 | local WSL | Ubuntu 24.04 | CPU | Workspace smoke: оба этапа вводного квиза, смена маршрута и чтение/сохранение файла прошли; pytest/torch отсутствуют, TCP loopback недоступен |
 | 2026-12-07 | local | Windows 10 | GPU | SKIPPED_NO_CUDA (CPU-only torch build) |

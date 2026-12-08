@@ -38,6 +38,16 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.goto(f"http://127.0.0.1:{server.server_address[1]}/", wait_until="networkidle")
 
+            # A fresh learner sees the course overview first; starting opens the first unit by URL.
+            expect(page.locator("#welcome")).to_be_visible()
+            expect(page.locator("#welcome-blocks .welcome-block")).to_have_count(5)
+            expect(page.locator("#lesson")).to_be_hidden()
+            page.locator("#btn-welcome-start").click()
+            expect(page.locator("#welcome")).to_be_hidden()
+            expect(page.locator("#unit-title")).to_have_text("Как нейросеть видит изображение")
+            assert page.url.endswith("#/unit/ml_01_neural_networks")
+            expect(page.locator('[data-id="ml_01_neural_networks"]')).to_have_class(re.compile("recommended"))
+
             page.locator('[data-id="ml_01_neural_networks"]').click()
             expect(page.locator("#quiz fieldset.quiz-question")).to_have_count(3)
             expect(page.locator("#markdown h2", has_text="Изображение — это таблица чисел")).to_have_count(1)
@@ -73,6 +83,9 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
                 page.locator("#btn-run").click()
             assert run_response.value.status == 202, run_response.value.text()
             expect(page.locator("#log")).to_contain_text("DATASET_OK", timeout=10000)
+            expect(page.locator("#log-summary")).to_contain_text("DATASET_OK")
+            expect(page.locator("#run-preview")).to_contain_text("python fix.py")
+            expect(page.locator("#assignment li").first).to_be_visible()
             page.locator("#btn-check").click()
             expect(page.locator("#job-state")).to_contain_text("Проверка пройдена", timeout=10000)
             expect(page.locator("#phase-badge")).to_have_text("Новый вариант", timeout=10000)
@@ -82,6 +95,23 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             image_row.locator("button").click()
             expect(page.locator("#image-list img")).to_have_count(1, timeout=10000)
 
+            # Result tabs follow the tablist pattern: arrows move selection and focus.
+            page.locator("#tab-images").focus()
+            page.keyboard.press("ArrowRight")
+            expect(page.locator("#tab-metrics")).to_have_attribute("aria-selected", "true")
+            expect(page.locator("#result-metrics")).to_be_visible()
+            page.keyboard.press("Home")
+            expect(page.locator("#tab-output")).to_have_attribute("aria-selected", "true")
+
+            # A broken YAML file gets a plain-language diagnosis above the raw log.
+            good_yaml = page.locator("#editor").input_value()
+            page.locator("#editor").fill(good_yaml.replace("val: val/images", "val: : [broken"))
+            page.locator("#btn-run").click()
+            expect(page.locator("#job-diagnosis")).to_contain_text("YAML", timeout=10000)
+            page.locator("#editor").fill(good_yaml)
+            page.locator("#btn-save").click()
+            expect(page.locator("#save-state")).to_have_text("Сохранено")
+
             page.locator('[data-id="ml_01_neural_networks"]').click()
             page.locator("#hints-card summary").click()
             page.locator("#btn-hint").click()
@@ -90,6 +120,11 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             page.locator('[data-id="ml_01_neural_networks"]').click()
             page.locator("#hints-card summary").click()
             expect(page.locator("#hint-count")).to_have_text("1 / 3")
+            assert page.url.endswith("#/unit/ml_01_neural_networks")
+            page.locator('[data-id="ml_02_vision_tasks"]').click()
+            expect(page.locator("#unit-title")).to_have_text("Три задачи компьютерного зрения")
+            page.go_back()
+            expect(page.locator("#unit-title")).to_have_text("Как нейросеть видит изображение")
 
             page.locator('[data-id="ult_01_dataset"]').click()
             expect(page.locator("#workbench")).to_be_visible()
@@ -123,7 +158,9 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             page.screenshot(path=str(screenshot_path), full_page=True)
             (artifact_dir / "summary.json").write_text(json.dumps({
                 "status": "passed",
-                "scenarios": ["quiz", "dataset edit/run/check", "hints reload", "save conflict branch", "keyboard", "responsive widths"],
+                "scenarios": ["welcome", "unit url and history", "quiz", "dataset edit/run/check", "log summary",
+                              "result tablist keys", "yaml diagnosis", "hints reload", "save conflict branch",
+                              "keyboard", "responsive widths"],
                 "viewport_widths": [390, 960, 1440],
                 "page_errors": errors,
                 "screenshot": screenshot_path.name,
