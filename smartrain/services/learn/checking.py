@@ -375,6 +375,62 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             return True, f"ONNX {expected_shape} сопоставлен с PyTorch на {len(comparisons)} кадрах"
         except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as exc:
             return False, f"ONNX parity report is incomplete or invalid: {exc}"
+    if kind == "scan_index_contract":
+        expected_name = str(check.get("expected_name") or "")
+        script_rel = str(check.get("script") or "setup_and_scan.py")
+        script_path = _safe_project_file(project, script_rel)
+        tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=script_path.name)
+        configured_name = None
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign):
+                continue
+            if any(isinstance(target, ast.Name) and target.id == "DATASET_NAME" for target in node.targets):
+                try:
+                    configured_name = ast.literal_eval(node.value)
+                except (ValueError, TypeError):
+                    pass
+        if configured_name != expected_name:
+            return False, f"В {script_rel} DATASET_NAME={configured_name!r}; ожидается {expected_name!r}"
+        index_path = _safe_project_file(project, "datasets/datasets_info.json")
+        if not index_path.is_file():
+            return False, "scan не создал datasets/datasets_info.json"
+        index = _read_json(index_path)
+        entry = index.get(expected_name) if isinstance(index, dict) else None
+        if not isinstance(entry, dict):
+            return False, f"В индексе отсутствует новый ключ {expected_name!r}"
+        if entry.get("classes") != {"helmet": 0, "vest": 1}:
+            return False, f"Индекс {expected_name}: ожидаются classes helmet=0, vest=1; получено {entry.get('classes')!r}"
+        if int(entry.get("elements_count") or 0) <= 0:
+            return False, f"Индекс {expected_name}: elements_count должен быть положительным"
+        if str(entry.get("data_path") or "").replace("\\", "/") != f"datasets/{expected_name}":
+            return False, f"Индекс {expected_name}: data_path не указывает в datasets/{expected_name}"
+        if str(entry.get("source_ref") or "").replace("\\", "/") != f"raw_data/{expected_name}":
+            return False, f"Индекс {expected_name}: source_ref не указывает в raw_data/{expected_name}"
+        if not _safe_project_file(project, f"raw_data/{expected_name}").is_dir():
+            return False, f"Исходный набор raw_data/{expected_name} отсутствует"
+        if not _safe_project_file(project, f"datasets/{expected_name}").is_dir():
+            return False, f"Рабочая копия datasets/{expected_name} отсутствует"
+        for field in ("source_signature", "dataset_hash"):
+            if not isinstance(entry.get(field), str) or not entry[field].strip():
+                return False, f"Индекс {expected_name}: отсутствует {field}"
+        passport_path = _safe_project_file(project, f"datasets/{expected_name}/dataset_passport.json")
+        if not passport_path.is_file():
+            return False, f"Не создан паспорт datasets/{expected_name}/dataset_passport.json"
+        passport = _read_json(passport_path)
+        if (passport.get("command") != "scan"
+                or (passport.get("created_dataset") or {}).get("name") != expected_name
+                or not passport.get("source_dataset")):
+            return False, f"Паспорт набора {expected_name} не связан с результатом scan"
+        summary_path = _safe_project_file(project, "datasets/datasets_scan_summary.json")
+        if not summary_path.is_file():
+            return False, "scan не создал datasets/datasets_scan_summary.json"
+        summary = _read_json(summary_path)
+        datasets_summary = summary.get("datasets") if isinstance(summary, dict) else None
+        if (not isinstance(datasets_summary, dict)
+                or expected_name not in (datasets_summary.get("final") or [])
+                or expected_name not in (datasets_summary.get("added") or [])):
+            return False, f"Сводка scan не показывает добавление набора {expected_name}"
+        return True, f"Индекс, исходник, {entry['elements_count']} кадров и паспорт {expected_name} сверены"
     if kind == "dataset_valid":
         return _dataset_valid(project, str(check.get("dataset") or "dataset"))
     if kind == "dataset_config_valid":
@@ -857,7 +913,15 @@ def check_task(
                 detail = (run.get("stderr") or run.get("stdout") or "script failed")[-500:]
                 return _result(task_id, check, resolved, _execution_failure_status(run), False, detail, report,
                                work if record_workdir else None)
-            ok, detail = _expect_files_ok(work, list(check.get("expect_files") or []))
+            ok = True
+            detail = ""
+            for condition in check.get("conditions") or []:
+                condition_ok, condition_detail = _evaluate_static(condition, work, report)
+                if not condition_ok:
+                    ok, detail = False, condition_detail
+                    break
+            if ok:
+                ok, detail = _expect_files_ok(work, list(check.get("expect_files") or []))
             if ok and kind == "metrics_threshold":
                 metrics_glob = str(check.get("metrics_glob") or "runs/**/results.csv")
                 matched = list(work.glob(metrics_glob))
@@ -886,12 +950,6 @@ def check_task(
                         detail = f"{metric_column}={value:g}; minimum={minimum:g}"
                     except (OSError, csv.Error, ValueError, TypeError) as exc:
                         ok, detail = False, f"cannot read numeric validation metric: {exc}"
-            if ok:
-                for condition in check.get("conditions") or []:
-                    condition_ok, condition_detail = _evaluate_static(condition, work, report)
-                    if not condition_ok:
-                        ok, detail = False, condition_detail
-                        break
             status = STATUS_OK if ok else (_execution_failure_status(run) if not run.get("ok") else STATUS_FAIL)
             return _result(task_id, check, resolved, status, ok, detail, report,
                            work if record_workdir else None)

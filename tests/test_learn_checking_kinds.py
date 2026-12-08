@@ -132,6 +132,23 @@ def test_workspace_transfer_requires_a_correct_readme_map_and_created_layout(tmp
     assert "workspace_check.source" in failed["detail"]
 
 
+def test_scan_transfer_requires_a_new_dataset_key_not_just_a_repeat_scan(tmp_path) -> None:
+    from smartrain.services.learn.resources import course_resource_path
+    import shutil
+
+    project = tmp_path / "project"
+    shutil.copytree(course_resource_path("starters/st_02_scan"), project)
+    starter = project / "setup_and_scan.py"
+    unchanged = check_task("st_02_scan_transfer", project, device="cpu")
+    assert unchanged["ok"] is False
+    assert "DATASET_NAME" in unchanged["detail"]
+
+    code = starter.read_text(encoding="utf-8").replace('DATASET_NAME = "learn_demo"', 'DATASET_NAME = "learn_transfer"')
+    starter.write_text(code, encoding="utf-8")
+    transferred = check_task("st_02_scan_transfer", project, device="cpu")
+    assert transferred["ok"] is True, transferred["detail"]
+
+
 def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:
     ds = write_yolo_split_dataset(tmp_path, name="dataset")
     # reuse check ids by writing matching layout and calling low-level evaluate via dedicated tiny checks

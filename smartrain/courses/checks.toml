@@ -334,23 +334,23 @@ success = "Карта в README совпадает с созданной стр�
 
 [[checks]]
 id = "st_02_scan_practice"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "setup_and_scan.py"
 timeout_sec = 180
-expect_files = ["datasets/datasets_info.json"]
-conditions = [{ kind = "json_path_exists", path = "datasets/datasets_info.json", json_path = "learn_demo" }]
+expect_files = ["datasets/datasets_info.json", "datasets/datasets_scan_summary.json", "datasets/learn_demo/dataset_passport.json"]
+conditions = [{ kind = "scan_index_contract", script = "setup_and_scan.py", expected_name = "learn_demo" }]
 success = "scan обновил каталог."
 
 [[checks]]
 id = "st_02_scan_transfer"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "setup_and_scan.py"
 timeout_sec = 180
-expect_files = ["datasets/datasets_info.json"]
-conditions = [{ kind = "json_path_exists", path = "datasets/datasets_info.json", json_path = "learn_demo" }]
-success = "Scan обновил каталог датасетов."
+expect_files = ["datasets/datasets_info.json", "datasets/datasets_scan_summary.json", "datasets/learn_transfer/dataset_passport.json"]
+conditions = [{ kind = "scan_index_contract", script = "setup_and_scan.py", expected_name = "learn_transfer" }]
+success = "Scan добавил learn_transfer в индекс, паспорт и сводку."
 
 [[checks]]
 id = "st_03_merge_practice"

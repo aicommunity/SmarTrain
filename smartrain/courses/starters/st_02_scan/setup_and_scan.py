@@ -9,11 +9,14 @@ from smartrain.core.runtime.workspace_paths import deploy_workspace
 from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
 
 
-def ensure_workspace(root: Path) -> None:
+DATASET_NAME = "learn_demo"  # ИЗМЕНИТЬ: в задании на перенос укажите learn_transfer.
+
+
+def ensure_workspace(root: Path, dataset_name: str) -> None:
     # Создаём недостающую структуру и добавляем исходный демонстрационный набор.
     os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
     deploy_workspace(str(root))
-    seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
+    seed_demo_into_workspace(root, force=False, dataset_name=dataset_name)
 
 
 def run_st(root: Path, argv: list[str]) -> None:
@@ -25,6 +28,7 @@ def run_st(root: Path, argv: list[str]) -> None:
 
 root = Path(__file__).resolve().parent
 # scan читает layout workspace и записывает описание найденных датасетов.
-ensure_workspace(root)
+ensure_workspace(root, DATASET_NAME)
 run_st(root, ["scan"])
+print(f"SCAN_DATASET={DATASET_NAME}")
 print("SCAN_OK")
