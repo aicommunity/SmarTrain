@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from smartrain.services.learn import LEARN_DEVICE_ENV, LEARN_PROFILE_ENV
+from smartrain.services.learn import LEARN_DEVICE_ENV, LEARN_PROFILE_ENV, LEARN_ROOT_ENV
 from smartrain.services.learn.device_policy import resolve_learn_device
 from smartrain.services.learn.execution_profile import execution_profile, profile_id_for_device
 from smartrain.services.learn.run_session import RunSession
@@ -194,6 +194,7 @@ class JobManager:
                     env_extra={
                         LEARN_DEVICE_ENV: device or "cpu",
                         LEARN_PROFILE_ENV: str(job.get("execution_profile", {}).get("id") or "cpu"),
+                        LEARN_ROOT_ENV: str(self.workspace.root),
                     },
                 )
                 while True:

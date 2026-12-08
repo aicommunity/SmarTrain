@@ -41,3 +41,5 @@ def test_learn_doctor_json(tmp_path, capsys) -> None:
     data = json.loads(capsys.readouterr().out)
     assert "device" in data
     assert "catalog_problems" in data
+    assert data["models"][0]["name"] == "yolo11n.pt"
+    assert data["models"][0]["available"] is False

@@ -51,6 +51,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     _add_common(path_p)
     doctor = sub.add_parser("doctor", help="Environment and catalog doctor")
     _add_common(doctor)
+    doctor.add_argument("--prefetch", action="store_true", help="Download pinned course models into the Learn cache")
     status = sub.add_parser("status", help="Progress status")
     _add_common(status)
     ui = sub.add_parser("ui", help="Start local learning helper UI")
@@ -183,7 +184,7 @@ def main(argv: list[str] | None = None) -> None:
             _print({"root": str(root)}, as_json)
             return
         if cmd == "doctor":
-            doc = ws.doctor()
+            doc = ws.doctor(prefetch=bool(args.prefetch))
             _print(doc, as_json)
             raise SystemExit(0 if doc.get("ok") else 2)
         if cmd == "ui":

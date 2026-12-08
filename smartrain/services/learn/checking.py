@@ -1510,6 +1510,7 @@ def check_task(
     record_workdir: bool = False,
     answers: dict[str, Any] | None = None,
     workdir: Path | str | None = None,
+    learn_root: Path | str | None = None,
     clean_paths: list[str] | tuple[str, ...] = (),
     cancel_event: Event | None = None,
 ) -> dict[str, Any]:
@@ -1578,6 +1579,8 @@ def check_task(
             "SMART_TRAIN_WORKSPACE": str(work),
             "SMART_TRAIN_FORCE_NON_INTERACTIVE": "1",
         }
+        if learn_root is not None:
+            env_extra["SMART_TRAIN_LEARN_ROOT"] = str(Path(learn_root).resolve())
 
         if kind in {
             "file_exists",

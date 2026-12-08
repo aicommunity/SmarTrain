@@ -850,6 +850,7 @@ class LearningWorkspace:
         result_dir = self.state_dir / "results" / job_id
         result = check_task(task_id, folder, device=device, answers=answers,
                             workdir=result_dir, record_workdir=True,
+                            learn_root=self.root,
                             clean_paths=unit.get("project", {}).get("check_clean_paths", []),
                             cancel_event=cancel_event)
         after = self._source_fingerprint(folder, unit)
@@ -975,7 +976,14 @@ class LearningWorkspace:
             "last_device": data.get("last_device"),
         }
 
-    def doctor(self) -> dict[str, Any]:
+    def doctor(self, *, prefetch: bool = False) -> dict[str, Any]:
+        from smartrain.core.training.managed_model_resolver import (
+            PINNED_MODELS,
+            learn_model_cache_dir,
+            managed_runtime_model,
+            prefetch_learn_model,
+            verified_cached_model,
+        )
         from smartrain.services.learn.device_policy import doctor_device_report
 
         ultra = None
@@ -996,14 +1004,40 @@ class LearningWorkspace:
         from smartrain.services.learn.catalog import validate_catalog_integrity
 
         problems.extend(validate_catalog_integrity())
+        model_problems: list[str] = []
+        model_report: list[dict[str, Any]] = []
+        for name, spec in PINNED_MODELS.items():
+            cached = verified_cached_model(name, self.root)
+            runtime_model = managed_runtime_model(name) if cached is None else None
+            prefetched_now = False
+            if cached is None and runtime_model is None and prefetch:
+                try:
+                    cached = prefetch_learn_model(name, self.root)
+                    prefetched_now = True
+                except Exception as exc:  # noqa: BLE001 - expose download failures as doctor diagnostics
+                    model_problems.append(f"{name}: {exc}")
+            model_report.append({
+                "name": name,
+                "version": spec["version"],
+                "license": spec["license"],
+                "available": cached is not None or runtime_model is not None,
+                "source": "learn-cache" if cached is not None else (
+                    "managed-runtime" if runtime_model is not None else None
+                ),
+                "path": str(cached or runtime_model or (learn_model_cache_dir(self.root) / name)),
+                "sha256": spec["sha256"],
+                "prefetched": prefetched_now,
+            })
         return {
             "python": sys_version(),
             "smartrain_learn_root": str(self.root),
             "ultralytics": ultra,
             "optional_dependencies": {"onnx": {"available": onnx_version is not None, "version": onnx_version}},
+            "models": model_report,
+            "model_problems": model_problems,
             "device": doctor_device_report(),
             "catalog_problems": problems,
-            "ok": not problems,
+            "ok": not problems and not model_problems,
         }
 
     def _activity(self, event: str, **fields: Any) -> None:

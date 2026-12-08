@@ -1,13 +1,22 @@
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 from pathlib import Path
 
+import pytest
+
 from smartrain.core.training.managed_model_resolver import (
+    LEARN_ROOT_ENV,
+    PINNED_MODELS,
     RUNTIME_MANIFEST_ENV,
-    managed_compute_profile,
     configure_managed_runtime,
+    learn_model_cache_dir,
+    managed_compute_profile,
+    prefetch_learn_model,
     resolve_managed_model,
+    verified_cached_model,
 )
 
 
@@ -23,6 +32,10 @@ def _configure_runtime(monkeypatch, root: Path, model_rel: str = "assets/models/
 
 
 def test_bundled_model_is_resolved_when_registered(tmp_path: Path, monkeypatch) -> None:
+    model_data = b"model"
+    monkeypatch.setitem(PINNED_MODELS, "yolo11n.pt", {
+        "sha256": hashlib.sha256(model_data).hexdigest(), "size": len(model_data),
+    })
     _configure_runtime(monkeypatch, tmp_path / "runtime")
     assert resolve_managed_model("yolo11n.pt") == str((tmp_path / "runtime/assets/models/yolo11n.pt").resolve())
     assert managed_compute_profile() == "cpu"
@@ -48,6 +61,88 @@ def test_bundle_manifest_cannot_escape_runtime_root(tmp_path: Path, monkeypatch)
                         encoding="utf-8")
     monkeypatch.setenv(RUNTIME_MANIFEST_ENV, str(manifest))
     assert resolve_managed_model("yolo11n.pt") == "yolo11n.pt"
+
+
+def test_verified_learn_cache_is_used_after_project_and_runtime_models(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv(RUNTIME_MANIFEST_ENV, raising=False)
+    model_data = b"pinned model bytes"
+    spec = {"version": "test", "url": "https://example.invalid/model.pt",
+            "sha256": hashlib.sha256(model_data).hexdigest(), "size": len(model_data),
+            "license": "test"}
+    monkeypatch.setitem(PINNED_MODELS, "yolo11n.pt", spec)
+    root = tmp_path / "learn"
+    monkeypatch.setenv(LEARN_ROOT_ENV, str(root))
+    cached = learn_model_cache_dir(root) / "yolo11n.pt"
+    cached.parent.mkdir(parents=True)
+    cached.write_bytes(model_data)
+    monkeypatch.chdir(tmp_path)
+
+    assert verified_cached_model("yolo11n.pt", root) == cached.resolve()
+    assert resolve_managed_model("yolo11n.pt") == str(cached.resolve())
+
+    project_model = tmp_path / "yolo11n.pt"
+    project_model.write_bytes(b"project model")
+    assert resolve_managed_model("yolo11n.pt") == str(project_model.resolve())
+
+
+def test_corrupt_learn_cache_is_never_resolved(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv(RUNTIME_MANIFEST_ENV, raising=False)
+    monkeypatch.setenv(LEARN_ROOT_ENV, str(tmp_path))
+    monkeypatch.setitem(PINNED_MODELS, "yolo11n.pt", {"sha256": "0" * 64, "size": 7})
+    cache = learn_model_cache_dir(tmp_path) / "yolo11n.pt"
+    cache.parent.mkdir(parents=True)
+    cache.write_bytes(b"corrupt")
+    assert verified_cached_model("yolo11n.pt", tmp_path) is None
+    assert resolve_managed_model("yolo11n.pt") == "yolo11n.pt"
+
+
+def test_learn_cache_is_not_consulted_by_unmanaged_cli(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv(RUNTIME_MANIFEST_ENV, raising=False)
+    monkeypatch.delenv(LEARN_ROOT_ENV, raising=False)
+    model_data = b"pinned model bytes"
+    monkeypatch.setitem(PINNED_MODELS, "yolo11n.pt", {
+        "sha256": hashlib.sha256(model_data).hexdigest(), "size": len(model_data),
+    })
+    monkeypatch.chdir(tmp_path)
+    cached = learn_model_cache_dir(tmp_path / "SmarTrain-Learn") / "yolo11n.pt"
+    cached.parent.mkdir(parents=True)
+    cached.write_bytes(model_data)
+    assert resolve_managed_model("yolo11n.pt") == "yolo11n.pt"
+
+
+def test_prefetch_downloads_verifies_and_atomically_installs_model(tmp_path: Path, monkeypatch) -> None:
+    from smartrain.core.training import managed_model_resolver as resolver
+
+    model_data = b"exact pinned fixture"
+    monkeypatch.setitem(PINNED_MODELS, "yolo11n.pt", {
+        "version": "test", "url": "https://example.invalid/model.pt",
+        "sha256": hashlib.sha256(model_data).hexdigest(), "size": len(model_data),
+        "license": "test",
+    })
+    monkeypatch.setattr(resolver.urllib.request, "urlopen", lambda *_args, **_kwargs: io.BytesIO(model_data))
+
+    path = prefetch_learn_model("yolo11n.pt", tmp_path)
+
+    assert path.read_bytes() == model_data
+    assert verified_cached_model("yolo11n.pt", tmp_path) == path
+    assert list(path.parent.glob("*.part")) == []
+
+
+def test_prefetch_rejects_bad_hash_without_leaving_partial_file(tmp_path: Path, monkeypatch) -> None:
+    from smartrain.core.training import managed_model_resolver as resolver
+
+    monkeypatch.setitem(PINNED_MODELS, "yolo11n.pt", {
+        "version": "test", "url": "https://example.invalid/model.pt",
+        "sha256": "0" * 64, "size": 5, "license": "test",
+    })
+    monkeypatch.setattr(resolver.urllib.request, "urlopen", lambda *_args, **_kwargs: io.BytesIO(b"wrong"))
+
+    with pytest.raises(ValueError, match="SHA-256"):
+        prefetch_learn_model("yolo11n.pt", tmp_path)
+
+    cache = learn_model_cache_dir(tmp_path)
+    assert not (cache / "yolo11n.pt").exists()
+    assert list(cache.iterdir()) == []
 
 
 def test_managed_ultralytics_config_is_created_in_user_directory(tmp_path: Path, monkeypatch) -> None:
