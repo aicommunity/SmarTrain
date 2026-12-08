@@ -4,6 +4,7 @@
     Установщик SmarTrain. Свойства сборки:
       PayloadManifest — небольшой JSON-манифест Full или Lite, встраивается ресурсом «payload.json»
       LauncherExe  — собранный launcher.exe, встраивается ресурсом «launcher.exe»
+      LiteEmbeddedPayload — небольшой ZIP с Lite-артефактами без upstream URL
       ProbePy      — автономная проверка CPython для обнаружения существующей установки
       IconFile     — значок (собирается installer/build/make_icon.py)
     Обычно всё это передаёт installer/build/build.py.
@@ -60,6 +61,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="$(IconFile)" Condition="Exists('$(IconFile)')">
       <LogicalName>app.ico</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(LiteEmbeddedPayload)" Condition="Exists('$(LiteEmbeddedPayload)')">
+      <LogicalName>lite-payload.zip</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
   <Target Name="CheckPayload" BeforeTargets="BeforeBuild">

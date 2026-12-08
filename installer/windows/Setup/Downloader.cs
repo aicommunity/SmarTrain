@@ -217,6 +217,13 @@ namespace SmarTrain.Setup
                 return cached;
             }
 
+            if (!string.IsNullOrWhiteSpace(artifact.EmbeddedBundle))
+            {
+                log("Извлекаю встроенный файл установщика: " + artifact.File);
+                payload.ExtractEmbeddedArtifact(artifact, cached, cancel);
+                return cached;
+            }
+
             if (payload.IsFull)
             {
                 AssembleLocalParts(artifact, cached, cancel);

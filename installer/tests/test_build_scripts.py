@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import sys
 import zipfile
@@ -106,6 +107,96 @@ def test_full_payload_parts_are_bounded_and_reassemble_by_hash(tmp_path: Path) -
     assert sum(part["size"] for part in parts) == len(content)
 
 
+def test_lite_embedded_bundle_contains_only_artifacts_without_upstream_urls(tmp_path: Path) -> None:
+    embedded = tmp_path / "embedded.bin"
+    embedded.write_bytes(b"embedded fallback")
+    downloadable = tmp_path / "download.whl"
+    downloadable.write_bytes(b"download from upstream")
+    artifacts = {
+        "embedded-id": {
+            "id": "embedded-id", "file": "docs.zip", "sources": [], "source_path": embedded,
+        },
+        "download-id": {
+            "id": "download-id", "file": "sample.whl", "sources": ["https://example.test/sample.whl"],
+            "source_path": downloadable,
+        },
+    }
+
+    bundle, entries = make_payload._zip_lite_embedded(artifacts, tmp_path / "lite-payload.zip")
+
+    assert bundle is not None
+    assert entries == {"embedded-id": "embedded-id/docs.zip"}
+    with zipfile.ZipFile(bundle) as archive:
+        assert archive.namelist() == ["embedded-id/docs.zip"]
+        assert archive.read("embedded-id/docs.zip") == b"embedded fallback"
+
+
+def test_lite_only_payload_skips_full_parts_and_has_no_unavailable_artifact(monkeypatch: pytest.MonkeyPatch,
+                                                                            tmp_path: Path) -> None:
+    installer = tmp_path / "installer"
+    build_dir = installer / "build"
+    build_dir.mkdir(parents=True)
+    (build_dir / "runtime_validation.py").write_text("# validation\n", encoding="utf-8")
+    locks = installer / "locks"
+    locks.mkdir()
+    for profile in ("cpu", "cuda"):
+        (locks / f"win-x64-cp313-{profile}.lock").write_text("lock\n", encoding="utf-8")
+
+    cache = tmp_path / "cache"
+    (cache / "artifacts").mkdir(parents=True)
+    common_items = []
+    for key, file, kind in (("python", "python.tar.gz", "python"),
+                            ("model", "yolo11n.pt", "model"),
+                            ("vcredist", "vc_redist.exe", "prerequisite")):
+        source = cache / "artifacts" / file
+        source.write_bytes((key + " data").encode("ascii"))
+        common_items.append({"id": key, "file": file, "kind": kind, "size": source.stat().st_size,
+                             "sha256": make_payload.sha256(source), "url": f"https://example.test/{file}"})
+
+    wheelhouse = cache / "wheelhouse"
+    for profile in ("cpu", "cuda"):
+        folder = wheelhouse / profile
+        folder.mkdir(parents=True)
+        wheel = folder / f"dependency-{profile}-1.0-py3-none-any.whl"
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("dependency.py", "VALUE = 1\n")
+        (folder / "wheel-urls.json").write_text(
+            json.dumps({wheel.name: f"https://example.test/{wheel.name}"}), encoding="utf-8")
+
+    project_wheel = tmp_path / "smartrain.whl"
+    project_wheel.write_bytes(b"local project wheel")
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.html").write_text("<h1>Docs</h1>", encoding="utf-8")
+    monkeypatch.setattr(make_payload, "INSTALLER", installer)
+    monkeypatch.setattr(make_payload, "LOCKS", locks)
+    monkeypatch.setattr(make_payload, "CACHE", cache)
+    monkeypatch.setattr(make_payload, "WHEELHOUSE", wheelhouse)
+    monkeypatch.setattr(make_payload, "common_artifacts", lambda _manifest: common_items)
+    monkeypatch.setattr(make_payload, "_expanded_size", lambda path: Path(path).stat().st_size)
+    monkeypatch.setattr(make_payload, "load_manifest", lambda: {
+        "release": {"page": "https://example.test/releases", "mirror_base": "https://example.test/releases/0.0.8",
+                    "part_limit_bytes": 128},
+        "product": {"architecture": "win-x64", "python_version": "3.13.18", "python_abi": "cp313"},
+        "model_yolo11n": {"name": "yolo11n.pt", "version": "test"},
+    })
+
+    def unexpected_full_split(*_args, **_kwargs):
+        raise AssertionError("Lite-only payload generation must not create Full sidecar parts")
+
+    monkeypatch.setattr(make_payload, "_split_file", unexpected_full_split)
+    result = make_payload.build_payloads("0.0.8", project_wheel, docs, tmp_path / "out", include_full=False)
+
+    lite_path = tmp_path / "out" / "payload-lite.json"
+    lite = json.loads(lite_path.read_text(encoding="utf-8"))
+    assert not (tmp_path / "out" / "payload-full.json").exists()
+    assert result["parts"] == []
+    assert all(not artifact["mirror_parts"] for artifact in lite["artifacts"])
+    assert all(artifact["sources"] or artifact.get("embedded_bundle") for artifact in lite["artifacts"])
+    assert (tmp_path / "out" / "sizes.json").exists()
+    assert json.loads((tmp_path / "out" / "sizes.json").read_text(encoding="utf-8"))["full_payload_built"] is False
+
+
 def test_peak_space_estimate_accounts_for_cache_and_staging_wheelhouse() -> None:
     source = (BUILD / "make_payload.py").read_text(encoding="utf-8")
     assert '"peak_temporary_bytes_estimate": 2 * download_bytes + installed_bytes' in source
@@ -150,4 +241,4 @@ def test_build_dry_run_works_without_stale_package_check(monkeypatch: pytest.Mon
     monkeypatch.setattr(installer_build, "artifacts", lambda manifest: [])
     monkeypatch.setattr(installer_build.lock_profiles, "verify_wheelhouse", lambda profile: [])
 
-    assert installer_build.main(["--dry-run"]) == 0
+    assert installer_build.main(["--dry-run", "--lite-only"]) == 0

@@ -2,7 +2,9 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Tag,
 
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+
+    [switch]$LiteOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -22,12 +24,14 @@ if (-not (Test-Path -LiteralPath $checksumPath -PathType Leaf)) {
     throw "Checksum manifest not found: $checksumPath"
 }
 
-$installerNames = @(
-    "SmarTrainSetup-$Tag-x64-full.exe",
-    "SmarTrainSetup-$Tag-x64-lite.exe"
-)
+$liteInstallerName = "SmarTrainSetup-$Tag-x64-lite.exe"
+$installerNames = if ($LiteOnly) {
+    @($liteInstallerName)
+} else {
+    @("SmarTrainSetup-$Tag-x64-full.exe", $liteInstallerName)
+}
 $mirrorDirectory = Join-Path $distPath "mirror"
-if (-not (Test-Path -LiteralPath $mirrorDirectory -PathType Container)) {
+if (-not $LiteOnly -and -not (Test-Path -LiteralPath $mirrorDirectory -PathType Container)) {
     throw "Release mirror directory not found: $mirrorDirectory"
 }
 $hashEntries = @{}
@@ -44,6 +48,9 @@ foreach ($line in Get-Content -LiteralPath $checksumPath) {
 
     $expectedHash = $Matches[1].ToLowerInvariant()
     $relativePath = $Matches[2].Replace('\', '/')
+    if ($LiteOnly -and $relativePath -ne $liteInstallerName) {
+        continue
+    }
     if ($hashEntries.ContainsKey($relativePath)) {
         throw "Duplicate checksum entry: $relativePath"
     }
@@ -67,37 +74,40 @@ foreach ($line in Get-Content -LiteralPath $checksumPath) {
     }
 }
 
-if ($mirrorNames.Count -eq 0) {
+if (-not $LiteOnly -and $mirrorNames.Count -eq 0) {
     throw "No mirror parts are listed in $checksumPath"
 }
 
-$actualMirrorNames = @(
-    Get-ChildItem -LiteralPath $mirrorDirectory -File | ForEach-Object Name
-)
-$mirrorDifference = @(
-    Compare-Object ($mirrorNames | Sort-Object) ($actualMirrorNames | Sort-Object)
-)
-if ($mirrorDifference.Count -gt 0) {
-    throw "Mirror files do not match $checksumPath`: $($mirrorDifference | Out-String)"
+if (-not $LiteOnly) {
+    $actualMirrorNames = @(
+        Get-ChildItem -LiteralPath $mirrorDirectory -File | ForEach-Object Name
+    )
+    $mirrorDifference = @(
+        Compare-Object ($mirrorNames | Sort-Object) ($actualMirrorNames | Sort-Object)
+    )
+    if ($mirrorDifference.Count -gt 0) {
+        throw "Mirror files do not match $checksumPath`: $($mirrorDifference | Out-String)"
+    }
+
+    foreach ($mirrorName in $mirrorNames) {
+        $fullPart = Join-Path $distPath $mirrorName
+        if (-not (Test-Path -LiteralPath $fullPart -PathType Leaf)) {
+            throw "Full bundle part is missing next to the installer: $mirrorName"
+        }
+        $mirrorPart = Join-Path $mirrorDirectory $mirrorName
+        $fullPartHash = (Get-FileHash -LiteralPath $fullPart -Algorithm SHA256).Hash.ToLowerInvariant()
+        $mirrorPartHash = (Get-FileHash -LiteralPath $mirrorPart -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($fullPartHash -ne $mirrorPartHash) {
+            throw "Full bundle part differs from its release mirror asset: $mirrorName"
+        }
+    }
 }
 
-foreach ($mirrorName in $mirrorNames) {
-    $fullPart = Join-Path $distPath $mirrorName
-    if (-not (Test-Path -LiteralPath $fullPart -PathType Leaf)) {
-        throw "Full bundle part is missing next to the installer: $mirrorName"
-    }
-    $mirrorPart = Join-Path $mirrorDirectory $mirrorName
-    $fullPartHash = (Get-FileHash -LiteralPath $fullPart -Algorithm SHA256).Hash.ToLowerInvariant()
-    $mirrorPartHash = (Get-FileHash -LiteralPath $mirrorPart -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($fullPartHash -ne $mirrorPartHash) {
-        throw "Full bundle part differs from its release mirror asset: $mirrorName"
-    }
+$expectedHashedPaths = if ($LiteOnly) {
+    @($liteInstallerName)
+} else {
+    @($installerNames + ($mirrorNames | ForEach-Object { "mirror/$_" }))
 }
-
-$expectedHashedPaths = @(
-    $installerNames
-    $mirrorNames | ForEach-Object { "mirror/$_" }
-)
 foreach ($relativePath in $expectedHashedPaths) {
     if (-not $hashEntries.ContainsKey($relativePath)) {
         throw "Release file is missing from SHA256SUMS.txt: $relativePath"
@@ -108,11 +118,15 @@ if ($unexpectedPaths.Count -gt 0) {
     throw "SHA256SUMS.txt contains files that are not uploaded: $($unexpectedPaths -join ', ')"
 }
 
-$releaseAssets = @(
-    $installerNames | ForEach-Object { Join-Path $distPath $_ }
-    Join-Path $distPath "SHA256SUMS.txt"
-    $mirrorNames | ForEach-Object { Join-Path $mirrorDirectory $_ }
-)
+$releaseAssets = if ($LiteOnly) {
+    @((Join-Path $distPath $liteInstallerName))
+} else {
+    @(
+        $installerNames | ForEach-Object { Join-Path $distPath $_ }
+        Join-Path $distPath "SHA256SUMS.txt"
+        $mirrorNames | ForEach-Object { Join-Path $mirrorDirectory $_ }
+    )
+}
 
 Write-Output "Validated $($releaseAssets.Count) release assets for $Tag; every checksum matches."
 if ($ValidateOnly) {
@@ -214,10 +228,13 @@ $($generated.body)
 
 $temporaryNotes = Join-Path ([IO.Path]::GetTempPath()) "smartrain-release-$Tag.md"
 [IO.File]::WriteAllText($temporaryNotes, $releaseNotes, [Text.UTF8Encoding]::new($false))
-$releaseTitle = "SmarTrain $Tag"
+$releaseTitle = if ($LiteOnly) { "SmarTrain $Tag — Lite installer" } else { "SmarTrain $Tag" }
 
-$null = & gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$Tag" 2>$null
-$releaseExists = $LASTEXITCODE -eq 0
+$releaseTags = @(& gh release list --repo $env:GITHUB_REPOSITORY --limit 1000 --json tagName --jq '.[].tagName')
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not inspect existing GitHub releases for $env:GITHUB_REPOSITORY."
+}
+$releaseExists = $releaseTags -contains $Tag
 if ($releaseExists) {
     & gh release edit $Tag --title $releaseTitle --notes-file $temporaryNotes
     if ($LASTEXITCODE -ne 0) {
@@ -229,7 +246,7 @@ if ($releaseExists) {
         throw "Could not upload release assets for $Tag."
     }
 } else {
-    $createArgs = @("release", "create", $Tag, "--target", $currentCommit,
+    $createArgs = @("release", "create", $Tag, "--verify-tag",
         "--title", $releaseTitle, "--notes-file", $temporaryNotes) + $releaseAssets
     & gh @createArgs
     if ($LASTEXITCODE -ne 0) {

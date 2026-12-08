@@ -6,23 +6,19 @@ A CLI toolkit for preparing YOLO datasets, training models, running queues, and 
 
 ## Install on Windows
 
-Windows 10 22H2 and Windows 11 (x64) users can install the complete SmarTrain system from the
-[latest GitHub release](https://github.com/aicommunity/SmarTrain/releases/latest). It includes the
-CLI, a local Learn course, and offline HTML/PDF documentation.
-
-- **Full** installs offline and lets you choose CPU or a supported NVIDIA CUDA profile. To download
-  the installer and every required part into one folder with GitHub CLI, run
-  `gh release download --repo aicommunity/SmarTrain --dir SmarTrain-full`, then launch
-  `SmarTrainSetup-<version>-x64-full.exe` from that folder. Do not copy only the EXE: adjacent part
-  files are required.
-- **Lite** needs an internet connection during setup, downloads only the selected profile, and can
-  reuse a verified cache or a local Full bundle.
+Windows 10 22H2 and Windows 11 (x64) users can install SmarTrain with the single-file Lite installer
+from the [latest GitHub release](https://github.com/aicommunity/SmarTrain/releases/latest). It
+includes the CLI, a local Learn course, and offline HTML/PDF documentation. Keep an internet
+connection during setup; the installer downloads only the selected CPU or supported NVIDIA CUDA
+profile and verifies each file by SHA-256.
 - The wizard can install its portable CPython 3.13 or create an isolated environment with an
   existing CPython 3.13. CUDA requires a compatible NVIDIA GPU and driver; the installer does not
   install GPU drivers or CUDA Toolkit. AMD and Intel systems can use CPU.
 - The Start menu provides SmarTrain console, Learn, and documentation shortcuts. Workspace and
   Learn data are stored under the current user's `Documents\SmarTrain` folder and remain after
   update or uninstall.
+
+The Full offline bundle is being prepared separately and is not included in release 0.0.8.
 
 ## Install from PyPI on Linux
 

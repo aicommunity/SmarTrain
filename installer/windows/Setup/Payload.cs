@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO.Compression;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 
 namespace SmarTrain.Setup
 {
@@ -45,6 +47,8 @@ namespace SmarTrain.Setup
         public string Kind;
         public string File;
         public string Sha256;
+        public string EmbeddedBundle;
+        public string EmbeddedEntry;
         public long Size;
         public readonly List<string> Profiles = new List<string>();
         public readonly List<string> Sources = new List<string>();
@@ -59,11 +63,21 @@ namespace SmarTrain.Setup
                 Kind = Json.Str(value, "kind"),
                 File = Json.Str(value, "file"),
                 Sha256 = Json.Str(value, "sha256").ToLowerInvariant(),
+                EmbeddedBundle = Json.Str(value, "embedded_bundle"),
+                EmbeddedEntry = Json.Str(value, "embedded_entry"),
                 Size = Json.Long(value, "size"),
             };
             ArtifactPart.ValidateRelative(artifact.File);
             artifact.Profiles.AddRange(Json.Strings(value, "profiles"));
             artifact.Sources.AddRange(Json.Strings(value, "sources"));
+            if (string.IsNullOrWhiteSpace(artifact.EmbeddedBundle) != string.IsNullOrWhiteSpace(artifact.EmbeddedEntry))
+                throw new InvalidDataException("Неполное описание встроенного артефакта: " + artifact.File);
+            if (!string.IsNullOrWhiteSpace(artifact.EmbeddedBundle))
+            {
+                if (!string.Equals(artifact.EmbeddedBundle, "lite-payload.zip", StringComparison.Ordinal))
+                    throw new InvalidDataException("Неизвестный встроенный комплект: " + artifact.EmbeddedBundle);
+                ArtifactPart.ValidateRelative(artifact.EmbeddedEntry);
+            }
             if (artifact.Id.Length == 0 || artifact.Kind.Length == 0 || artifact.Size <= 0 || artifact.Sha256.Length != 64)
                 throw new InvalidDataException("Некорректное описание артефакта: " + artifact.File);
             foreach (var part in Json.List(value, "full_parts")) artifact.FullParts.Add(ArtifactPart.From(part));
@@ -72,7 +86,7 @@ namespace SmarTrain.Setup
         }
     }
 
-    /// <summary>Small embedded manifest. Large wheels, models and docs stay in checked sidecar parts.</summary>
+    /// <summary>Embedded manifest and small Lite fallback payload; large files remain network or Full parts.</summary>
     internal sealed class Payload : IDisposable
     {
         readonly IDictionary<string, object> manifest;
@@ -172,6 +186,58 @@ namespace SmarTrain.Setup
                 if (input == null) throw new FileNotFoundException("В установщике нет ресурса " + resourceName);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination));
                 using (var output = File.Create(destination)) input.CopyTo(output, 1 << 20);
+            }
+        }
+
+        public void ExtractEmbeddedArtifact(Artifact artifact, string destination, CancellationToken cancel)
+        {
+            if (artifact == null || string.IsNullOrWhiteSpace(artifact.EmbeddedBundle) ||
+                string.IsNullOrWhiteSpace(artifact.EmbeddedEntry))
+                throw new InvalidDataException("Артефакт не имеет встроенного ресурса.");
+
+            string temporary = destination + ".embedded";
+            try
+            {
+                using (var bundle = Assembly.GetExecutingAssembly().GetManifestResourceStream(artifact.EmbeddedBundle))
+                {
+                    if (bundle == null)
+                        throw new FileNotFoundException("В установщике отсутствует ресурс " + artifact.EmbeddedBundle);
+                    using (var archive = new ZipArchive(bundle, ZipArchiveMode.Read, false))
+                    {
+                        var entry = archive.GetEntry(artifact.EmbeddedEntry);
+                        if (entry == null || entry.Length != artifact.Size)
+                            throw new InvalidDataException("Встроенный артефакт не совпадает с манифестом: " + artifact.File);
+                        Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                        using (var input = entry.Open())
+                        using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                        {
+                            var buffer = new byte[1 << 20];
+                            long copied = 0;
+                            int read;
+                            while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                            {
+                                cancel.ThrowIfCancellationRequested();
+                                copied += read;
+                                if (copied > artifact.Size)
+                                    throw new InvalidDataException("Встроенный артефакт превышает размер из манифеста: " + artifact.File);
+                                output.Write(buffer, 0, read);
+                            }
+                            output.Flush(true);
+                        }
+                    }
+                }
+
+                var info = new FileInfo(temporary);
+                if (info.Length != artifact.Size ||
+                    !string.Equals(Downloader.Sha256(temporary), artifact.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("SHA-256 встроенного артефакта не совпадает: " + artifact.File);
+                if (File.Exists(destination)) File.Delete(destination);
+                File.Move(temporary, destination);
+            }
+            catch
+            {
+                try { if (File.Exists(temporary)) File.Delete(temporary); } catch (IOException) { }
+                throw;
             }
         }
 

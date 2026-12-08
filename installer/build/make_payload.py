@@ -16,6 +16,7 @@ import version as version_mod
 LOCKS = INSTALLER / "locks"
 WHEELHOUSE = CACHE / "wheelhouse"
 DEFAULT_PART_LIMIT = 512 * 1024 * 1024
+MAX_LITE_EMBEDDED_BYTES = 64 * 1024 * 1024
 
 
 def _file_info(path: Path) -> tuple[int, str]:
@@ -72,6 +73,34 @@ def _zip_runtime_tools(destination: Path) -> Path:
                 raise FileNotFoundError(f"runtime validation input is missing: {source}")
             archive.write(source, source.name)
     return destination
+
+
+def _zip_lite_embedded(artifact_sources: dict[str, dict], destination: Path) -> tuple[Path | None, dict[str, str]]:
+    """Bundle small Lite-only artifacts that have no stable upstream download URL."""
+    items = sorted(
+        (item for item in artifact_sources.values() if not item["sources"]),
+        key=lambda item: item["id"],
+    )
+    if not items:
+        return None, {}
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    entries: dict[str, str] = {}
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        for item in items:
+            source = Path(item["source_path"])
+            entry = f"{item['id']}/{Path(item['file']).name}"
+            safe_relative(entry)
+            archive.write(source, entry)
+            entries[item["id"]] = entry
+
+    size = destination.stat().st_size
+    if size > MAX_LITE_EMBEDDED_BYTES:
+        raise ValueError(
+            f"Lite embedded bundle is too large ({size} bytes, limit {MAX_LITE_EMBEDDED_BYTES}); "
+            "add stable upstream URLs or split the Lite delivery."
+        )
+    return destination, entries
 
 
 def _artifact_id(file: str, digest: str) -> str:
@@ -140,7 +169,7 @@ def _verified_source(path: Path, expected_size: int | None = None, expected_sha:
     return size, digest
 
 
-def build_payloads(version: str, wheel: Path, docs_dir: Path, out_dir: Path) -> dict:
+def build_payloads(version: str, wheel: Path, docs_dir: Path, out_dir: Path, *, include_full: bool = True) -> dict:
     """Build both payload manifest variants and Full sidecar parts.
 
     All large files stay on disk. Full parts are generated streamingly and the
@@ -237,6 +266,10 @@ def build_payloads(version: str, wheel: Path, docs_dir: Path, out_dir: Path) -> 
             "max_wheel_member_path_chars": _max_wheel_member_path(wheel_files),
         }
 
+    lite_embedded_path, lite_embedded_entries = _zip_lite_embedded(
+        artifact_sources, generated / "lite-payload.zip"
+    )
+
     build_id = version_mod.git_build_id()
     try:
         commit = build_id[1:].split("-", 1)[0]
@@ -272,40 +305,60 @@ def build_payloads(version: str, wheel: Path, docs_dir: Path, out_dir: Path) -> 
     }
 
     full_parts: dict[str, list[dict]] = {}
-    for artifact_id, item in artifact_sources.items():
-        parts = _split_file(item["source_path"], out_dir, artifact_id, part_limit)
-        for part in parts:
-            part_path = parts_dir / part["file"]
-            if part_path.stat().st_size > part_limit:
-                raise ValueError(f"Full part exceeds configured maximum: {part_path.name}")
-        full_parts[artifact_id] = parts
-        item["mirror_parts"] = [dict(part, url=_release_url(mirror_base, part["file"])) for part in parts]
+    if include_full:
+        for artifact_id, item in artifact_sources.items():
+            parts = _split_file(item["source_path"], out_dir, artifact_id, part_limit)
+            for part in parts:
+                part_path = parts_dir / part["file"]
+                if part_path.stat().st_size > part_limit:
+                    raise ValueError(f"Full part exceeds configured maximum: {part_path.name}")
+            full_parts[artifact_id] = parts
+            item["mirror_parts"] = [dict(part, url=_release_url(mirror_base, part["file"])) for part in parts]
 
-    full_manifest = dict(base)
-    full_manifest["distribution_type"] = "full"
-    full_manifest["artifacts"] = [dict(item, full_parts=full_parts[item["id"]],
-                                       mirror_parts=artifact_sources[item["id"]]["mirror_parts"])
-                                    for item in base["artifacts"]]
+    if include_full:
+        full_manifest = dict(base)
+        full_manifest["distribution_type"] = "full"
+        full_manifest["artifacts"] = [dict(item, full_parts=full_parts[item["id"]],
+                                           mirror_parts=artifact_sources[item["id"]]["mirror_parts"])
+                                        for item in base["artifacts"]]
     lite_manifest = dict(base)
     lite_manifest["distribution_type"] = "lite"
-    lite_manifest["artifacts"] = [dict(item, mirror_parts=artifact_sources[item["id"]]["mirror_parts"])
-                                    for item in base["artifacts"]]
+    lite_manifest["artifacts"] = []
+    for item in base["artifacts"]:
+        lite_item = dict(item, mirror_parts=[])
+        embedded_entry = lite_embedded_entries.get(item["id"])
+        if embedded_entry:
+            lite_item["embedded_bundle"] = "lite-payload.zip"
+            lite_item["embedded_entry"] = embedded_entry
+        lite_manifest["artifacts"].append(lite_item)
 
-    for filename, value in (("payload-full.json", full_manifest), ("payload-lite.json", lite_manifest)):
+    manifests = [("payload-lite.json", lite_manifest)]
+    if include_full:
+        manifests.insert(0, ("payload-full.json", full_manifest))
+    for filename, value in manifests:
         path = out_dir / filename
         path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (out_dir / "sizes.json").write_text(json.dumps({
         "version": version, "profiles": profile_entries, "full_payload_bytes": base["sizes"]["full_payload_bytes"],
         "parts": sum(len(parts) for parts in full_parts.values()), "part_limit_bytes": part_limit,
+        "full_payload_built": include_full,
+        "lite_embedded_bytes": lite_embedded_path.stat().st_size if lite_embedded_path else 0,
+        "lite_embedded_artifact_count": len(lite_embedded_entries),
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    say(f"Манифесты Full/Lite: {len(artifact_sources)} артефактов, "
-        f"{sum(len(parts) for parts in full_parts.values())} проверенных частей (максимум 512 МиБ)")
+    variant_text = "Full/Lite" if include_full else "Lite-only"
+    say(f"Манифест {variant_text}: {len(artifact_sources)} артефактов, "
+        f"{sum(len(parts) for parts in full_parts.values())} частей Full (максимум 512 МиБ)")
     for profile, item in profile_entries.items():
         say(f"  {profile.upper()}: загрузка {item['download_bytes'] / 2**30:.2f} ГиБ, "
             f"runtime около {item['installed_bytes_estimate'] / 2**30:.2f} ГиБ, "
             f"временное место около {item['peak_temporary_bytes_estimate'] / 2**30:.2f} ГиБ")
-    return {"full": full_manifest, "lite": lite_manifest, "sizes": profile_entries,
+    say(f"  Lite: один EXE, встроенный резерв {len(lite_embedded_entries)} файлов "
+        f"({lite_embedded_path.stat().st_size if lite_embedded_path else 0} байт); "
+        "остальные зависимости загружаются напрямую по SHA-256-проверяемым URL")
+    return {"full": full_manifest if include_full else None, "lite": lite_manifest, "sizes": profile_entries,
             "files": {key: value["source_path"] for key, value in artifact_sources.items()},
+            "lite_embedded": lite_embedded_path,
+            "lite_embedded_artifacts": sorted(lite_embedded_entries),
             "parts": [parts_dir / part["file"] for parts in full_parts.values() for part in parts]}
 
 

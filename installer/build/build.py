@@ -3,14 +3,12 @@
     python installer/build/build.py [--msbuild ПУТЬ] [--skip-fetch]
 
 Шаги: версия (git describe) -> колесо smartrain -> артефакты из payload.toml (с проверкой SHA-256)
--> документация в HTML -> значок -> launcher.exe -> полный комплект и установщик -> lite-комплект
-(с SHA-256 полного) и установщик -> файлы зеркала и SHA256SUMS.txt.
+-> документация в HTML -> значок -> launcher.exe -> Lite-установщик с проверяемым встроенным резервом.
+По умолчанию также собираются Full-установщик и его части; --lite-only отключает эту часть сборки.
 
-Результат в installer/dist/ (не в git):
-    SmarTrainSetup-<версия>-x64.exe        полный (≈ 100 МБ, интернет не нужен)
-    SmarTrainSetup-<версия>-x64-web.exe    lite (качает Python и колёса)
-    mirror/                                      файлы для зеркала в релизе проекта
-    SHA256SUMS.txt
+Результат в installer/dist/ (не в git), при --lite-only:
+    SmarTrainSetup-<версия>-x64-lite.exe    один EXE; зависимости скачиваются напрямую
+    SHA256SUMS.txt                          только SHA-256 Lite EXE
 
 Нужны: Python 3.10+ с пакетом markdown (installer/build/requirements.txt), git и MSBuild
 (Visual Studio 2022 или Build Tools) с .NET Framework 4.7.2.
@@ -131,7 +129,7 @@ def make_mirror(part_files, out_dir):
     return mirror
 
 
-def dry_run(version, manifest):
+def dry_run(version, manifest, *, lite_only=False):
     say(f"План Windows x64 SmarTrain {version} ({version_mod.git_build_id()})")
     common_bytes = 0
     for item in artifacts(manifest):
@@ -147,7 +145,10 @@ def dry_run(version, manifest):
         except Exception as exc:  # noqa: BLE001
             complete = False
             say(f"  {profile.upper()}: профиль ещё не готов ({exc})")
-    say("  установка Full содержит оба wheelhouse; Lite скачивает только выбранный профиль.")
+    if lite_only:
+        say("  будет собран один Lite EXE; Full-пакет и части не создаются.")
+    else:
+        say("  установка Full содержит оба wheelhouse; Lite скачивает только выбранный профиль.")
     return 0 if complete else 3
 
 
@@ -156,6 +157,8 @@ def main(argv=None):
     p.add_argument("--msbuild")
     p.add_argument("--skip-fetch", action="store_true", help="не проверять сеть, если всё уже в кэше")
     p.add_argument("--dry-run", action="store_true", help="показать размеры и готовность профилей без сборки")
+    p.add_argument("--lite-only", action="store_true",
+                   help="собрать только однофайловый Lite и не создавать Full-части")
     p.add_argument("--refresh-lock", choices=("cpu", "cuda", "all"),
                    help="явно пересобрать lock/wheelhouse выбранного профиля")
     args = p.parse_args(argv)
@@ -164,7 +167,7 @@ def main(argv=None):
     say(f"Версия: {version} ({version_mod.numeric(version)})")
     manifest = load_manifest()
     if args.dry_run:
-        return dry_run(version, manifest)
+        return dry_run(version, manifest, lite_only=args.lite_only)
     if args.refresh_lock:
         profiles = ("cpu", "cuda") if args.refresh_lock == "all" else (args.refresh_lock,)
         for profile in profiles:
@@ -215,42 +218,52 @@ def main(argv=None):
     lite_name = rel["lite_installer"].format(version=version)
     setup_exe = WINDOWS / "Setup" / "bin" / "Release" / "SmarTrainSetup.exe"
 
-    payloads = make_payload.build_payloads(version, wheel, docs, WORK)
+    payloads = make_payload.build_payloads(version, wheel, docs, WORK, include_full=not args.lite_only)
     # Full embeds a small manifest; checked files remain in sidecar parts.
-    msbuild(msb, WINDOWS / "Setup" / "Setup.csproj", target="Rebuild",
-            PayloadManifest=WORK / "payload-full.json", ProbePy=INSTALLER / "build" / "probe.py",
-            LauncherExe=launcher, IconFile=icon)
-    full = DIST / full_name
-    shutil.copy(setup_exe, full)
+    full = None
+    if not args.lite_only:
+        msbuild(msb, WINDOWS / "Setup" / "Setup.csproj", target="Rebuild",
+                PayloadManifest=WORK / "payload-full.json", ProbePy=INSTALLER / "build" / "probe.py",
+                LauncherExe=launcher, IconFile=icon)
+        full = DIST / full_name
+        shutil.copy(setup_exe, full)
     msbuild(msb, WINDOWS / "Setup" / "Setup.csproj", target="Rebuild",
             PayloadManifest=WORK / "payload-lite.json", ProbePy=INSTALLER / "build" / "probe.py",
-            LauncherExe=launcher, IconFile=icon)
+            LauncherExe=launcher, IconFile=icon, LiteEmbeddedPayload=payloads["lite_embedded"])
     lite = DIST / lite_name
     shutil.copy(setup_exe, lite)
 
-    # The Full directory contains the installer and every checked sidecar part.
-    for part in payloads["parts"]:
-        shutil.copy2(part, DIST / part.name)
-    mirror = make_mirror(payloads["parts"], DIST)
-    sums = [(sha256(f), f.name) for f in (full, lite)]
-    sums += [(sha256(f), "mirror/" + f.name) for f in sorted(mirror.iterdir())]
+    # Full carries all checked sidecar parts; Lite is a single network installer.
+    mirror = None
+    if not args.lite_only:
+        for part in payloads["parts"]:
+            shutil.copy2(part, DIST / part.name)
+        mirror = make_mirror(payloads["parts"], DIST)
+    installer_files = [lite] if full is None else [full, lite]
+    sums = [(sha256(f), f.name) for f in installer_files]
+    if mirror is not None:
+        sums += [(sha256(f), "mirror/" + f.name) for f in sorted(mirror.iterdir())]
     (DIST / "SHA256SUMS.txt").write_text("".join(f"{h}  {n}\n" for h, n in sums), encoding="utf-8")
 
     report = {
         "product": "SmarTrain", "version": version, "build_id": version_mod.git_build_id(),
         "dirty": version_mod.git_build_id().endswith("-dirty"), "architecture": "win-x64",
+        "distribution_type": "lite-only" if full is None else "full-and-lite",
         "profiles": payloads["sizes"],
+        "lite_embedded_bytes": payloads["lite_embedded"].stat().st_size if payloads["lite_embedded"] else 0,
+        "lite_embedded_artifacts": payloads["lite_embedded_artifacts"],
         "notices": notice_report,
         "full_parts": len(payloads["parts"]),
-        "files": [{"name": f.name, "bytes": f.stat().st_size, "sha256": sha256(f)} for f in (full, lite)],
+        "files": [{"name": f.name, "bytes": f.stat().st_size, "sha256": sha256(f)} for f in installer_files],
     }
     (DIST / "build-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     say("")
     say("Готово:")
-    for f in (full, lite):
+    for f in installer_files:
         say(f"  {f.relative_to(ROOT)}  {f.stat().st_size / 1e6:.1f} МБ")
-    say(f"  {mirror.relative_to(ROOT)}  ({len(list(mirror.iterdir()))} файлов)")
+    if mirror is not None:
+        say(f"  {mirror.relative_to(ROOT)}  ({len(list(mirror.iterdir()))} файлов)")
     say(f"  {(DIST / 'SHA256SUMS.txt').relative_to(ROOT)}")
     return 0
 
