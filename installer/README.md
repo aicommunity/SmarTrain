@@ -58,6 +58,21 @@ python -m pytest installer/tests -q
 python -m pytest tests/test_learn_launcher_ready.py -q
 ```
 
+После сборки Full/Lite проверьте сборку локальной части для Lite в Windows PowerShell 5.1
+(скрипт временно перемещает только выбранные SHA-адресованные файлы installer cache и восстанавливает
+исходные байты):
+
+```powershell
+powershell.exe -NoProfile -File installer/tests/local_bundle_smoke.ps1 `
+  -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe `
+  -FullBundleDirectory installer/dist `
+  -ScratchDirectory installer/.cache/validation
+```
+
+Собранный Setup запускайте через `installer/tests/run_setup_smoke.ps1` с JSON-массивом аргументов.
+Для установленного runtime `installer/tests/installed_learn_smoke.py` проверяет строку readiness,
+HTTP-страницу Learn и авторизованное завершение сервера.
+
 Полный набор пользовательских проверок Windows/CUDA и ручной визуальный просмотр документации
 фиксируются отдельно в `verification-artifacts/windows-installer/`. Непроведённый smoke не отмечается
 как успешный.

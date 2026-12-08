@@ -202,7 +202,11 @@ namespace SmarTrain.Setup
             string cacheRoot = Path.Combine(Downloader.CacheDir, artifact.Sha256.Substring(0, 2), artifact.Sha256);
             Directory.CreateDirectory(cacheRoot);
             string cached = Path.Combine(cacheRoot, artifact.File);
-            if (IsVerified(cached, artifact)) return cached;
+            if (IsVerified(cached, artifact))
+            {
+                log("Использую проверенный кэш: " + artifact.File);
+                return cached;
+            }
             if (File.Exists(cached)) File.Delete(cached);
 
             string raw = SafeChild(sourceDirectory, artifact.File);
@@ -216,6 +220,16 @@ namespace SmarTrain.Setup
             if (payload.IsFull)
             {
                 AssembleLocalParts(artifact, cached, cancel);
+                return cached;
+            }
+
+            // A Lite setup can be pointed at a local Full bundle or reuse a verified
+            // part cache. Prefer a complete local set before attempting any network
+            // source so the selected offline source has deterministic priority.
+            if (HasCompleteLocalMirrorParts(artifact))
+            {
+                log("Собираю " + artifact.File + " из проверяемых локальных частей");
+                Assemble(artifact, artifact.MirrorParts, cached, true, null, cancel);
                 return cached;
             }
 
@@ -246,6 +260,18 @@ namespace SmarTrain.Setup
             if (artifact.MirrorParts.Count == 0)
                 throw new DownloadFailedException("Для " + artifact.File + " нет частей в локальном комплекте или релизном зеркале.");
             Assemble(artifact, artifact.MirrorParts, destination, false, progress, cancel);
+        }
+
+        bool HasCompleteLocalMirrorParts(Artifact artifact)
+        {
+            if (artifact.MirrorParts.Count == 0) return false;
+            foreach (var part in artifact.MirrorParts)
+            {
+                string cachedPart = Path.Combine(Downloader.CacheDir, "parts", part.Sha256.Substring(0, 2), part.Sha256, part.File);
+                if (IsVerified(cachedPart, part.File, part.Size, part.Sha256)) continue;
+                if (FindLocalPart(part.File) == null) return false;
+            }
+            return true;
         }
 
         void Assemble(Artifact artifact, IList<ArtifactPart> parts, string destination, bool localOnly,
