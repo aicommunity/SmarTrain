@@ -67,6 +67,18 @@ def test_http_catalog_and_auth(tmp_path) -> None:
         res.read()
         assert res.status == 404
 
+        for private_resource in (
+            "/course-assets/checks.toml",
+            "/course-assets/catalog.toml",
+            "/course-assets/starters/ult_02_train/train.py",
+            "/course-assets/illustrations/bbox_normalization.toml",
+        ):
+            conn = HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("GET", private_resource, headers={"Host": "127.0.0.1"})
+            denied = conn.getresponse()
+            denied.read()
+            assert denied.status == 404, private_resource
+
         conn = HTTPConnection("127.0.0.1", port, timeout=5)
         conn.request(
             "POST",
