@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-import importlib.util
+import csv
 import json
+import math
 import re
 import sys
+import zipfile
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import yaml
@@ -14,6 +17,7 @@ import yaml
 from smartrain.services.learn.catalog import load_checks
 from smartrain.services.learn.device_policy import resolve_learn_device, should_skip_cuda_check
 from smartrain.services.learn.runner import cleanup_dir, copy_project, run_command, run_python_script
+from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 
 # exit semantics: 0 ok, 1 fail, 2 error, 3 timeout, 4 skipped
 STATUS_OK = 0
@@ -24,10 +28,25 @@ STATUS_SKIPPED = 4
 
 
 def _glob_exists(root: Path, pattern: str) -> bool:
+    return bool(_glob_paths(root, pattern))
+
+
+def _glob_paths(root: Path, pattern: str) -> list[Path]:
     direct = root / pattern
-    if direct.exists():
-        return True
-    return any(root.glob(pattern))
+    candidates = [direct] if direct.exists() else root.glob(pattern)
+    return [path for path in candidates
+            if not is_link_or_junction(path) and not has_link_component(root, path)]
+
+
+def _safe_project_file(root: Path, relative: str) -> Path:
+    path = root / relative
+    resolved_root = root.resolve()
+    resolved = path.resolve(strict=False)
+    if resolved != resolved_root and resolved_root not in resolved.parents:
+        raise ValueError(f"project file escapes the project: {relative}")
+    if has_link_component(root, path):
+        raise ValueError(f"project file crosses a symbolic link or junction: {relative}")
+    return path
 
 
 def _read_json(path: Path) -> Any:
@@ -66,11 +85,70 @@ def _dataset_valid(root: Path, dataset_rel: str) -> tuple[bool, str]:
     return True, f"pairs={pairs}"
 
 
+def _dataset_config_valid(project: Path, check: dict[str, Any]) -> tuple[bool, str]:
+    rel = str(check.get("path") or "dataset/data.yaml")
+    yaml_path = project / rel
+    data = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return False, "data.yaml must contain a mapping"
+    configured_root = data.get("path")
+    if "path" not in data:
+        # Ultralytics permits data.yaml without an explicit ``path``; in that
+        # case split paths are relative to the YAML file itself.
+        dataset_root = yaml_path.parent.resolve()
+    else:
+        if not isinstance(configured_root, str) or not configured_root.strip() or configured_root == "REPLACE_ME":
+            return False, "data.yaml path is empty or not configured"
+        root_value = Path(configured_root)
+        dataset_root = root_value.resolve() if root_value.is_absolute() else (yaml_path.parent / root_value).resolve()
+    if dataset_root != project.resolve() and project.resolve() not in dataset_root.parents:
+        return False, "data.yaml path points outside the checked project"
+    names = data.get("names")
+    if not isinstance(names, list) or not names or len(set(map(str, names))) != len(names):
+        return False, "names must be a non-empty list of unique class names"
+    if data.get("nc") != len(names):
+        return False, f"nc={data.get('nc')!r} does not match {len(names)} class names"
+    expected_names = check.get("expected_names")
+    if expected_names is not None and names != expected_names:
+        return False, f"names must equal {expected_names!r}, got {names!r}"
+    pairs = 0
+    for split in check.get("required_splits") or ["train", "val", "test"]:
+        value = data.get(split)
+        if not isinstance(value, str) or not value.strip():
+            return False, f"missing path for split {split}"
+        images = (dataset_root / value).resolve()
+        if images != project.resolve() and project.resolve() not in images.parents:
+            return False, f"split {split} points outside the checked project"
+        labels = images.parent / "labels"
+        if not images.is_dir() or not labels.is_dir():
+            return False, f"split {split} needs images and labels folders"
+        image_files = [*images.glob("*.jpg"), *images.glob("*.jpeg"), *images.glob("*.png"), *images.glob("*.webp")]
+        if not image_files:
+            return False, f"split {split} contains no images"
+        for image in image_files:
+            label = labels / f"{image.stem}.txt"
+            if not label.is_file():
+                return False, f"label missing for {image.name}"
+            for line in label.read_text(encoding="utf-8").splitlines():
+                fields = line.split()
+                if len(fields) != 5:
+                    return False, f"invalid YOLO label row in {label.name}"
+                try:
+                    class_id = int(fields[0])
+                    coords = [float(value) for value in fields[1:]]
+                except ValueError:
+                    return False, f"non-numeric YOLO label row in {label.name}"
+                if not 0 <= class_id < len(names) or any(not 0 <= value <= 1 for value in coords):
+                    return False, f"label values are out of range in {label.name}"
+            pairs += 1
+    return True, f"valid dataset: {len(names)} classes, {pairs} image/label pairs"
+
+
 def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any]) -> tuple[bool, str]:
     kind = check["kind"]
     if kind == "file_exists":
         rel = str(check.get("path") or "")
-        ok = (project / rel).is_file()
+        ok = _safe_project_file(project, rel).is_file()
         return ok, "file present" if ok else f"missing {rel}"
     if kind == "path_glob":
         pattern = str(check.get("pattern") or "")
@@ -80,7 +158,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         rel = str(check.get("path") or "data.yaml")
         key = str(check.get("key") or "")
         expected = check.get("expected")
-        data = yaml.safe_load((project / rel).read_text(encoding="utf-8")) or {}
+        data = yaml.safe_load(_safe_project_file(project, rel).read_text(encoding="utf-8")) or {}
         actual = data.get(key) if isinstance(data, dict) else None
         # names may be list
         ok = actual == expected
@@ -88,7 +166,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
     if kind == "json_path_exists":
         rel = str(check.get("path") or "")
         dotted = str(check.get("json_path") or "")
-        data = _read_json(project / rel)
+        data = _read_json(_safe_project_file(project, rel))
         try:
             _json_path_get(data, dotted)
             return True, f"found {dotted}"
@@ -98,7 +176,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         rel = str(check.get("path") or "")
         dotted = str(check.get("json_path") or "")
         expected = check.get("expected")
-        data = _read_json(project / rel)
+        data = _read_json(_safe_project_file(project, rel))
         try:
             actual = _json_path_get(data, dotted)
         except KeyError:
@@ -107,6 +185,68 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         return ok, f"{dotted}={actual!r}"
     if kind == "dataset_valid":
         return _dataset_valid(project, str(check.get("dataset") or "dataset"))
+    if kind == "dataset_config_valid":
+        return _dataset_config_valid(project, check)
+    if kind == "yaml_dataset_valid":
+        pattern = str(check.get("pattern") or check.get("path") or "**/data.yaml")
+        for path in _glob_paths(project, pattern):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(project).as_posix()
+            ok, detail = _dataset_config_valid(project, {
+                "path": relative,
+                "required_splits": check.get("required_splits") or ["train", "val", "test"],
+                "expected_names": check.get("expected_names"),
+            })
+            if ok:
+                return True, f"{relative}: {detail}"
+        return False, f"no valid data.yaml matched {pattern}"
+    if kind == "csv_has_data":
+        pattern = str(check.get("pattern") or check.get("path") or "")
+        candidates = _glob_paths(project, pattern)
+        for path in candidates:
+            if not path.is_file():
+                continue
+            rows = [line for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines() if line.strip()]
+            if len(rows) < 2:
+                continue
+            required = [str(column).casefold() for column in check.get("required_columns") or []]
+            header = [column.strip().casefold() for column in rows[0].split(",")]
+            if all(column in header for column in required):
+                return True, f"{path.relative_to(project).as_posix()}: {len(rows) - 1} data rows"
+        return False, f"no non-empty CSV matched {pattern}"
+    if kind == "torch_checkpoint_valid":
+        pattern = str(check.get("pattern") or check.get("path") or "**/best.pt")
+        for path in _glob_paths(project, pattern):
+            if not path.is_file() or path.stat().st_size < 1024 or not zipfile.is_zipfile(path):
+                continue
+            try:
+                with zipfile.ZipFile(path) as archive:
+                    names = archive.namelist()
+                    has_pickle = any(name.endswith("data.pkl") for name in names)
+                    has_tensor_storage = any(name.endswith("data/0") for name in names)
+                    if has_pickle and has_tensor_storage and archive.testzip() is None:
+                        return True, f"valid Torch checkpoint archive: {path.relative_to(project).as_posix()}"
+            except (OSError, zipfile.BadZipFile):
+                continue
+        return False, f"no valid Torch checkpoint matched {pattern}"
+    if kind == "onnx_model_valid":
+        pattern = str(check.get("pattern") or check.get("path") or "**/*.onnx")
+        candidates = [path for path in _glob_paths(project, pattern) if path.is_file()]
+        if not candidates:
+            return False, f"no ONNX file matched {pattern}"
+        try:
+            import onnx
+        except ModuleNotFoundError as exc:
+            raise RuntimeError("проверка ONNX недоступна: установите зависимость onnx") from exc
+        for path in candidates:
+            try:
+                model = onnx.load(str(path), load_external_data=False)
+                onnx.checker.check_model(model)
+                return True, f"valid ONNX model: {path.relative_to(project).as_posix()}"
+            except Exception as exc:  # noqa: BLE001 - malformed export is a learner-facing failed check
+                return False, f"ONNX model is unreadable: {exc}"
+        return False, f"no readable ONNX file matched {pattern}"
     if kind == "stdout_contains":
         expected = str(check.get("expected") or "")
         text = report.get("stdout") or ""
@@ -124,6 +264,9 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         min_chars = int(check.get("min_readme_chars") or 40)
         if len(readme.read_text(encoding="utf-8").strip()) < min_chars:
             return False, "README too short"
+        ok, detail = _validate_readme(project, check)
+        if not ok:
+            return False, detail
         for pattern in check.get("expect_files") or []:
             if not _glob_exists(project, str(pattern)):
                 return False, f"missing artifact {pattern}"
@@ -131,26 +274,67 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
     return False, f"unsupported static kind {kind}"
 
 
-def _run_function_returns(check: dict[str, Any], project: Path) -> tuple[bool, str, dict[str, Any]]:
-    script = project / str(check.get("script") or "main.py")
+def _run_function_returns(
+    check: dict[str, Any], project: Path, *, timeout_sec: float,
+    env_extra: dict[str, str], cancel_event: Event | None,
+) -> tuple[bool, str, dict[str, Any]]:
+    rel = Path(str(check.get("script") or "main.py"))
+    if rel.is_absolute() or ".." in rel.parts:
+        return False, "unsafe script path", {"diagnostics": [{"message": "Путь скрипта проверки недопустим."}]}
+    script = project / rel
     func_name = str(check.get("function") or "")
-    expected = check.get("expected")
-    args = list(check.get("args") or [])
-    spec = importlib.util.spec_from_file_location("learn_check_mod", script)
-    if spec is None or spec.loader is None:
-        return False, "cannot load script", {}
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["learn_check_mod"] = mod
+    calls = check.get("calls")
+    if calls is None:
+        calls = [{"args": list(check.get("args") or []), "expected": check.get("expected")}]
+    request = json.dumps(calls, ensure_ascii=False)
     try:
-        spec.loader.exec_module(mod)
-        fn = getattr(mod, func_name)
-        actual = fn(*args)
-    except Exception as exc:  # noqa: BLE001
-        return False, f"function error: {exc}", {}
-    finally:
-        sys.modules.pop("learn_check_mod", None)
-    ok = actual == expected
-    return ok, f"{func_name}()={actual!r}", {"return_value": actual}
+        run = run_command(
+            [sys.executable, "-m", "smartrain.services.learn.check_worker", str(script), func_name, request],
+            cwd=project, timeout_sec=timeout_sec, env_extra=env_extra, cancel_event=cancel_event,
+        )
+    except Exception as exc:  # noqa: BLE001 - malformed learner code becomes a diagnostic
+        return False, f"function worker error: {exc}", {"diagnostics": [{"message": str(exc)}]}
+    if run.get("timeout") or run.get("cancelled") or not run.get("ok"):
+        return False, str(run.get("error") or run.get("stderr") or "function worker failed"), run
+    try:
+        payload = json.loads(run.get("stdout") or "{}")
+    except json.JSONDecodeError:
+        return False, "invalid function worker report", {"stdout": run.get("stdout", "")[-2000:]}
+    results = payload.get("results") or []
+    diagnostics = []
+    if payload.get("error"):
+        diagnostics.append({"message": payload["error"], "traceback": payload.get("traceback", "")[-2000:]})
+    if len(results) != len(calls):
+        diagnostics.append({"message": "Проверочная функция не вернула результат для каждого вызова."})
+    for index, (call, result) in enumerate(zip(calls, results), start=1):
+        expected = call.get("expected")
+        actual = result.get("value")
+        if result.get("error") or actual != expected:
+            diagnostics.append({"call": index, "expected": expected, "actual": actual,
+                                "message": result.get("error") or f"Ожидалось {expected!r}, получено {actual!r}."})
+    return not diagnostics, f"{len(results)} вызов(а/ов) проверено", {
+        "diagnostics": diagnostics, "function_results": results,
+        "student_output": payload.get("output", "")[-4000:],
+    }
+
+
+def _evaluate_quiz(check: dict[str, Any], answers: dict[str, Any] | None) -> tuple[bool, list[dict[str, Any]]]:
+    submitted = answers if isinstance(answers, dict) else {}
+    diagnostics = []
+    for question in check.get("questions") or []:
+        question_id = question["id"]
+        selected = submitted.get(question_id)
+        if selected != question.get("correct"):
+            options = {item["id"]: item.get("text", "") for item in question.get("options") or []}
+            valid_selected = selected if isinstance(selected, str) else None
+            diagnostics.append({
+                "question_id": question_id, "prompt": question.get("prompt", ""),
+                "selected": selected, "selected_text": options.get(valid_selected, ""),
+                "expected_text": options.get(question.get("correct"), ""),
+                "explanation": question.get("explanation", ""),
+                "message": "Выбери другой ответ." if valid_selected in options else "Ответь на этот вопрос.",
+            })
+    return not diagnostics, diagnostics
 
 
 def _expect_files_ok(project: Path, patterns: list[Any]) -> tuple[bool, str]:
@@ -160,6 +344,34 @@ def _expect_files_ok(project: Path, patterns: list[Any]) -> tuple[bool, str]:
     return True, "artifacts ok"
 
 
+def _execution_failure_status(run: dict[str, Any]) -> int:
+    if run.get("error"):
+        return STATUS_ERROR
+    text = f"{run.get('stderr') or ''}\n{run.get('stdout') or ''}".casefold()
+    if "modulenotfounderror" in text or "no module named" in text or "importerror" in text:
+        return STATUS_ERROR
+    return STATUS_FAIL
+
+
+def _validate_readme(project: Path, check: dict[str, Any]) -> tuple[bool, str]:
+    path = project / str(check.get("readme") or "README.md")
+    if not path.is_file():
+        return False, f"{path.name} missing"
+    text = path.read_text(encoding="utf-8").strip()
+    if len(text) < int(check.get("min_readme_chars") or 40):
+        return False, f"{path.name} needs more meaningful content"
+    for title in check.get("readme_sections") or []:
+        match = re.search(
+            rf"(?ms)^##\s+{re.escape(str(title))}\s*$\n(.*?)(?=^##\s+|\Z)", text
+        )
+        if not match:
+            return False, f"README section missing: {title}"
+        body = match.group(1).strip()
+        if len(body) < 30 or re.search(r"\[[^]]+\]|TODO|TBD|placeholder", body, re.IGNORECASE):
+            return False, f"README section needs a meaningful description: {title}"
+    return True, "README sections are filled"
+
+
 def check_task(
     task_id: str,
     project_dir: Path | str,
@@ -167,6 +379,9 @@ def check_task(
     device: str | None = None,
     timeout_sec: float | None = None,
     record_workdir: bool = False,
+    answers: dict[str, Any] | None = None,
+    workdir: Path | str | None = None,
+    cancel_event: Event | None = None,
 ) -> dict[str, Any]:
     checks = load_checks()
     if task_id not in checks:
@@ -192,12 +407,24 @@ def check_task(
             "success": check.get("success"),
         }
 
+    if check["kind"] == "quiz":
+        ok, diagnostics = _evaluate_quiz(check, answers)
+        status = STATUS_OK if ok else STATUS_FAIL
+        result = _result(task_id, check, resolved, status, ok,
+                         "quiz passed" if ok else f"{len(diagnostics)} ответ(а/ов) требуют внимания.",
+                         {"stdout": "", "stderr": "", "exit_code": 0 if ok else 1}, None)
+        result["diagnostics"] = diagnostics
+        return result
+
     project = Path(project_dir).resolve()
     kind = check["kind"]
     timeout = float(timeout_sec if timeout_sec is not None else check.get("timeout_sec") or 120)
-    work = copy_project(project)
+    persistent_workdir = workdir is not None
+    work: Path | None = None
     report: dict[str, Any] = {"stdout": "", "stderr": "", "exit_code": None}
     try:
+        work = copy_project(project, Path(workdir) if workdir is not None else None)
+        _rebase_project_paths(project, work)
         env_extra = {
             "SMART_TRAIN_LEARN_DEVICE": resolved,
             "SMART_TRAIN_WORKSPACE": str(work),
@@ -211,6 +438,7 @@ def check_task(
             "json_path_exists",
             "json_path_equals",
             "dataset_valid",
+            "dataset_config_valid",
             "project_review",
         }:
             ok, detail = _evaluate_static(check, work, report)
@@ -218,51 +446,105 @@ def check_task(
             return _result(task_id, check, resolved, status, ok, detail, report, work if record_workdir else None)
 
         if kind == "function_returns":
-            ok, detail, extra = _run_function_returns(check, work)
+            ok, detail, extra = _run_function_returns(
+                check, work, timeout_sec=timeout, env_extra=env_extra, cancel_event=cancel_event
+            )
             report.update(extra)
-            status = STATUS_OK if ok else STATUS_FAIL
-            return _result(task_id, check, resolved, status, ok, detail, report, None)
+            if extra.get("cancelled"):
+                return _result(task_id, check, resolved, STATUS_SKIPPED, False, detail, report,
+                               work if record_workdir else None)
+            if extra.get("timeout"):
+                return _result(task_id, check, resolved, STATUS_TIMEOUT, False, detail, report,
+                               work if record_workdir else None)
+            status = STATUS_OK if ok else (
+                STATUS_ERROR if "ModuleNotFoundError" in detail or "No module named" in detail else STATUS_FAIL
+            )
+            result = _result(task_id, check, resolved, status, ok, detail, report,
+                             work if record_workdir else None)
+            result["diagnostics"] = extra.get("diagnostics", [])
+            return result
 
-        if kind in {"stdout_contains", "stdout_equals"}:
+        if kind in {"stdout_contains", "stdout_equals", "script_stdout_number_gte"}:
             script = work / str(check.get("script") or "main.py")
-            run = run_python_script(script, cwd=work, timeout_sec=timeout, env_extra=env_extra)
+            extra_args = [str(x) for x in (check.get("script_args") or [])]
+            run = run_python_script(script, cwd=work, timeout_sec=timeout, env_extra=env_extra,
+                                   extra_args=extra_args,
+                                   cancel_event=cancel_event)
             report.update(run)
+            if run.get("cancelled"):
+                return _result(task_id, check, resolved, STATUS_SKIPPED, False, "Проверка отменена.", report,
+                               work if record_workdir else None)
             if run.get("timeout"):
-                return _result(task_id, check, resolved, STATUS_TIMEOUT, False, run["error"], report, None)
+                return _result(task_id, check, resolved, STATUS_TIMEOUT, False, run["error"], report,
+                               work if record_workdir else None)
+            if not run.get("ok"):
+                detail = (run.get("stderr") or run.get("stdout") or "script failed")[-1000:]
+                return _result(task_id, check, resolved, _execution_failure_status(run), False, detail, report,
+                               work if record_workdir else None)
+            if kind == "script_stdout_number_gte":
+                required_text = str(check.get("required_stdout") or "")
+                if required_text and required_text not in (run.get("stdout") or ""):
+                    return _result(task_id, check, resolved, STATUS_FAIL, False,
+                                   f"В выводе отсутствует подтверждение параметра {required_text!r}", report,
+                                   work if record_workdir else None)
+                prefix = str(check.get("prefix") or "")
+                match = re.search(re.escape(prefix) + r"\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)", run.get("stdout") or "")
+                if not match:
+                    return _result(task_id, check, resolved, STATUS_FAIL, False,
+                                   f"В выводе нет числового значения после {prefix!r}", report,
+                                   work if record_workdir else None)
+                value = float(match.group(1))
+                minimum = float(check.get("minimum", 0.0))
+                ok = math.isfinite(value) and value >= minimum
+                detail = f"{prefix}{value:g}; ожидается конечное число ≥ {minimum:g}"
+                return _result(task_id, check, resolved, STATUS_OK if ok else STATUS_FAIL, ok,
+                               detail, report, work if record_workdir else None)
             ok, detail = _evaluate_static(check, work, report)
             status = STATUS_OK if ok else STATUS_FAIL
-            return _result(task_id, check, resolved, status, ok, detail, report, None)
+            return _result(task_id, check, resolved, status, ok, detail, report,
+                           work if record_workdir else None)
 
         if kind in {"cli_exit_code", "cli_stdout_contains"}:
             argv = [str(x) for x in (check.get("argv") or [])]
             if not argv:
                 return _result(task_id, check, resolved, STATUS_ERROR, False, "argv missing", report, None)
             cmd = [sys.executable, "-m", "smartrain", *argv]
-            run = run_command(cmd, cwd=work, timeout_sec=timeout, env_extra=env_extra)
+            run = run_command(cmd, cwd=work, timeout_sec=timeout, env_extra=env_extra,
+                              cancel_event=cancel_event)
             report.update(run)
+            if run.get("cancelled"):
+                return _result(task_id, check, resolved, STATUS_SKIPPED, False, "Проверка отменена.", report,
+                               work if record_workdir else None)
             if run.get("timeout"):
-                return _result(task_id, check, resolved, STATUS_TIMEOUT, False, run["error"], report, None)
+                return _result(task_id, check, resolved, STATUS_TIMEOUT, False, run["error"], report,
+                               work if record_workdir else None)
             if kind == "cli_exit_code":
                 expected = int(check.get("expected_exit") or 0)
                 ok = int(run.get("exit_code") or 0) == expected
                 detail = f"exit={run.get('exit_code')}"
             else:
                 needle = str(check.get("expected") or "")
-                ok = needle in (run.get("stdout") or "") or needle in (run.get("stderr") or "")
+                ok = bool(run.get("ok")) and (
+                    needle in (run.get("stdout") or "") or needle in (run.get("stderr") or "")
+                )
                 detail = "stdout matched" if ok else f"missing {needle!r}"
             # optional artifacts after CLI
             if ok and check.get("expect_files"):
                 ok2, detail2 = _expect_files_ok(work, list(check.get("expect_files") or []))
                 ok = ok and ok2
                 detail = detail2 if not ok2 else detail
-            # copy artifacts back for subsequent local inspection? not required
-            status = STATUS_OK if ok else STATUS_FAIL
-            # Persist CLI side effects into original project for smartrain units
-            if ok and check.get("sync_back"):
-                _sync_back(work, project)
-            return _result(task_id, check, resolved, status, ok, detail, report, None)
+            status = STATUS_OK if ok else (
+                _execution_failure_status(run) if not run.get("ok") else STATUS_FAIL
+            )
+            return _result(task_id, check, resolved, status, ok, detail, report,
+                           work if record_workdir else None)
 
         if kind in {"script_and_artifacts", "metrics_threshold"}:
+            if check.get("readme"):
+                ok, detail = _validate_readme(work, check)
+                if not ok:
+                    return _result(task_id, check, resolved, STATUS_FAIL, False, detail, report,
+                                   work if record_workdir else None)
             script_name = str(check.get("script") or "train.py")
             script = work / script_name
             if not script.is_file():
@@ -274,53 +556,95 @@ def check_task(
                 timeout_sec=timeout,
                 env_extra=env_extra,
                 extra_args=extra_args,
+                cancel_event=cancel_event,
             )
             report.update(run)
+            if run.get("cancelled"):
+                return _result(task_id, check, resolved, STATUS_SKIPPED, False, "Проверка отменена.", report,
+                               work if record_workdir else None)
             if run.get("timeout"):
-                return _result(task_id, check, resolved, STATUS_TIMEOUT, False, run["error"], report, None)
+                return _result(task_id, check, resolved, STATUS_TIMEOUT, False, run["error"], report,
+                               work if record_workdir else None)
             if not run.get("ok"):
                 detail = (run.get("stderr") or run.get("stdout") or "script failed")[-500:]
-                return _result(task_id, check, resolved, STATUS_FAIL, False, detail, report, None)
+                return _result(task_id, check, resolved, _execution_failure_status(run), False, detail, report,
+                               work if record_workdir else None)
             ok, detail = _expect_files_ok(work, list(check.get("expect_files") or []))
             if ok and kind == "metrics_threshold":
-                # Soft: if metrics file exists, try mAP >= min_map (default 0)
                 metrics_glob = str(check.get("metrics_glob") or "runs/**/results.csv")
-                min_map = float(check.get("min_map") or 0.0)
                 matched = list(work.glob(metrics_glob))
-                if matched and min_map > 0:
-                    # best-effort parse last row map50
-                    text = matched[0].read_text(encoding="utf-8", errors="replace")
-                    ok_map = True
-                    if "map50" in text.lower() or "mAP50" in text:
-                        nums = re.findall(r"([0-9]*\.?[0-9]+)", text.splitlines()[-1])
-                        if nums:
-                            try:
-                                ok_map = float(nums[0]) >= min_map
-                            except ValueError:
-                                ok_map = True
-                    ok = ok and ok_map
-                    detail = "metrics ok" if ok else "metrics below threshold"
+                if not matched:
+                    ok, detail = False, f"metrics file not found: {metrics_glob}"
+                else:
+                    metric_path = matched[0]
+                    metric_column = str(check.get("metric_column") or "")
+                    minimum = float(check.get("min_map", 0.0))
+                    try:
+                        with metric_path.open(encoding="utf-8-sig", newline="") as stream:
+                            rows = list(csv.DictReader(stream))
+                        if not rows:
+                            raise ValueError("CSV has no metric rows")
+                        columns = list(rows[-1])
+                        if not metric_column:
+                            metric_column = next(
+                                (column for column in columns if "map50" in column.casefold()), ""
+                            )
+                        if not metric_column or metric_column not in rows[-1]:
+                            raise ValueError("numeric mAP50 column is missing")
+                        value = float(rows[-1][metric_column])
+                        if not math.isfinite(value):
+                            raise ValueError("metric is not finite")
+                        ok = value >= minimum
+                        detail = f"{metric_column}={value:g}; minimum={minimum:g}"
+                    except (OSError, csv.Error, ValueError, TypeError) as exc:
+                        ok, detail = False, f"cannot read numeric validation metric: {exc}"
             if ok:
-                _sync_back(work, project)
-            status = STATUS_OK if ok else STATUS_FAIL
-            return _result(task_id, check, resolved, status, ok, detail, report, None)
+                for condition in check.get("conditions") or []:
+                    condition_ok, condition_detail = _evaluate_static(condition, work, report)
+                    if not condition_ok:
+                        ok, detail = False, condition_detail
+                        break
+            status = STATUS_OK if ok else (_execution_failure_status(run) if not run.get("ok") else STATUS_FAIL)
+            return _result(task_id, check, resolved, status, ok, detail, report,
+                           work if record_workdir else None)
 
         return _result(task_id, check, resolved, STATUS_ERROR, False, f"unknown kind {kind}", report, None)
+    except Exception as exc:  # noqa: BLE001 - malformed learner input is a diagnostic result
+        return _result(task_id, check, resolved, STATUS_ERROR, False,
+                       f"Ошибка проверки: {type(exc).__name__}: {exc}", report,
+                       work if record_workdir else None)
     finally:
-        cleanup_dir(work)
+        if not persistent_workdir and work is not None:
+            cleanup_dir(work)
 
 
-def _sync_back(work: Path, project: Path) -> None:
-    import shutil
-
-    for item in work.iterdir():
-        dest = project / item.name
-        if item.is_dir():
-            if dest.exists():
-                shutil.rmtree(dest, ignore_errors=True)
-            shutil.copytree(item, dest)
-        else:
-            shutil.copy2(item, dest)
+def _rebase_project_paths(source: Path, destination: Path) -> None:
+    """Rebase internal absolute YOLO dataset paths into the check copy."""
+    source_root = source.resolve()
+    destination_root = destination.resolve()
+    for yaml_path in destination.rglob("data.yaml"):
+        try:
+            data = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
+            if not isinstance(data, dict):
+                continue
+            changed = False
+            for key in ("path", "train", "val", "test"):
+                configured = data.get(key)
+                if not isinstance(configured, str) or not configured.strip():
+                    continue
+                absolute = Path(configured)
+                if not absolute.is_absolute():
+                    continue
+                try:
+                    inside = absolute.resolve().relative_to(source_root)
+                except ValueError as exc:
+                    raise ValueError(f"{yaml_path.name}: путь {key} выходит за пределы проекта") from exc
+                data[key] = (destination_root / inside).as_posix()
+                changed = True
+            if changed:
+                yaml_path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        except (OSError, yaml.YAMLError):
+            continue
 
 
 def _result(
@@ -340,11 +664,14 @@ def _result(
         "ok": bool(ok) and status == STATUS_OK,
         "skipped": status == STATUS_SKIPPED,
         "detail": detail,
+        "message": detail,
+        "diagnostics": [] if ok or status == STATUS_SKIPPED else [{"message": detail}],
         "device": device,
         "success": check.get("success") if status == STATUS_OK else None,
         "stdout_tail": (report.get("stdout") or "")[-1000:],
         "stderr_tail": (report.get("stderr") or "")[-1000:],
         "exit_code": report.get("exit_code"),
+        "log_truncated": report.get("log_truncated", False),
     }
     if workdir is not None:
         out["workdir"] = str(workdir)

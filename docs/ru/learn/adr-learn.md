@@ -16,9 +16,12 @@ SmarTrain — workspace-first CLI для YOLO. Нужен офлайн-курс:
 4. Device policy: CLI `--device` > `SMART_TRAIN_LEARN_DEVICE` > авто (GPU0 или cpu).
 5. Проверки декларативны в `checks.toml`; CLI и UI вызывают один `check_task`.
 6. Слои: `services/learn` не импортирует `workflows`.
+7. Каждая тема имеет общую теорию и route-specific разделы; курс использует локальные иллюстрации и ограниченный безопасный Markdown-рендерер.
+8. Прогресс v2 хранится по маршрутам. При миграции v1 подтверждённые уроки привязываются по `verified_files`; неподтверждённое общее состояние сохраняется в последнем выбранном маршруте.
 
 ## Последствия
 
-- Package-data включает `courses/**` и `learn_ui/**`.
+- Package-data включает `courses/**`, `courses/illustrations/*.svg` и `learn_ui/**`.
 - Тяжёлые train-checks помечены `learn_slow` / `learn_gpu`.
 - Курс обязан проходиться полностью на CPU; GPU — best-effort suite.
+- Переключение маршрутов меняет lesson view и сохраняет несохранённый код в исходном маршруте до смены состояния.

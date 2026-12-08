@@ -23,12 +23,13 @@ smartrain merge --dataset ds_a --dataset ds_b --classes "class_a,class_b"
 smartrain train --data 2026-01-01_12-00-00-merged --device 0 -y
 ```
 
-Offline learning course (Ultralytics basics + SmarTrain CLI):
+Offline learning course (neural network foundations, YOLO, and SmarTrain CLI):
 
 ```bash
 smartrain learn doctor
-smartrain learn start ult_01_dataset
-smartrain learn check --device cpu
+smartrain learn start ml_01_neural_networks
+# answer the introductory quiz in the browser UI, or use --answers answers.json
+smartrain learn check --device cpu --answers answers.json
 smartrain learn ui
 ```
 

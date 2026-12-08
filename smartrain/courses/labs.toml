@@ -14,7 +14,8 @@ skills = ["lab_prep"]
 operator_intro = "Запустите готовый prep-скрипт."
 engineer_intro = "Сравните balance vs augment по эффекту на объём."
 hints = ["Сначала выполните setup_workspace.py", "Затем python prep.py"]
-version = 1
+version = 2
+project = { interaction = "code", default_file = "prep.py", editable_files = ["prep.py"], run = { kind = "python", target = "prep.py" }, artifact_patterns = ["datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"], first_step = "Выберите подготовку набора и проверьте выходной датасет.", result_location = "Подготовленный датасет и отчёт balance появятся среди результатов." }
 
 [[units]]
 id = "lab_02_knobs"
@@ -31,7 +32,8 @@ transfer_prompt = "Должны существовать два каталога
 skills = ["lab_knobs"]
 operator_intro = "Прогоните compare_knobs.py."
 engineer_intro = "Зафиксируйте влияние imgsz на время/метрики toy-сета."
-version = 1
+version = 2
+project = { interaction = "code", default_file = "compare_knobs.py", editable_files = ["compare_knobs.py"], run = { kind = "python", target = "compare_knobs.py" }, artifact_patterns = ["runs/detect/knob_*/weights/best.pt", "runs/detect/knob_*/results.csv"], first_step = "Сравните влияние параметров двух коротких запусков.", result_location = "Логи, таблицы метрик и веса появятся среди результатов." }
 
 [[units]]
 id = "project_capstone"
@@ -47,4 +49,5 @@ check_level = "transfer"
 skills = ["project"]
 operator_intro = "Обучите модель любым путём и заполните README."
 engineer_intro = "Свяжите Ultralytics API и/или SmarTrain CLI в одном отчёте."
-version = 1
+version = 2
+project = { interaction = "code", default_file = "README.md", editable_files = ["README.md", "train_capstone.py"], run = { kind = "python", target = "train_capstone.py" }, artifact_patterns = ["runs/**/weights/*.pt"], first_step = "Опишите задачу и план мини-пайплайна в README, затем запустите обучение.", result_location = "Описание останется в README; веса и журнал появятся в результатах." }

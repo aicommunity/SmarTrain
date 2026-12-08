@@ -18,11 +18,4 @@ model.train(
     exist_ok=True,
     verbose=False,
 )
-readme = root / "README.md"
-if not readme.is_file() or len(readme.read_text(encoding="utf-8").strip()) < 80:
-    readme.write_text(
-        "Capstone: synthetic YOLO dataset -> Ultralytics yolo11n 1-epoch train -> weights in runs/.\n"
-        "This README documents the mini pipeline for the SmarTrain learn course.\n",
-        encoding="utf-8",
-    )
 print("CAPSTONE_OK")

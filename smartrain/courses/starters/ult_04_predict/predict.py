@@ -6,6 +6,7 @@ from smartrain.services.learn.demo_dataset import seed_demo_into_project
 parser = argparse.ArgumentParser()
 parser.add_argument("--conf", type=float, default=0.25)
 args = parser.parse_args()
+print(f"PREDICT_CONF={args.conf}")
 root = Path(__file__).resolve().parent
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"

@@ -8,6 +8,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--imgsz", type=int, default=64)
     args = parser.parse_args()
+    print(f"TRAIN_IMGSZ={args.imgsz}")
     root = Path(__file__).resolve().parent
     ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
     device = (os.environ.get("SMART_TRAIN_LEARN_DEVICE") or "cpu").strip() or "cpu"

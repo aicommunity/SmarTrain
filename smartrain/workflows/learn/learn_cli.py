@@ -11,6 +11,7 @@ from pathlib import Path
 from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
 from smartrain.services.learn import LEARN_NO_BROWSER_ENV
 from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
+from smartrain.services.learn.jobs import WorkspaceJobLease
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace, resolve_learn_root
 
 
@@ -36,6 +37,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     _add_common(check)
     check.add_argument("task_id", nargs="?", default=None)
     check.add_argument("--device", default=None, help="cpu|0|cuda:0|auto")
+    check.add_argument("--answers", default=None, help="JSON file mapping question IDs to option IDs")
     hint = sub.add_parser("hint", help="Reveal next hint for current unit")
     _add_common(hint)
     track = sub.add_parser("track", help="Set route operator|engineer")
@@ -126,7 +128,28 @@ def main(argv: list[str] | None = None) -> None:
                     print(view["assignment"][:500])
             return
         if cmd == "check":
-            result = ws.run_check(args.task_id, device=args.device)
+            answers = None
+            if args.answers:
+                try:
+                    answers = json.loads(Path(args.answers).read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise LearningError(f"Не удалось прочитать файл ответов: {exc}") from exc
+                if not isinstance(answers, dict):
+                    raise LearningError("Файл --answers должен содержать объект JSON question_id → option_id")
+            current_unit = ws.load_progress()["tracks"][ws.load_progress()["track"]].get("current_unit")
+            view = ws.unit_view(current_unit) if current_unit else None
+            if view and view.get("interaction") == "quiz" and answers is None:
+                questions = view.get("quiz_questions") or []
+                sample = {question["id"]: (question.get("options") or [{"id": "a"}])[0]["id"]
+                          for question in questions}
+                payload = {"status": "answers_required", "unit_id": current_unit,
+                           "questions": questions, "example": sample}
+                _print(payload, as_json)
+                if not as_json:
+                    print("Сохраните выбранные варианты в JSON и передайте их через --answers <file.json>.")
+                raise SystemExit(2)
+            with WorkspaceJobLease(ws, "cli-check"):
+                result = ws.run_check(args.task_id, device=args.device, answers=answers)
             if as_json:
                 print(json.dumps(result, ensure_ascii=False, indent=2))
             else:

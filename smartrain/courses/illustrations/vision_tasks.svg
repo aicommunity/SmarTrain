@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" role="img" aria-labelledby="title desc">
+  <title id="title">Три задачи компьютерного зрения</title>
+  <desc id="desc">Классификация возвращает класс изображения, детекция класс и рамку объекта, сегментация маску пикселей.</desc>
+  <rect width="960" height="360" rx="24" fill="#f8fafc"/>
+  <g font-family="Arial,sans-serif" text-anchor="middle">
+    <rect x="35" y="35" width="280" height="290" rx="20" fill="#eff6ff" stroke="#93c5fd" stroke-width="2"/>
+    <text x="175" y="75" font-size="23" font-weight="700" fill="#1e3a8a">Классификация</text>
+    <rect x="95" y="105" width="160" height="125" rx="12" fill="#dbeafe"/>
+    <circle cx="175" cy="162" r="34" fill="#fbbf24" stroke="#d97706" stroke-width="3"/><path d="M151 198q24-18 48 0" fill="none" stroke="#d97706" stroke-width="5"/>
+    <text x="175" y="258" font-size="18" font-weight="700" fill="#334155">ответ: «самокат»</text>
+    <text x="175" y="287" font-size="15" fill="#475569">класс для всего изображения</text>
+    <rect x="340" y="35" width="280" height="290" rx="20" fill="#f0fdf4" stroke="#86efac" stroke-width="2"/>
+    <text x="480" y="75" font-size="23" font-weight="700" fill="#166534">Детекция</text>
+    <rect x="400" y="105" width="160" height="125" rx="12" fill="#dcfce7"/>
+    <circle cx="480" cy="162" r="34" fill="#fbbf24" stroke="#d97706" stroke-width="3"/><path d="M456 198q24-18 48 0" fill="none" stroke="#d97706" stroke-width="5"/>
+    <rect x="440" y="119" width="80" height="88" fill="none" stroke="#16a34a" stroke-width="4"/><text x="480" y="258" font-size="18" font-weight="700" fill="#334155">класс + рамка</text>
+    <text x="480" y="287" font-size="15" fill="#475569">где находится объект</text>
+    <rect x="645" y="35" width="280" height="290" rx="20" fill="#faf5ff" stroke="#d8b4fe" stroke-width="2"/>
+    <text x="785" y="75" font-size="23" font-weight="700" fill="#6b21a8">Сегментация</text>
+    <rect x="705" y="105" width="160" height="125" rx="12" fill="#f3e8ff"/>
+    <circle cx="785" cy="162" r="34" fill="#fbbf24" stroke="#d97706" stroke-width="3"/><path d="M761 198q24-18 48 0" fill="none" stroke="#d97706" stroke-width="5"/>
+    <path d="M770 132q15-9 29 2l12 20-7 32-19 15-23-8-13-24 8-26z" fill="#a855f7" fill-opacity=".42" stroke="#7e22ce" stroke-width="3"/>
+    <text x="785" y="258" font-size="18" font-weight="700" fill="#334155">класс + маска</text>
+    <text x="785" y="287" font-size="15" fill="#475569">пиксели формы объекта</text>
+  </g>
+</svg>

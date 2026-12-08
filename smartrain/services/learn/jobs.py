@@ -1,0 +1,317 @@
+"""Asynchronous run/check job coordinator for a single learn workspace.
+
+The local job and process UX follows VirtualComputer's learning flow; see
+THIRD_PARTY_NOTICES.md for source attribution and license.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from smartrain.services.learn.run_session import RunSession
+from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+from smartrain.services.learn.workspace import LearningError, LearningWorkspace
+
+
+class WorkspaceJobLease:
+    """Cross-process exclusive lock for actions that execute learner projects."""
+
+    def __init__(self, workspace: LearningWorkspace, job_id: str = "cli-check") -> None:
+        self.path = workspace.state_dir / "active-job.lock"
+        self.job_id = job_id
+        self._handle = None
+
+    def acquire(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        handle = self.path.open("a+b")
+        try:
+            if self.path.stat().st_size == 0:
+                handle.write(b"\0")
+                handle.flush()
+            handle.seek(0)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (OSError, ImportError) as exc:
+            handle.close()
+            raise LearningError("В этом учебном проекте уже выполняется запуск или проверка") from exc
+        self._handle = handle
+
+    def release(self) -> None:
+        handle, self._handle = self._handle, None
+        if handle is None:
+            return
+        try:
+            handle.seek(0)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        except (OSError, ImportError):
+            pass
+        finally:
+            handle.close()
+
+    def __enter__(self) -> "WorkspaceJobLease":
+        self.acquire()
+        return self
+
+    def __exit__(self, _exc_type, _exc, _traceback) -> None:
+        self.release()
+
+
+class JobManager:
+    def __init__(self, workspace: LearningWorkspace, run_session: RunSession) -> None:
+        self.workspace = workspace
+        self.run_session = run_session
+        self._lock = threading.RLock()
+        self._jobs: dict[str, dict[str, Any]] = {}
+        self._cancel: dict[str, threading.Event] = {}
+        self._leases: dict[str, WorkspaceJobLease] = {}
+        self._active: str | None = None
+        self._dir = workspace.state_dir / "jobs"
+        self._dir.mkdir(parents=True, exist_ok=True)
+        for path in self._dir.glob("*.json"):
+            try:
+                previous = json.loads(path.read_text(encoding="utf-8"))
+                if previous.get("state") in {"queued", "running"}:
+                    previous["state"] = "error"
+                    previous["detail"] = "Сервис перезапустился во время задания. Запустите действие ещё раз."
+                    previous["finished_at"] = time.time()
+                    self._write(previous)
+                    self._jobs[path.stem] = previous
+            except (OSError, ValueError):
+                continue
+
+    def start(self, kind: str, unit_id: str, track: str, *, task_id: str | None = None,
+              device: str | None = None, answers: dict[str, Any] | None = None) -> dict[str, Any]:
+        if kind not in {"run", "check"}:
+            raise LearningError("Тип задания должен быть run или check")
+        unit = self.workspace.get_unit(unit_id)
+        if track not in unit["tracks"]:
+            raise LearningError(f"Урок {unit_id} отсутствует в маршруте {track}")
+        project_path = self.workspace.create_project(unit_id, track)
+        context = self.workspace.unit_view(unit_id, track)
+        progress = self.workspace.load_progress()
+        attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
+        fingerprint = self.workspace._source_fingerprint(project_path, self.workspace.get_unit(unit_id))
+        if kind == "run":
+            argv = self.workspace.run_argv(unit_id, track)
+        else:
+            expected = context.get("task_id")
+            if not expected or task_id not in {None, expected}:
+                raise LearningError("Проверка не соответствует текущему этапу урока")
+            task_id = expected
+            argv = None
+        with self._lock:
+            if self._active is not None:
+                active = self._jobs.get(self._active)
+                if active and active.get("state") in {"queued", "running"}:
+                    raise LearningError(f"Уже выполняется задание {self._active}; дождитесь завершения или остановите его")
+            job_id = uuid.uuid4().hex
+            lease = WorkspaceJobLease(self.workspace, job_id)
+            lease.acquire()
+            job: dict[str, Any] = {
+                "job_id": job_id, "kind": kind, "unit_id": unit_id, "track": track,
+                "attempt_id": attempt_id, "phase": context["phase"],
+                "project_path": str(project_path), "input_fingerprint": fingerprint,
+                "command": list(argv) if argv is not None else ["check", str(task_id)],
+                "device": device,
+                "task_id": task_id, "state": "queued", "created_at": time.time(),
+                "started_at": None, "finished_at": None, "exit_code": None,
+                "log": "", "log_truncated": False, "detail": "Задание добавлено в очередь.",
+                "result": None,
+            }
+            self._jobs[job_id] = job
+            self._cancel[job_id] = threading.Event()
+            self._leases[job_id] = lease
+            self._active = job_id
+            self._write(job)
+        thread = threading.Thread(target=self._execute, args=(job_id, argv, device, answers),
+                                  daemon=True, name=f"learn-job-{job_id[:8]}")
+        try:
+            thread.start()
+        except RuntimeError as exc:
+            with self._lock:
+                self._jobs[job_id]["state"] = "error"
+                self._jobs[job_id]["detail"] = f"Не удалось начать задание: {exc}"
+                self._jobs[job_id]["finished_at"] = time.time()
+                self._write(self._jobs[job_id])
+                self._leases.pop(job_id).release()
+                self._active = None
+            raise LearningError(f"Не удалось начать задание: {exc}") from exc
+        return self.get(job_id)
+
+    def _execute(self, job_id: str, argv: list[str] | None, device: str | None,
+                 answers: dict[str, Any] | None) -> None:
+        with self._lock:
+            job = self._jobs[job_id]
+            job["state"] = "running"
+            job["started_at"] = time.time()
+            job["detail"] = "Выполняется"
+            self._write(job)
+        try:
+            if self._cancel[job_id].is_set():
+                with self._lock:
+                    current = self._jobs[job_id]
+                    current["state"] = "cancelled"
+                    current["detail"] = "Задание отменено до запуска."
+                    current["result"] = {"ok": False, "status": 4, "skipped": True,
+                                          "cancelled": True, "detail": current["detail"]}
+                    current["finished_at"] = time.time()
+                    self._write(current)
+                return
+            if job["kind"] == "run":
+                folder = Path(job["project_path"])
+                self.run_session.start_argv(argv or [], folder)
+                while True:
+                    if self._cancel[job_id].is_set():
+                        self.run_session.stop()
+                    status = self.run_session.status()
+                    with self._lock:
+                        current = self._jobs[job_id]
+                        current["log"] = status.get("log", "")
+                        current["log_truncated"] = status.get("log_truncated", False)
+                        current["exit_code"] = status.get("exit_code")
+                        self._write(current)
+                    if not status["running"]:
+                        state = "cancelled" if self._cancel[job_id].is_set() else (
+                            "passed" if status["outcome"] == "success" else
+                            "error" if status["outcome"] == "error" and status.get("exit_code") is None else "failed")
+                        result_path = None
+                        if state == "passed":
+                            result_path = self._snapshot_artifacts(job_id, folder, job["unit_id"])
+                            status["result_path"] = result_path
+                        with self._lock:
+                            current = self._jobs[job_id]
+                            current["state"] = state
+                            current["detail"] = f"Запуск завершён, код {status.get('exit_code')}" if state != "cancelled" else "Запуск остановлен."
+                            current["finished_at"] = time.time()
+                            current["result"] = status
+                            self._write(current)
+                        break
+                    time.sleep(0.25)
+            else:
+                result = self.workspace.run_check(
+                    job["task_id"], track=job["track"], unit_id=job["unit_id"],
+                    attempt_id=job.get("attempt_id"), phase=job["phase"],
+                    expected_input_fingerprint=job.get("input_fingerprint"),
+                    device=device, answers=answers, cancel_event=self._cancel[job_id],
+                )
+                state = ("cancelled" if result.get("skipped") and self._cancel[job_id].is_set()
+                         else "skipped" if result.get("skipped")
+                         else "passed" if result.get("ok") else "timeout" if result.get("status") == 3
+                         else "error" if result.get("status") == 2 else "failed")
+                with self._lock:
+                    current = self._jobs[job_id]
+                    current["state"] = state
+                    current["detail"] = result.get("detail", "")
+                    current["log"] = "\n".join(filter(None, [result.get("stdout_tail"), result.get("stderr_tail")]))
+                    current["log_truncated"] = result.get("log_truncated", False)
+                    current["exit_code"] = result.get("exit_code")
+                    current["result"] = result
+                    current["finished_at"] = time.time()
+                    self._write(current)
+        except Exception as exc:  # noqa: BLE001 - async failures are visible job results
+            with self._lock:
+                current = self._jobs[job_id]
+                current["state"] = "error"
+                current["detail"] = f"{type(exc).__name__}: {exc}"
+                current["finished_at"] = time.time()
+                self._write(current)
+        finally:
+            with self._lock:
+                if self._active == job_id:
+                    self._active = None
+                lease = self._leases.pop(job_id, None)
+                if lease:
+                    lease.release()
+
+    def get(self, job_id: str) -> dict[str, Any]:
+        with self._lock:
+            if job_id not in self._jobs:
+                path = self._dir / f"{job_id}.json"
+                try:
+                    self._jobs[job_id] = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    raise LearningError("Задание не найдено") from None
+            return dict(self._jobs[job_id])
+
+    def latest(self, *, kind: str | None = None) -> dict[str, Any] | None:
+        with self._lock:
+            matches = [job for job in self._jobs.values() if kind is None or job.get("kind") == kind]
+            if not matches:
+                return None
+            return dict(max(matches, key=lambda job: job.get("created_at", 0)))
+
+    def cancel(self, job_id: str) -> dict[str, Any]:
+        with self._lock:
+            if job_id not in self._jobs:
+                self.get(job_id)
+            job = self._jobs[job_id]
+            if job.get("state") not in {"queued", "running"}:
+                return dict(job)
+            self._cancel.setdefault(job_id, threading.Event()).set()
+        if job.get("kind") == "run":
+            self.run_session.stop()
+        return self.get(job_id)
+
+    def cancel_active(self) -> dict[str, Any]:
+        with self._lock:
+            job_id = self._active
+        if not job_id:
+            return self.run_session.stop()
+        return self.cancel(job_id)
+
+    def input(self, job_id: str, value: str) -> dict[str, Any]:
+        job = self.get(job_id)
+        if job.get("kind") != "run" or job.get("state") != "running":
+            raise LearningError("Задание не ожидает ввода")
+        self.run_session.send_input(value)
+        return self.get(job_id)
+
+    def _write(self, job: dict[str, Any]) -> None:
+        temp = self._dir / f".{job['job_id']}.tmp"
+        target = self._dir / f"{job['job_id']}.json"
+        temp.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(target)
+
+    def _snapshot_artifacts(self, job_id: str, folder: Path, unit_id: str) -> str:
+        destination = self.workspace.state_dir / "results" / job_id / "project"
+        destination.mkdir(parents=True, exist_ok=False)
+        patterns = self.workspace.project_manifest(unit_id).get("artifact_patterns") or []
+        copied: set[str] = set()
+        for pattern in patterns:
+            for match in folder.glob(str(pattern)):
+                if (is_link_or_junction(match) or has_link_component(folder, match)
+                        or not (match.is_file() or match.is_dir())):
+                    continue
+                candidates = [match] if match.is_file() else list(match.rglob("*"))
+                for source in candidates:
+                    if (is_link_or_junction(source) or has_link_component(folder, source)
+                            or not source.is_file()):
+                        continue
+                    relative = source.relative_to(folder).as_posix()
+                    if relative in copied:
+                        continue
+                    target = destination / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, target)
+                    copied.add(relative)
+        return str(destination)

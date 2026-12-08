@@ -8,6 +8,7 @@ ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 device = (os.environ.get("SMART_TRAIN_LEARN_DEVICE") or "cpu").strip() or "cpu"
 print(f"learn.device={device}")
 for name, imgsz in (("knob_a", 64), ("knob_b", 96)):
+    print(f"KNOB_RUN={name} IMGSZ={imgsz}")
     model = YOLO("yolo11n.pt")
     model.train(
         data=str(ds / "data.yaml"),

@@ -12,15 +12,26 @@ pip install -e ".[dev]"
 smartrain learn doctor --json
 ```
 
-Смотрите `device.cuda_available` и `catalog_problems`.
+Смотрите `device.cuda_available`, `optional_dependencies.onnx.available` и `catalog_problems`. Для практического экспорта ONNX установите дополнительную группу: `pip install -e ".[learn-export]"`.
 
 ## Старт
 
 ```bash
 smartrain learn list
-smartrain learn start ult_01_dataset
-smartrain learn check --device cpu
+smartrain learn start ml_01_neural_networks
+smartrain learn check --device cpu  # покажет вопросы и пример answers.json
+smartrain learn check --device cpu --answers answers.json
 ```
+
+Первые три урока — квизы без Python. Для CLI сохраните ответы в JSON как пары `question_id → option_id`; без `--answers` команда покажет вопросы и пример файла. После основ нейросетей, задач компьютерного зрения и Ultralytics курс переходит к практическим урокам.
+
+Для первого практического цикла откройте интерфейс:
+
+```bash
+smartrain learn ui --port 8765
+```
+
+В уроке датасета выберите `dataset/data.yaml`, исправьте неверные `path` и `val`, сохраните файл и запустите `fix.py`. Успешный запуск валидирует конфигурацию; затем выполните проверку. Текущая попытка и её результаты остаются в учебном каталоге.
 
 Учебный корень по умолчанию: `./SmarTrain-Learn` (или `SMART_TRAIN_LEARN_ROOT`).
 
@@ -29,6 +40,8 @@ smartrain learn check --device cpu
 ```bash
 smartrain learn ui --port 8765
 ```
+
+В шапке страницы выберите **Оператор** для изучения рабочего процесса через CLI или **Инженер** для разбора Python и Ultralytics. Открытый урок сохраняется при переключении, а подсказки и прогресс маршрутов независимы. В уроке можно читать общую теорию и маршрутный пример со схемой, даже когда компьютер не подключён к интернету.
 
 На Linux по SSH:
 
@@ -41,3 +54,5 @@ SMART_TRAIN_LEARN_NO_BROWSER=1 smartrain learn ui --no-browser --port 8765
 
 - `SMART_TRAIN_LEARN_DEVICE=cpu` или `0`
 - `smartrain learn check --device cpu`
+
+В учебных train-упражнениях используются маленькая модель и короткие бюджеты, чтобы показать ход работы. Эти упражнения проверяют процесс и артефакты, а не пригодность модели для реальной задачи.

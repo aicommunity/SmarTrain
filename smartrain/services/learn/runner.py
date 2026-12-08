@@ -2,19 +2,33 @@
 
 from __future__ import annotations
 
+import codecs
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
 from smartrain.services.learn import LEARN_CHECK_ENV
+from smartrain.services.learn.safe_paths import is_link_or_junction
 
 
-def copy_project(src: Path) -> Path:
-    dst = Path(tempfile.mkdtemp(prefix="smartrain-learn-check-"))
+def copy_project(src: Path, destination: Path | None = None) -> Path:
+    if is_link_or_junction(Path(src)):
+        raise ValueError(f"project root is a symbolic link or junction: {src}")
+    src = Path(src).resolve()
+    for root, dirs, files in os.walk(src, followlinks=False):
+        for name in [*dirs, *files]:
+            if is_link_or_junction(Path(root) / name):
+                raise ValueError(f"project contains a symbolic link or junction: {Path(root) / name}")
+    dst = Path(tempfile.mkdtemp(prefix="smartrain-learn-check-")) if destination is None else Path(destination)
+    if destination is not None:
+        dst.mkdir(parents=True, exist_ok=False)
     ignore = shutil.ignore_patterns(
         ".venv",
         "venv",
@@ -33,6 +47,7 @@ def run_command(
     cwd: Path,
     timeout_sec: float,
     env_extra: dict[str, str] | None = None,
+    cancel_event: Any | None = None,
 ) -> dict[str, Any]:
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
@@ -40,46 +55,113 @@ def run_command(
     env[LEARN_CHECK_ENV] = "1"
     if env_extra:
         env.update(env_extra)
+    options: dict[str, Any] = {}
+    if os.name == "nt":
+        options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    else:
+        options["start_new_session"] = True
+    process: subprocess.Popen[bytes] | None = None
+    output = {"stdout": "", "stderr": ""}
+    truncated = {"stdout": False, "stderr": False}
+    output_lock = threading.Lock()
+    readers: list[threading.Thread] = []
+
+    def drain(stream, key: str) -> None:
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        try:
+            while True:
+                chunk = stream.read1(8192)
+                if not chunk:
+                    break
+                decoded = decoder.decode(chunk)
+                if decoded:
+                    with output_lock:
+                        output[key] += decoded
+                        if len(output[key]) > 1_000_000:
+                            output[key] = output[key][-1_000_000:]
+                            truncated[key] = True
+            tail = decoder.decode(b"", final=True)
+            if tail:
+                with output_lock:
+                    output[key] = (output[key] + tail)[-1_000_000:]
+        except (OSError, ValueError):
+            pass
+
+    def finish_readers() -> None:
+        for reader in readers:
+            reader.join(timeout=3)
+
     try:
-        completed = subprocess.run(
+        process = subprocess.Popen(
             args,
             cwd=str(cwd),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout_sec,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=-1,
             env=env,
-            check=False,
+            **options,
         )
+        assert process.stdout is not None and process.stderr is not None
+        readers = [
+            threading.Thread(target=drain, args=(process.stdout, "stdout"), daemon=True),
+            threading.Thread(target=drain, args=(process.stderr, "stderr"), daemon=True),
+        ]
+        for reader in readers:
+            reader.start()
+        deadline = time.monotonic() + timeout_sec
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                _kill_process_tree(process)
+                finish_readers()
+                return {"ok": False, "exit_code": process.returncode, **output, "log_truncated": truncated,
+                        "timeout": False, "cancelled": True, "error": "cancelled"}
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                _kill_process_tree(process)
+                finish_readers()
+                return {"ok": False, "exit_code": 3, **output, "log_truncated": truncated,
+                        "timeout": True, "cancelled": False, "error": f"timeout after {timeout_sec}s"}
+            code = process.poll()
+            if code is not None:
+                break
+            time.sleep(min(remaining, 0.05 if cancel_event is not None else 0.1))
+        finish_readers()
         return {
-            "ok": completed.returncode == 0,
-            "exit_code": completed.returncode,
-            "stdout": completed.stdout or "",
-            "stderr": completed.stderr or "",
+            "ok": code == 0,
+            "exit_code": code,
+            **output,
+            "log_truncated": truncated,
             "timeout": False,
+            "cancelled": False,
             "error": None,
         }
-    except subprocess.TimeoutExpired as exc:
-        stdout = exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-        stderr = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
-        return {
-            "ok": False,
-            "exit_code": 3,
-            "stdout": stdout,
-            "stderr": stderr,
-            "timeout": True,
-            "error": f"timeout after {timeout_sec}s",
-        }
     except OSError as exc:
-        return {
-            "ok": False,
-            "exit_code": 2,
-            "stdout": "",
-            "stderr": str(exc),
-            "timeout": False,
-            "error": str(exc),
-        }
+        return {"ok": False, "exit_code": 2, **output, "stderr": str(exc), "timeout": False,
+                "cancelled": False, "error": str(exc)}
+
+
+def _kill_process_tree(process: subprocess.Popen[Any]) -> None:
+    if process.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, timeout=5, check=False)
+        else:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        try:
+            process.kill()
+        except OSError:
+            pass
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
 
 
 def run_python_script(
@@ -89,11 +171,13 @@ def run_python_script(
     timeout_sec: float,
     env_extra: dict[str, str] | None = None,
     extra_args: list[str] | None = None,
+    cancel_event: Any | None = None,
 ) -> dict[str, Any]:
     args = [sys.executable, str(script)]
     if extra_args:
         args.extend(extra_args)
-    return run_command(args, cwd=cwd, timeout_sec=timeout_sec, env_extra=env_extra)
+    return run_command(args, cwd=cwd, timeout_sec=timeout_sec, env_extra=env_extra,
+                       cancel_event=cancel_event)
 
 
 def cleanup_dir(path: Path) -> None:

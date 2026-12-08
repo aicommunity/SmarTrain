@@ -1,40 +1,49 @@
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+import argparse
 
 from smartrain.core.runtime.workspace_paths import deploy_workspace
 from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
-
-
-def ensure_workspace(root: Path) -> None:
-    os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
-    deploy_workspace(str(root))
-    seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
 
 
 def run_st(root: Path, argv: list[str]) -> None:
     os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
     os.environ["SMART_TRAIN_FORCE_NON_INTERACTIVE"] = "1"
     cmd = [sys.executable, "-m", "smartrain", *argv]
-    print("+", " ".join(cmd))
-    subprocess.check_call(cmd, cwd=str(root))
+    print("+", " ".join(cmd), flush=True)
+    subprocess.run(cmd, cwd=root, env=os.environ.copy(), check=True)
+
+
+def successful_training_run(root: Path) -> bool:
+    for metadata_path in (root / "runs").rglob("training_metadata.json"):
+        try:
+            data = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        success = data.get("status", {}).get("training", {}).get("success")
+        if success is True and any(metadata_path.parent.rglob("*.pt")):
+            return True
+    return False
+
 
 root = Path(__file__).resolve().parent
-ensure_workspace(root)
+parser = argparse.ArgumentParser()
+parser.add_argument("--img-size", type=int, default=64)
+args = parser.parse_args()
+os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
+deploy_workspace(str(root))
+seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
 run_st(root, ["scan"])
-# Prefer merged if present, else train on catalog key after a quick merge
-try:
-    run_st(root, ["merge", "--dataset", "learn_demo", "--classes", "helmet,vest"])
-except Exception:
-    pass
+
 device = (os.environ.get("SMART_TRAIN_LEARN_DEVICE") or "cpu").strip() or "cpu"
-# Discover a dataset key under datasets/
-import json
-info_path = root / "datasets" / "datasets_info.json"
-keys = []
-if info_path.is_file():
-    keys = list(json.loads(info_path.read_text(encoding="utf-8")).keys())
-data_key = keys[-1] if keys else "learn_demo"
-run_st(root, ["train", "--data", data_key, "--model", "yolo11n.pt", "--img-size", "64", "--epochs", "1", "--device", device, "-y"])
+print(f"LEARN_IMG_SIZE={args.img_size}", flush=True)
+run_st(root, [
+    "train", "--data", "learn_demo", "--model", "yolo11n.pt",
+    "--img-size", str(args.img_size), "--epochs", "1", "--device", device, "-y",
+])
+if not successful_training_run(root):
+    raise RuntimeError("CLI train did not create a successful run with best.pt")
 print("TRAIN_CLI_OK")

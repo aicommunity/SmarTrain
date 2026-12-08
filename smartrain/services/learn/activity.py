@@ -7,7 +7,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-
 _ALLOWED = {
     "session_start": {"track"},
     "route_changed": {"track"},

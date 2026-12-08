@@ -1,7 +1,17 @@
+import argparse
 import os
 from pathlib import Path
+
+try:
+    import onnx  # noqa: F401
+except ModuleNotFoundError as exc:
+    raise RuntimeError("Для экспорта установите зависимость: pip install -e '.[learn-export]'") from exc
+
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--imgsz", type=int, default=64)
+args = parser.parse_args()
 root = Path(__file__).resolve().parent
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
@@ -23,5 +33,6 @@ if not weights.is_file():
         verbose=False,
     )
 model = YOLO(str(weights))
-model.export(format="onnx", imgsz=64)
+print(f"EXPORT_IMGSZ={args.imgsz}")
+model.export(format="onnx", imgsz=args.imgsz)
 print("EXPORT_OK")

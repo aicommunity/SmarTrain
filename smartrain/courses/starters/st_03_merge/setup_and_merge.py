@@ -23,6 +23,9 @@ def run_st(root: Path, argv: list[str]) -> None:
 root = Path(__file__).resolve().parent
 ensure_workspace(root)
 run_st(root, ["scan"])
-# merge single dataset with classes
+# Merge the indexed dataset into a distinct dataset with the selected classes.
 run_st(root, ["merge", "--dataset", "learn_demo", "--classes", "helmet,vest"])
+configs = list((root / "datasets").glob("**/data.yaml"))
+if not configs:
+    raise RuntimeError("merge did not create a dataset/data.yaml")
 print("MERGE_OK")

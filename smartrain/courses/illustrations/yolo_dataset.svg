@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" role="img" aria-labelledby="title desc">
+  <title id="title">Структура YOLO-датасета</title><desc id="desc">data.yaml связывает корень датасета и изображения с разметкой для train, val и test.</desc>
+  <rect width="960" height="300" rx="20" fill="#f7faf8"/><text x="36" y="46" fill="#19382e" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700">Что связывает data.yaml</text>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="18" fill="#19382e">
+    <rect x="40" y="83" width="230" height="170" rx="14" fill="#e5f4ee" stroke="#328265" stroke-width="2"/><text x="60" y="116" font-weight="700">dataset/</text><text x="60" y="150">data.yaml</text><text x="60" y="182">train/images + labels</text><text x="60" y="214">val/images + labels</text><text x="60" y="242">test/images + labels</text>
+    <path d="M284 168h54" stroke="#328265" stroke-width="4"/><path d="m338 158 18 10-18 10" fill="#328265"/>
+    <rect x="365" y="100" width="250" height="137" rx="14" fill="#fff" stroke="#8eaaa0" stroke-width="2"/><text x="390" y="135" font-weight="700">data.yaml</text><text x="390" y="169">path + split-пути</text><text x="390" y="200">names: id → класс</text><text x="390" y="226">nc = число классов</text>
+    <path d="M628 168h54" stroke="#328265" stroke-width="4"/><path d="m682 158 18 10-18 10" fill="#328265"/>
+    <rect x="710" y="100" width="210" height="137" rx="14" fill="#e9effb" stroke="#718bbd" stroke-width="2"/><text x="735" y="137" font-weight="700">YOLO</text><text x="735" y="171">читает изображения</text><text x="735" y="202">и label-файлы</text><text x="735" y="228">по тем же stem</text>
+  </g>
+</svg>

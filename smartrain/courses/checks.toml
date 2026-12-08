@@ -1,4 +1,55 @@
 [[checks]]
+id = "ml_01_neural_networks_practice"
+kind = "quiz"
+success = "Основы нейросетей усвоены."
+questions = [
+  { id = "training", prompt = "Что изменяется во время обучения?", options = [{ id = "a", text = "Параметры модели корректируются по размеченным примерам." }, { id = "b", text = "Файл изображения превращается в текст." }], correct = "a", explanation = "Обучение меняет параметры модели, уменьшая ошибку на примерах." },
+  { id = "inference", prompt = "Что происходит при инференсе?", options = [{ id = "a", text = "Модель применяет выбранные веса к новым данным." }, { id = "b", text = "Модель заново обучается на каждой картинке." }], correct = "a", explanation = "Инференс использует готовые параметры для получения предсказания." },
+]
+
+[[checks]]
+id = "ml_01_neural_networks_transfer"
+kind = "quiz"
+success = "Понимание ограничений прогноза подтверждено."
+questions = [
+  { id = "confidence", prompt = "Оценка модели 0.95 гарантирует правильный ответ?", options = [{ id = "a", text = "Да, это вероятность, подтверждённая фактом." }, { id = "b", text = "Нет, оценку нужно проверять на подходящих данных." }], correct = "b", explanation = "Оценка — выход модели. Её надёжность зависит от данных, разметки и проверки." },
+]
+
+[[checks]]
+id = "ml_02_vision_tasks_practice"
+kind = "quiz"
+success = "Классификация и детекция различены."
+questions = [
+  { id = "whole_image", prompt = "Нужно отнести всё изображение к категории «дефект / норма». Какая задача подходит?", options = [{ id = "a", text = "Классификация" }, { id = "b", text = "Детекция" }, { id = "c", text = "Сегментация" }], correct = "a", explanation = "Для категории всего изображения достаточно классификации." },
+  { id = "boxes", prompt = "Нужно показать рамку вокруг каждого найденного объекта. Что выбрать?", options = [{ id = "a", text = "Классификация" }, { id = "b", text = "Детекция" }, { id = "c", text = "Сегментация" }], correct = "b", explanation = "Детекция возвращает класс и рамку каждого объекта." },
+]
+
+[[checks]]
+id = "ml_02_vision_tasks_transfer"
+kind = "quiz"
+success = "Сегментация выбрана по требованию к пиксельному контуру."
+questions = [
+  { id = "pixel_mask", prompt = "Нужно измерить точную площадь и контур пятна по пикселям. Какая задача подходит?", options = [{ id = "a", text = "Классификация" }, { id = "b", text = "Детекция" }, { id = "c", text = "Сегментация" }], correct = "c", explanation = "Сегментация помечает пиксели и позволяет восстановить контур области." },
+]
+
+[[checks]]
+id = "yolo_01_overview_practice"
+kind = "quiz"
+success = "Понятия YOLO, библиотеки и этапов различены."
+questions = [
+  { id = "terms", prompt = "Как соотносятся YOLO, Ultralytics и yolo11n.pt?", options = [{ id = "a", text = "Семейство моделей, библиотека и конкретный файл весов." }, { id = "b", text = "Три названия одной команды запуска." }], correct = "a", explanation = "YOLO обозначает семейство моделей, Ultralytics предоставляет инструменты, а checkpoint содержит конкретные веса." },
+  { id = "train", prompt = "Какой этап адаптирует веса модели на размеченных данных?", options = [{ id = "a", text = "val" }, { id = "b", text = "train" }, { id = "c", text = "predict" }], correct = "b", explanation = "train выполняет обучение и меняет веса." },
+]
+
+[[checks]]
+id = "yolo_01_overview_transfer"
+kind = "quiz"
+success = "Нужный этап выбран по назначению."
+questions = [
+  { id = "predict", prompt = "Как найти объекты на новых изображениях готовой моделью?", options = [{ id = "a", text = "predict" }, { id = "b", text = "val" }, { id = "c", text = "train" }], correct = "a", explanation = "predict применяет модель к новым изображениям; val измеряет качество на оценочной выборке." },
+]
+
+[[checks]]
 id = "ult_01_dataset_practice"
 kind = "script_and_artifacts"
 script = "fix.py"
@@ -8,10 +59,10 @@ success = "Датасет валиден, data.yaml на месте."
 
 [[checks]]
 id = "ult_01_dataset_transfer"
-kind = "yaml_key_equals"
+kind = "dataset_config_valid"
 path = "dataset/data.yaml"
-key = "nc"
-expected = 2
+expected_names = ["helmet", "vest"]
+required_splits = ["train", "val", "test"]
 success = "nc=2 после правки классов."
 
 [[checks]]
@@ -21,6 +72,10 @@ script = "train.py"
 timeout_sec = 900
 device = "auto"
 expect_files = ["runs/detect/learn_train/weights/best.pt"]
+conditions = [
+  { kind = "torch_checkpoint_valid", path = "runs/detect/learn_train/weights/best.pt" },
+  { kind = "stdout_contains", expected = "TRAIN_IMGSZ=64" },
+]
 success = "Обучение завершено, best.pt найден."
 
 [[checks]]
@@ -31,23 +86,32 @@ script_args = ["--imgsz", "96"]
 timeout_sec = 900
 device = "auto"
 expect_files = ["runs/detect/learn_train/weights/best.pt"]
+conditions = [
+  { kind = "torch_checkpoint_valid", path = "runs/detect/learn_train/weights/best.pt" },
+  { kind = "stdout_contains", expected = "TRAIN_IMGSZ=96" },
+]
 success = "Повторное обучение с другим imgsz прошло."
 
 [[checks]]
 id = "ult_03_val_practice"
-kind = "stdout_contains"
+kind = "script_stdout_number_gte"
 script = "val.py"
 timeout_sec = 600
-expected = "VAL_OK"
-success = "Валидация напечатала VAL_OK."
+prefix = "VAL_MAP="
+minimum = 0.0
+required_stdout = "VAL_IMGSZ=64"
+success = "Валидация завершилась и выдала числовую метрику mAP50."
 
 [[checks]]
 id = "ult_03_val_transfer"
-kind = "stdout_contains"
+kind = "script_stdout_number_gte"
 script = "val.py"
+script_args = ["--imgsz", "96"]
 timeout_sec = 600
-expected = "VAL_MAP="
-success = "Выведена строка VAL_MAP=."
+prefix = "VAL_MAP="
+minimum = 0.0
+required_stdout = "VAL_IMGSZ=96"
+success = "Валидация завершилась и выдала числовую метрику mAP50."
 
 [[checks]]
 id = "ult_04_predict_practice"
@@ -55,6 +119,7 @@ kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
 expect_files = ["runs/detect/learn_predict/**/*.jpg"]
+conditions = [{ kind = "stdout_contains", expected = "PREDICT_CONF=0.25" }]
 success = "Predict сохранил изображения."
 
 [[checks]]
@@ -64,6 +129,7 @@ script = "predict.py"
 script_args = ["--conf", "0.01"]
 timeout_sec = 600
 expect_files = ["runs/detect/learn_predict/**/*.jpg"]
+conditions = [{ kind = "stdout_contains", expected = "PREDICT_CONF=0.01" }]
 success = "Predict с conf=0.01 выполнен."
 
 [[checks]]
@@ -72,13 +138,24 @@ kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
 expect_files = ["**/best.onnx"]
+conditions = [
+  { kind = "onnx_model_valid", pattern = "**/best.onnx" },
+  { kind = "stdout_contains", expected = "EXPORT_IMGSZ=64" },
+]
 success = "ONNX файл создан."
 
 [[checks]]
 id = "ult_05_export_transfer"
-kind = "path_glob"
-pattern = "**/best.onnx"
-success = "ONNX снова на месте."
+kind = "script_and_artifacts"
+script = "export.py"
+script_args = ["--imgsz", "96"]
+timeout_sec = 600
+expect_files = ["**/best.onnx"]
+conditions = [
+  { kind = "onnx_model_valid", pattern = "**/best.onnx" },
+  { kind = "stdout_contains", expected = "EXPORT_IMGSZ=96" },
+]
+success = "Повторный экспорт завершился, ONNX создан."
 
 [[checks]]
 id = "st_01_workspace_practice"
@@ -86,30 +163,35 @@ kind = "cli_exit_code"
 argv = ["deploy", "."]
 expected_exit = 0
 timeout_sec = 60
-sync_back = true
 expect_files = ["raw_data", "datasets", "runs"]
 success = "Workspace развёрнут."
 
 [[checks]]
 id = "st_01_workspace_transfer"
-kind = "file_exists"
-path = "datasets/datasets_info.json"
-success = "datasets/datasets_info.json существует."
+kind = "cli_exit_code"
+argv = ["deploy", "."]
+expected_exit = 0
+expect_files = ["raw_data", "datasets", "runs"]
+timeout_sec = 60
+success = "Layout workspace создан."
 
 [[checks]]
 id = "st_02_scan_practice"
 kind = "script_and_artifacts"
 script = "setup_and_scan.py"
 timeout_sec = 180
-expect_files = ["raw_data/datasets_info.json"]
+expect_files = ["datasets/datasets_info.json"]
+conditions = [{ kind = "json_path_exists", path = "datasets/datasets_info.json", json_path = "learn_demo" }]
 success = "scan обновил каталог."
 
 [[checks]]
 id = "st_02_scan_transfer"
-kind = "json_path_exists"
-path = "raw_data/datasets_info.json"
-json_path = "learn_demo"
-success = "Ключ learn_demo есть в каталоге."
+kind = "script_and_artifacts"
+script = "setup_and_scan.py"
+timeout_sec = 180
+expect_files = ["datasets/datasets_info.json"]
+conditions = [{ kind = "json_path_exists", path = "datasets/datasets_info.json", json_path = "learn_demo" }]
+success = "Scan обновил каталог датасетов."
 
 [[checks]]
 id = "st_03_merge_practice"
@@ -117,13 +199,17 @@ kind = "script_and_artifacts"
 script = "setup_and_merge.py"
 timeout_sec = 300
 expect_files = ["datasets/**/data.yaml"]
+conditions = [{ kind = "yaml_dataset_valid", pattern = "datasets/**/data.yaml" }]
 success = "Merge создал датасет."
 
 [[checks]]
 id = "st_03_merge_transfer"
-kind = "path_glob"
-pattern = "datasets/**/data.yaml"
-success = "data.yaml merged-датасета на месте."
+kind = "script_and_artifacts"
+script = "setup_and_merge.py"
+timeout_sec = 300
+expect_files = ["datasets/**/data.yaml"]
+conditions = [{ kind = "yaml_dataset_valid", pattern = "datasets/**/data.yaml" }]
+success = "Merge создал валидную конфигурацию датасета."
 
 [[checks]]
 id = "st_04_train_cli_practice"
@@ -131,14 +217,26 @@ kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
 device = "auto"
-expect_files = ["runs/**/training_metadata.json"]
+expect_files = ["runs/**/training_metadata.json", "runs/**/*.pt"]
+conditions = [
+  { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
+  { kind = "stdout_contains", expected = "LEARN_IMG_SIZE=64" },
+]
 success = "CLI train создал metadata."
 
 [[checks]]
 id = "st_04_train_cli_transfer"
-kind = "path_glob"
-pattern = "runs/**/training_metadata.json"
-success = "training_metadata.json найден."
+kind = "script_and_artifacts"
+script = "setup_and_train.py"
+script_args = ["--img-size", "96"]
+timeout_sec = 1200
+device = "auto"
+expect_files = ["runs/**/training_metadata.json", "runs/**/*.pt"]
+conditions = [
+  { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
+  { kind = "stdout_contains", expected = "LEARN_IMG_SIZE=96" },
+]
+success = "CLI обучение завершилось и сохранило metadata."
 
 [[checks]]
 id = "st_05_analyze_practice"
@@ -146,41 +244,61 @@ kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
 expect_files = ["analytics/**/*"]
+conditions = [{ kind = "csv_has_data", path = "analytics/runs_summary.csv" }]
 success = "analyze создал артефакты."
 
 [[checks]]
 id = "st_05_analyze_transfer"
-kind = "path_glob"
-pattern = "analytics/**/*"
-success = "analytics не пуст."
+kind = "script_and_artifacts"
+script = "setup_and_analyze.py"
+timeout_sec = 900
+expect_files = ["analytics/runs_summary.csv"]
+conditions = [{ kind = "csv_has_data", path = "analytics/runs_summary.csv" }]
+success = "Analyze сформировал таблицу результатов."
 
 [[checks]]
 id = "st_06_test_registry_practice"
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
-timeout_sec = 900
-expect_files = ["runs/**/*"]
+timeout_sec = 1200
+device = "auto"
+expect_files = ["runs/**/*.pt"]
+conditions = [
+  { kind = "csv_has_data", pattern = "runs/**/tests/test_metrics*.csv" },
+  { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
+]
 success = "test/registry шаг выполнен."
 
 [[checks]]
 id = "st_06_test_registry_transfer"
-kind = "path_glob"
-pattern = "runs/**/*"
-success = "Артефакты runs сохранены."
+kind = "script_and_artifacts"
+script = "setup_and_test.py"
+timeout_sec = 1200
+device = "auto"
+expect_files = ["runs/**/tests/test_metrics*.csv", "runs/**/*.pt"]
+conditions = [
+  { kind = "csv_has_data", pattern = "runs/**/tests/test_metrics*.csv" },
+  { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
+]
+success = "Тест модели создал метрики."
 
 [[checks]]
 id = "lab_01_prep_practice"
 kind = "script_and_artifacts"
 script = "prep.py"
-timeout_sec = 300
-expect_files = ["output/**/data.yaml"]
+timeout_sec = 600
+expect_files = ["datasets/prep_demo/data.yaml"]
+conditions = [{ kind = "yaml_dataset_valid", path = "datasets/prep_demo/data.yaml" }]
 success = "Prep создал выходной датасет."
 
 [[checks]]
 id = "lab_01_prep_transfer"
-kind = "path_glob"
-pattern = "output/**/data.yaml"
-success = "Выход prep на месте."
+kind = "script_and_artifacts"
+script = "prep.py"
+timeout_sec = 600
+expect_files = ["datasets/prep_demo/data.yaml"]
+conditions = [{ kind = "yaml_dataset_valid", path = "datasets/prep_demo/data.yaml" }]
+success = "Balance подготовил отдельный датасет."
 
 [[checks]]
 id = "lab_02_knobs_practice"
@@ -188,18 +306,42 @@ kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
 expect_files = ["runs/detect/knob_a/weights/best.pt", "runs/detect/knob_b/weights/best.pt"]
+conditions = [
+  { kind = "torch_checkpoint_valid", path = "runs/detect/knob_a/weights/best.pt" },
+  { kind = "torch_checkpoint_valid", path = "runs/detect/knob_b/weights/best.pt" },
+  { kind = "stdout_contains", expected = "KNOB_RUN=knob_a IMGSZ=64" },
+  { kind = "stdout_contains", expected = "KNOB_RUN=knob_b IMGSZ=96" },
+  { kind = "csv_has_data", path = "runs/detect/knob_a/results.csv" },
+  { kind = "csv_has_data", path = "runs/detect/knob_b/results.csv" },
+]
 success = "Два прогона knobs завершены."
 
 [[checks]]
 id = "lab_02_knobs_transfer"
-kind = "path_glob"
-pattern = "runs/detect/knob_*/weights/best.pt"
-success = "Веса knobs на месте."
+kind = "script_and_artifacts"
+script = "compare_knobs.py"
+timeout_sec = 1200
+device = "auto"
+expect_files = ["runs/detect/knob_a/weights/best.pt", "runs/detect/knob_b/weights/best.pt"]
+conditions = [
+  { kind = "torch_checkpoint_valid", path = "runs/detect/knob_a/weights/best.pt" },
+  { kind = "torch_checkpoint_valid", path = "runs/detect/knob_b/weights/best.pt" },
+  { kind = "stdout_contains", expected = "KNOB_RUN=knob_a IMGSZ=64" },
+  { kind = "stdout_contains", expected = "KNOB_RUN=knob_b IMGSZ=96" },
+  { kind = "csv_has_data", path = "runs/detect/knob_a/results.csv" },
+  { kind = "csv_has_data", path = "runs/detect/knob_b/results.csv" },
+]
+success = "Два параметрических запуска завершились и создали веса."
 
 [[checks]]
 id = "project_capstone_review"
-kind = "project_review"
+kind = "script_and_artifacts"
+script = "train_capstone.py"
+timeout_sec = 900
+device = "auto"
+expect_files = ["runs/detect/capstone/weights/best.pt"]
 readme = "README.md"
-min_readme_chars = 80
-expect_files = ["runs/**/weights/*.pt"]
-success = "Capstone: README и веса есть."
+min_readme_chars = 250
+readme_sections = ["Цель проекта", "Данные и разметка", "Параметры обучения", "Результаты", "Ограничения"]
+conditions = [{ kind = "torch_checkpoint_valid", path = "runs/detect/capstone/weights/best.pt" }]
+success = "Capstone: README осмысленно заполнен, обучение завершено, best.pt сохранён."
