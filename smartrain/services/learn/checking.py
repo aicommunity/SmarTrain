@@ -318,6 +318,63 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             return True, f"conf=0.25/{expected_conf:g}; {len(expected_frames)} общих кадров, рамки и checkpoint сверены"
         except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as exc:
             return False, f"prediction report is incomplete or invalid: {exc}"
+    if kind == "onnx_parity_report":
+        report_rel = str(check.get("report") or "runs/detect/learn_export/parity_report.json")
+        report_path = _safe_project_file(project, report_rel)
+        payload = _read_json(report_path)
+        try:
+            imgsz = int(check["imgsz"])
+            expected_shape = [1, 3, imgsz, imgsz]
+            if payload.get("status") != "passed" or payload.get("input_shape") != expected_shape:
+                return False, f"ONNX input shape должен быть {expected_shape}, получен {payload.get('input_shape')!r}"
+            if float(payload.get("rtol")) != 1e-3 or float(payload.get("atol")) != 1e-4:
+                return False, "В отчёте должны быть исходные допуски rtol=1e-3 и atol=1e-4"
+            weights = _safe_project_file(project, str(check.get("weights") or ""))
+            onnx_path = _safe_project_file(project, str(check.get("onnx") or ""))
+            if not weights.is_file() or hashlib.sha256(weights.read_bytes()).hexdigest() != payload.get("weights_sha256"):
+                return False, "Checkpoint из отчёта отсутствует или SHA-256 не совпадает"
+            if not onnx_path.is_file() or hashlib.sha256(onnx_path.read_bytes()).hexdigest() != payload.get("onnx_sha256"):
+                return False, "ONNX из отчёта отсутствует или SHA-256 не совпадает"
+            frames_dir = _safe_project_file(project, str(check.get("images") or "dataset/test/images"))
+            expected_frames = {
+                path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in frames_dir.iterdir()
+                if path.is_file() and path.suffix.casefold() in {".jpg", ".jpeg", ".png", ".webp"}
+            }
+            comparisons = payload.get("comparisons")
+            minimum = int(check.get("minimum_frames", 1))
+            if not isinstance(comparisons, list) or len(comparisons) != len(expected_frames) or len(comparisons) < minimum:
+                return False, f"ONNX сверил {len(comparisons) if isinstance(comparisons, list) else 0} кадров; ожидается {len(expected_frames)}"
+            if {row.get("image") for row in comparisons} != set(expected_frames):
+                return False, "ONNX сверка использовала не все исходные test-кадры"
+            for row in comparisons:
+                if row.get("sha256") != expected_frames.get(row.get("image")):
+                    return False, f"Хеш кадра {row.get('image')!r} в parity-отчёте не совпадает"
+                error = float(row.get("max_abs_error"))
+                if not math.isfinite(error) or error < 0:
+                    return False, f"Для кадра {row.get('image')!r} записана некорректная ошибка сверки"
+            source = _safe_project_file(project, str(check.get("script") or "export.py"))
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=source.name)
+            configured_imgsz = None
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                    continue
+                if node.func.attr != "add_argument" or not node.args:
+                    continue
+                try:
+                    flag = ast.literal_eval(node.args[0])
+                except (ValueError, TypeError):
+                    continue
+                if flag == "--imgsz":
+                    keyword = next((kw for kw in node.keywords if kw.arg == "default"), None)
+                    if keyword is not None:
+                        configured_imgsz = int(ast.literal_eval(keyword.value))
+                        break
+            if configured_imgsz != imgsz:
+                return False, f"default --imgsz в export.py={configured_imgsz!r}; ожидается {imgsz}"
+            return True, f"ONNX {expected_shape} сопоставлен с PyTorch на {len(comparisons)} кадрах"
+        except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as exc:
+            return False, f"ONNX parity report is incomplete or invalid: {exc}"
     if kind == "dataset_valid":
         return _dataset_valid(project, str(check.get("dataset") or "dataset"))
     if kind == "dataset_config_valid":

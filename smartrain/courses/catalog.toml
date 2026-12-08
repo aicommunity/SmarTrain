@@ -176,8 +176,8 @@ skills = ["ult_export"]
 operator_intro = "Получите .onnx из best.pt."
 engineer_intro = "Вызовите model.export(format='onnx')."
 self_check = "ult_05_export_self"
-version = 2
-project = { interaction = "code", default_file = "export.py", editable_files = ["export.py"], run = { kind = "python", target = "export.py" }, artifact_patterns = ["runs/detect/**/*.onnx"], first_step = "Запустите экспорт обученных весов.", result_location = "ONNX и журнал экспорта появятся среди результатов запуска.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+version = 3
+project = { interaction = "code", default_file = "export.py", editable_files = ["export.py"], run = { kind = "python", target = "export.py" }, artifact_patterns = ["runs/detect/**/*.onnx", "runs/detect/learn_export/parity_report.json"], first_step = "Запустите экспорт и дождитесь сверки сырых выходов модели.", result_location = "ONNX и parity_report.json появятся среди результатов запуска.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "st_01_workspace"

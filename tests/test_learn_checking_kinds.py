@@ -76,6 +76,41 @@ def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tm
     assert not _evaluate_static(condition, tmp_path, {})[0]
 
 
+def test_onnx_parity_report_must_match_real_files_frames_and_size(tmp_path) -> None:
+    from smartrain.services.learn.checking import _evaluate_static
+
+    weights = tmp_path / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
+    onnx_path = weights.with_suffix(".onnx")
+    weights.parent.mkdir(parents=True)
+    weights.write_bytes(b"checkpoint")
+    onnx_path.write_bytes(b"onnx model")
+    image = tmp_path / "dataset" / "test" / "images" / "frame.jpg"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"frame")
+    script = tmp_path / "export.py"
+    script.write_text('parser.add_argument("--imgsz", type=int, default=64)\n', encoding="utf-8")
+    payload = {
+        "status": "passed", "input_shape": [1, 3, 64, 64], "rtol": 1e-3, "atol": 1e-4,
+        "weights_sha256": hashlib.sha256(weights.read_bytes()).hexdigest(),
+        "onnx_sha256": hashlib.sha256(onnx_path.read_bytes()).hexdigest(),
+        "comparisons": [{"image": "frame.jpg", "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+                         "max_abs_error": 0.00001}],
+    }
+    report = tmp_path / "runs" / "detect" / "learn_export" / "parity_report.json"
+    report.parent.mkdir(parents=True)
+    report.write_text(json.dumps(payload), encoding="utf-8")
+    condition = {"kind": "onnx_parity_report", "script": "export.py", "imgsz": 64,
+                 "weights": "runs/detect/learn_train/weights/best.pt",
+                 "onnx": "runs/detect/learn_train/weights/best.onnx",
+                 "images": "dataset/test/images", "report": "runs/detect/learn_export/parity_report.json",
+                 "minimum_frames": 1}
+
+    assert _evaluate_static(condition, tmp_path, {})[0]
+    payload["input_shape"] = [1, 3, 96, 96]
+    report.write_text(json.dumps(payload), encoding="utf-8")
+    assert not _evaluate_static(condition, tmp_path, {})[0]
+
+
 def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:
     ds = write_yolo_split_dataset(tmp_path, name="dataset")
     # reuse check ids by writing matching layout and calling low-level evaluate via dedicated tiny checks

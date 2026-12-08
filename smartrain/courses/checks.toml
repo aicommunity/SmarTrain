@@ -289,30 +289,29 @@ success = "Predict с изменённым conf сравнил те же test-к
 
 [[checks]]
 id = "ult_05_export_practice"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
-expect_files = ["**/best.onnx"]
+expect_files = ["runs/detect/learn_train/weights/best.onnx", "runs/detect/learn_export/parity_report.json"]
 conditions = [
-  { kind = "onnx_model_valid", pattern = "**/best.onnx" },
-  { kind = "stdout_contains", expected = "EXPORT_IMGSZ=64" },
+  { kind = "onnx_model_valid", path = "runs/detect/learn_train/weights/best.onnx" },
+  { kind = "onnx_parity_report", script = "export.py", imgsz = 64, weights = "runs/detect/learn_train/weights/best.pt", onnx = "runs/detect/learn_train/weights/best.onnx", images = "dataset/test/images", report = "runs/detect/learn_export/parity_report.json", minimum_frames = 1 },
 ]
-success = "ONNX файл создан."
+success = "Статический ONNX создан и численно сверен с checkpoint на test-кадрах."
 
 [[checks]]
 id = "ult_05_export_transfer"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "export.py"
-script_args = ["--imgsz", "96"]
 timeout_sec = 600
-expect_files = ["**/best.onnx"]
+expect_files = ["runs/detect/learn_train/weights/best.onnx", "runs/detect/learn_export/parity_report.json"]
 conditions = [
-  { kind = "onnx_model_valid", pattern = "**/best.onnx" },
-  { kind = "stdout_contains", expected = "EXPORT_IMGSZ=96" },
+  { kind = "onnx_model_valid", path = "runs/detect/learn_train/weights/best.onnx" },
+  { kind = "onnx_parity_report", script = "export.py", imgsz = 96, weights = "runs/detect/learn_train/weights/best.pt", onnx = "runs/detect/learn_train/weights/best.onnx", images = "dataset/test/images", report = "runs/detect/learn_export/parity_report.json", minimum_frames = 1 },
 ]
-success = "Повторный экспорт завершился, ONNX создан."
+success = "Статический ONNX с imgsz=96 создан и сверен на test-кадрах."
 
 [[checks]]
 id = "st_01_workspace_practice"
