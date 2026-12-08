@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "unit_id": "yolo_01_overview",
+  "artifact_type": "course_reference_checkpoint",
+  "created_at_epoch": 1796772920.6926546,
+  "elapsed_seconds": 357.31665535354614,
+  "environment": {
+    "python": "3.13.7",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "torch": "2.8.0+cpu",
+    "torch_cuda": null,
+    "cuda_available": false,
+    "device": "cpu",
+    "device_name": "CPU",
+    "ultralytics": "8.3.196"
+  },
+  "training": {
+    "model": "yolo11n.pt",
+    "imgsz": 128,
+    "epochs": 50,
+    "batch": 16,
+    "seed": 20261209,
+    "dataset_profile": "extended",
+    "minimum_test_map50": 0.6,
+    "minimum_class_ap50": 0.4
+  },
+  "training_result": {
+    "epochs_completed": 50,
+    "elapsed_seconds": 354.529,
+    "results_csv": "training/reference/results.csv",
+    "results_csv_sha256": "a89c5edf1de4a210f4d85c762d91c2a1df30803a14324909358671bb3054d8fb",
+    "log": "training.log",
+    "log_sha256": "3de9633e2873dea2c6bd2797042fe72dc7b4679c450bd8f67f748485765f2056"
+  },
+  "dataset": {
+    "path": "data/reference",
+    "generator_version": 2,
+    "seed": 20261209,
+    "profile": "extended",
+    "split_counts": {
+      "test": 12,
+      "train": 240,
+      "val": 12
+    },
+    "class_counts": {
+      "test": {
+        "helmet": 10,
+        "vest": 5
+      },
+      "train": {
+        "helmet": 237,
+        "vest": 226
+      },
+      "val": {
+        "helmet": 11,
+        "vest": 11
+      }
+    },
+    "manifest_sha256": "750c9308e2cabc2d55ce35ee08df49ae1e2e8f5293a554f25e52a5c8f1e9868d"
+  },
+  "source_checkpoint": {
+    "name": "yolo11n.pt",
+    "version": "ultralytics-assets-v8.3.0",
+    "url": "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt",
+    "sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+    "license": "AGPL-3.0"
+  },
+  "checkpoint": {
+    "path": "checkpoint/smartrain-learn-reference.pt",
+    "size_bytes": 5420506,
+    "sha256": "b17789b7f1f5cae0b75a0d6dec39fef4603d62ac5e0c3df6a5c18451e3e2bd37"
+  },
+  "test_metrics": {
+    "map50": 0.995,
+    "classes": {
+      "helmet": {
+        "ap50": 0.995
+      },
+      "vest": {
+        "ap50": 0.995
+      }
+    }
+  },
+  "acceptance": {
+    "map50_minimum": 0.6,
+    "class_ap50_minimum": 0.4,
+    "map50_passed": true,
+    "class_ap50_passed": true
+  },
+  "accepted": true,
+  "evaluation_recovered_at_epoch": 1796773471.8449528
+}

@@ -12,7 +12,7 @@ VirtualComputer is distributed under the MIT License. Copyright (c) 2026 Але�
 
 ## Ultralytics YOLO11 checkpoint
 
-Windows distribution includes the pinned `yolo11n.pt` pretrained checkpoint (Ultralytics assets release `v8.3.0`) and the Ultralytics `8.3.196` Python wheel. The accompanying license text is available as `notices/AGPL-3.0-Ultralytics.txt` in the installed documentation folder. Ultralytics identifies YOLO11 models as available under AGPL-3.0 and Enterprise licensing; see the [official YOLO11 licensing information](https://docs.ultralytics.com/models/yolo11/). This notice records the source license and does not grant rights beyond that license.
+The Python wheel and Windows distribution include the pinned `yolo11n.pt` pretrained checkpoint (Ultralytics assets release `v8.3.0`) and the Ultralytics `8.3.196` Python wheel. The course also includes `smartrain-learn-reference.pt`, fine-tuned from that checkpoint on the generated Learn reference dataset. Both checkpoints are distributed under the applicable AGPL-3.0 terms; the full license text is included with the course assets and in the installed Windows documentation. Ultralytics identifies YOLO11 models as available under AGPL-3.0 and Enterprise licensing; see the [official YOLO11 licensing information](https://docs.ultralytics.com/models/yolo11/). This notice records the source license and does not grant rights beyond that license.
 
 The installed documentation also contains license files extracted from the exact CPU and CUDA wheels used for the distribution.
 

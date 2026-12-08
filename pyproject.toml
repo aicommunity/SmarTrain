@@ -37,6 +37,12 @@ smartrain = [
     "courses/**/*.png",
     "courses/**/*.jpg",
     "courses/**/*.yaml",
+    "courses/assets/learn_reference/**/*.pt",
+    "courses/assets/learn_reference/**/*.json",
+    "courses/assets/learn_reference/**/*.csv",
+    "courses/assets/learn_reference/**/*.log",
+    "courses/assets/learn_reference/**/*.jpg",
+    "courses/assets/learn_reference/**/*.txt",
     "learn_ui/*",
     "THIRD_PARTY_NOTICES.md",
 ]
