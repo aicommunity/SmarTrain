@@ -149,6 +149,36 @@ def test_scan_transfer_requires_a_new_dataset_key_not_just_a_repeat_scan(tmp_pat
     assert transferred["ok"] is True, transferred["detail"]
 
 
+def test_merge_transfer_checks_vest_labels_are_remapped_and_helmet_is_removed(tmp_path) -> None:
+    from smartrain.services.learn.resources import course_resource_path
+    from smartrain.services.learn.demo_dataset import write_yolo_split_dataset
+    import shutil
+    from PIL import Image, ImageDraw
+
+    project = tmp_path / "project"
+    shutil.copytree(course_resource_path("starters/st_03_merge"), project)
+    # Keep every split independent. The default teaching fixture currently has
+    # duplicate train/val scenes, which the merge workflow correctly deduplicates.
+    source = write_yolo_split_dataset(project / "raw_data", name="learn_demo", per_split=12)
+    for split_index, split in enumerate(("train", "val", "test")):
+        for index, image_path in enumerate(sorted((source / split / "images").glob("*.jpg"))):
+            with Image.open(image_path) as image:
+                draw = ImageDraw.Draw(image)
+                draw.rectangle((0, 0, 15, 15), fill=(split_index * 70, index * 18, 45))
+                image.save(image_path, quality=100)
+    starter = project / "setup_and_merge.py"
+    unchanged = check_task("st_03_merge_transfer", project, device="cpu")
+    assert unchanged["ok"] is False
+    starter.write_text(starter.read_text(encoding="utf-8") + "\n# Комментарий не заменяет изменение условия.\n", encoding="utf-8")
+    comment_only = check_task("st_03_merge_transfer", project, device="cpu")
+    assert comment_only["ok"] is False
+
+    code = starter.read_text(encoding="utf-8").replace('CLASSES = "helmet,vest"', 'CLASSES = "vest"')
+    starter.write_text(code, encoding="utf-8")
+    transferred = check_task("st_03_merge_transfer", project, device="cpu")
+    assert transferred["ok"] is True, transferred["detail"]
+
+
 def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:
     ds = write_yolo_split_dataset(tmp_path, name="dataset")
     # reuse check ids by writing matching layout and calling low-level evaluate via dedicated tiny checks

@@ -368,7 +368,7 @@ success = "Merge создал набор merged_demo с классами helmet 
 
 [[checks]]
 id = "st_03_merge_transfer"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "setup_and_merge.py"
 timeout_sec = 300
@@ -377,6 +377,7 @@ conditions = [
   { kind = "yaml_dataset_valid", path = "datasets/merged_demo/data.yaml" },
   { kind = "yaml_path_equals", path = "datasets/merged_demo/data.yaml", yaml_path = "nc", expected = 1 },
   { kind = "yaml_path_equals", path = "datasets/merged_demo/data.yaml", yaml_path = "names.0", expected = "vest" },
+  { kind = "merge_class_contract", script = "setup_and_merge.py", source_yaml = "raw_data/learn_demo/data.yaml", output_yaml = "datasets/merged_demo/data.yaml", expected_classes = ["vest"] },
 ]
 success = "Набор пересобран только с классом vest; его ID теперь 0."
 

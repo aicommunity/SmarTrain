@@ -120,6 +120,8 @@ def _dataset_config_valid(project: Path, check: dict[str, Any]) -> tuple[bool, s
     pairs = 0
     for split in check.get("required_splits") or ["train", "val", "test"]:
         value = data.get(split)
+        if split == "val" and not value:
+            value = data.get("valid")
         if not isinstance(value, str) or not value.strip():
             return False, f"missing path for split {split}"
         images = (dataset_root / value).resolve()
@@ -431,12 +433,77 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                 or expected_name not in (datasets_summary.get("added") or [])):
             return False, f"Сводка scan не показывает добавление набора {expected_name}"
         return True, f"Индекс, исходник, {entry['elements_count']} кадров и паспорт {expected_name} сверены"
+    if kind == "merge_class_contract":
+        expected_classes = [str(value) for value in check.get("expected_classes") or []]
+        script_rel = str(check.get("script") or "setup_and_merge.py")
+        script_path = _safe_project_file(project, script_rel)
+        tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=script_path.name)
+        configured_classes = None
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign):
+                continue
+            if any(isinstance(target, ast.Name) and target.id == "CLASSES" for target in node.targets):
+                try:
+                    configured_classes = str(ast.literal_eval(node.value)).split(",")
+                except (ValueError, TypeError):
+                    pass
+        if configured_classes != expected_classes:
+            return False, f"В {script_rel} CLASSES={configured_classes!r}; ожидается {expected_classes!r}"
+        output_yaml = _safe_project_file(project, str(check.get("output_yaml") or "datasets/merged_demo/data.yaml"))
+        if not output_yaml.is_file():
+            return False, f"merge не создал {output_yaml.relative_to(project).as_posix()}"
+        output_data = yaml.safe_load(output_yaml.read_text(encoding="utf-8")) or {}
+        if output_data.get("nc") != 1 or output_data.get("names") != expected_classes:
+            return False, f"В выходном data.yaml ожидается nc=1 и names={expected_classes!r}"
+
+        def label_rows(yaml_path: Path) -> list[tuple[int, tuple[float, float, float, float]]]:
+            data = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
+            base_value = data.get("path", ".")
+            base = Path(str(base_value))
+            base = base.resolve() if base.is_absolute() else (yaml_path.parent / base).resolve()
+            if base != project.resolve() and project.resolve() not in base.parents:
+                raise ValueError(f"{yaml_path.name}: путь датасета выходит за пределы проекта")
+            rows = []
+            for split in ("train", "val", "test"):
+                value = data.get(split)
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(f"{yaml_path.name}: отсутствует split {split}")
+                images = Path(value)
+                images = images.resolve() if images.is_absolute() else (base / images).resolve()
+                if project.resolve() not in images.parents:
+                    raise ValueError(f"{yaml_path.name}: split {split} выходит за пределы проекта")
+                labels = images.parent / "labels"
+                for label in sorted(labels.glob("*.txt")):
+                    for line_no, line in enumerate(label.read_text(encoding="utf-8").splitlines(), start=1):
+                        fields = line.split()
+                        if len(fields) != 5:
+                            raise ValueError(f"{label.name}:{line_no}: неверная строка разметки")
+                        class_id = int(fields[0])
+                        coordinates = tuple(round(float(value), 6) for value in fields[1:])
+                        rows.append((class_id, coordinates))
+            return rows
+
+        source_yaml = _safe_project_file(project, str(check.get("source_yaml") or "raw_data/learn_demo/data.yaml"))
+        if not source_yaml.is_file():
+            return False, "Не найден исходный data.yaml для сравнения разметки"
+        source_rows = label_rows(source_yaml)
+        output_rows = label_rows(output_yaml)
+        expected_vest = sorted(coordinates for class_id, coordinates in source_rows if class_id == 1)
+        actual_vest = sorted(coordinates for class_id, coordinates in output_rows if class_id == 0)
+        unexpected = sum(class_id != 0 for class_id, _ in output_rows)
+        if unexpected:
+            return False, f"В выходной разметке осталось {unexpected} строк с ID, отличным от 0"
+        if not expected_vest or actual_vest != expected_vest:
+            return False, (f"Число/координаты объектов vest не совпадают после merge: "
+                           f"исходник={len(expected_vest)}, результат={len(actual_vest)}")
+        return True, f"В {len(actual_vest)} строках разметки vest перенумерован в class_id=0; helmet исключён"
     if kind == "dataset_valid":
         return _dataset_valid(project, str(check.get("dataset") or "dataset"))
     if kind == "dataset_config_valid":
         return _dataset_config_valid(project, check)
     if kind == "yaml_dataset_valid":
         pattern = str(check.get("pattern") or check.get("path") or "**/data.yaml")
+        invalid_details = []
         for path in _glob_paths(project, pattern):
             if not path.is_file():
                 continue
@@ -448,7 +515,10 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             })
             if ok:
                 return True, f"{relative}: {detail}"
-        return False, f"no valid data.yaml matched {pattern}"
+            invalid_details.append(f"{relative}: {detail}")
+        if invalid_details:
+            return False, invalid_details[0]
+        return False, f"no data.yaml found matching {pattern}"
     if kind == "csv_has_data":
         pattern = str(check.get("pattern") or check.get("path") or "")
         candidates = _glob_paths(project, pattern)
