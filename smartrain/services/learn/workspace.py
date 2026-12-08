@@ -403,6 +403,7 @@ class LearningWorkspace:
         if unit.get("check_level") == "transfer":
             task_id = unit.get("task")
         quiz_questions = []
+        quiz_stimuli = []
         quiz_history = {}
         quiz_question_start = 1
         quiz_question_total = 0
@@ -426,10 +427,12 @@ class LearningWorkspace:
                     quiz_history[history_phase] = entry
             quiz_questions = [
                 {"id": q.get("id"), "prompt": q.get("prompt"),
+                 "stimulus_id": q.get("stimulus_id"),
                  "options": [{"id": option.get("id"), "text": option.get("text")}
                              for option in q.get("options") or []]}
                 for q in check.get("questions") or []
             ]
+            quiz_stimuli = self._public_stimuli(check)
         return {
             "id": ident,
             "title": unit["title"],
@@ -457,6 +460,7 @@ class LearningWorkspace:
             "first_step": manifest.get("first_step", ""),
             "result_location": manifest.get("result_location", ""),
             "quiz_questions": quiz_questions,
+            "quiz_stimuli": quiz_stimuli,
             "quiz_question_start": quiz_question_start,
             "quiz_question_total": quiz_question_total,
             "quiz_history": quiz_history,
@@ -478,9 +482,27 @@ class LearningWorkspace:
     def _public_questions(check: dict[str, Any]) -> list[dict[str, Any]]:
         return [
             {"id": q.get("id"), "prompt": q.get("prompt"),
+             "stimulus_id": q.get("stimulus_id"),
              "options": [{"id": option.get("id"), "text": option.get("text")} for option in q.get("options") or []]}
             for q in check.get("questions") or []
         ]
+
+    @staticmethod
+    def _public_stimuli(check: dict[str, Any]) -> list[dict[str, Any]]:
+        """Return only learner-facing visual material, never quiz keys or rationale."""
+        public = []
+        for item in check.get("stimuli") or []:
+            table = item.get("table") or {}
+            public.append({
+                "id": item.get("id"), "image": item.get("image"),
+                "alt": item.get("alt"),
+                "table": {
+                    "caption": table.get("caption"),
+                    "columns": list(table.get("columns") or []),
+                    "rows": [list(row) for row in table.get("rows") or []],
+                },
+            })
+        return public
 
     def _lesson_glossary(self, markdown: str) -> dict[str, dict[str, str]]:
         glossary = load_glossary()
@@ -493,7 +515,8 @@ class LearningWorkspace:
         last = ((self.load_progress().get("self_checks") or {}).get(key) or {})
         if last.get("unit_version") != unit.get("version", 1):
             last = {}
-        return {"questions": self._public_questions(check), "last": last or None}
+        return {"questions": self._public_questions(check),
+                "stimuli": self._public_stimuli(check), "last": last or None}
 
     def self_check(self, ident: str, track: str | None, answers: dict[str, Any] | None) -> dict[str, Any]:
         """Grade the lesson's self-check quiz. It never changes completion or mastery."""

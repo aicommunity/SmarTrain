@@ -119,6 +119,19 @@ main:focus{outline:none}
 .quiz-feedback{padding:.65rem .75rem;border-radius:.4rem;line-height:1.5;font-size:.88rem}
 .quiz-feedback.correct{color:var(--ok-ink);background:var(--ok-bg)}
 .quiz-feedback.incorrect{color:var(--bad-ink);background:var(--bad-bg)}
+.quiz-feedback.missing{color:var(--info-ink);background:var(--info-bg)}
+.quiz-question.is-missing{border-radius:.35rem;outline:2px solid var(--bad-line);outline-offset:.25rem;padding-inline:.5rem}
+.quiz-outcome.incomplete{border:1px solid var(--info-line);background:var(--info-bg);color:var(--info-ink)}
+.quiz-stimulus{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:.8rem;margin:.75rem 0 1rem;padding:.7rem;border:1px solid var(--line);border-radius:.55rem;background:var(--panel-mute)}
+.quiz-stimulus figure{margin:0;min-width:0}
+.quiz-stimulus img{display:block;width:100%;max-height:300px;object-fit:contain}
+.quiz-stimulus-table-wrap{max-width:100%;overflow-x:auto}
+.quiz-stimulus-table{width:100%;border-collapse:collapse;font-size:.88rem;line-height:1.35}
+.quiz-stimulus-table caption{text-align:left;font-weight:650;margin-bottom:.35rem}
+.quiz-stimulus-table th,.quiz-stimulus-table td{padding:.35rem .45rem;border:1px solid var(--line);text-align:left;vertical-align:top}
+.quiz-stimulus-table th,.quiz-stimulus-table td{overflow-wrap:anywhere}
+.quiz-stimulus-table th{background:var(--panel)}
+.quiz-stimulus-table tbody th{font-weight:600}
 .quiz-history summary{cursor:pointer;color:var(--accent-dark);font-weight:650}
 .next-unit{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;margin-top:.8rem;padding:.75rem 1rem;border:1px solid var(--ok-line);border-radius:.5rem;background:var(--ok-bg);color:var(--ok-ink);font-weight:650}
 .next-unit[hidden]{display:none}
@@ -332,6 +345,8 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 }
 @media(max-width:560px){
   .task-card{grid-template-columns:1fr}.quiz{grid-column:auto}
+  .quiz-stimulus{grid-template-columns:1fr}.quiz-stimulus img{max-height:220px}
+  .quiz-stimulus-table{font-size:.77rem}.quiz-stimulus-table th,.quiz-stimulus-table td{padding:.25rem}
   .file-row{align-items:stretch}.file-row select{min-width:100%}.file-row button{flex:1}
   .workbench-head,.results-head{align-items:flex-start;flex-direction:column}
   .actions button{flex:1 1 42%}

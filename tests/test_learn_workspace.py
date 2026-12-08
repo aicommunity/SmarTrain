@@ -86,7 +86,8 @@ def test_check_stays_bound_to_the_attempt_phase_and_inputs_from_start(tmp_path) 
     result = workspace.run_check(
         "ml_01_neural_networks_practice", track="operator", unit_id="ml_01_neural_networks",
         attempt_id=original_id, phase="practice", expected_input_fingerprint=fingerprint,
-        answers={"training": "a", "inference": "a", "confidence": "b"},
+        answers={"tensor_batch": "a", "normalization": "a", "conv_edge": "a",
+                 "small_detail": "a", "inference": "a", "confidence": "b"},
     )
 
     progress = workspace.load_progress()
@@ -96,7 +97,7 @@ def test_check_stays_bound_to_the_attempt_phase_and_inputs_from_start(tmp_path) 
     assert result["phase"] == "practice"
     assert progress["active_attempts"][key] == newer["attempt_id"]
     assert progress["verified_files"][key]["attempt_id"] == original_id
-    assert progress["verified_files"][key]["check_version"] == 1
+    assert progress["verified_files"][key]["check_version"] == 2
     assert workspace.unit_view("ml_01_neural_networks", "operator")["needs_recheck"] is True
 
 
@@ -120,7 +121,8 @@ def test_changed_lesson_version_requires_full_quiz_again(tmp_path) -> None:
     assert old_progress["phase"] == "practice"
     practice = workspace.run_check(
         "ml_01_neural_networks_practice", track="operator", unit_id="ml_01_neural_networks",
-        answers={"training": "a", "inference": "a", "confidence": "b"},
+        answers={"tensor_batch": "a", "normalization": "a", "conv_edge": "a",
+                 "small_detail": "a", "inference": "a", "confidence": "b"},
     )
     assert practice["ok"]
     view = workspace.unit_view("ml_01_neural_networks", "operator")

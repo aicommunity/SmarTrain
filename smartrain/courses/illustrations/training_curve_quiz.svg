@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Учебный пример потерь и метрики по эпохам</title>
+  <desc id="desc">Слева train loss и val loss показаны в общей шкале: val loss достигает минимума на четвёртой эпохе, затем растёт. Справа отдельная метрика выбора checkpoint достигает максимума на пятой эпохе. Точные значения приведены в доступной таблице.</desc>
+  <rect width="960" height="470" rx="20" fill="#f8fafc"/>
+  <text x="480" y="32" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">УЧЕБНЫЕ ДАННЫЕ, НЕ РЕЗУЛЬТАТ ЗАПУСКА</text>
+  <rect x="28" y="55" width="555" height="350" rx="14" fill="#fff" stroke="#cbd5e1"/>
+  <rect x="600" y="55" width="332" height="350" rx="14" fill="#fff" stroke="#cbd5e1"/>
+  <text x="305" y="82" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">Потери (общая шкала)</text>
+  <text x="766" y="82" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">Метрика выбора</text>
+  <g stroke="#e2e8f0" stroke-width="1">
+    <path d="M92 112H548M92 160H548M92 208H548M92 256H548M92 304H548"/>
+    <path d="M640 112H906M640 160H906M640 208H906M640 256H906M640 304H906"/>
+  </g>
+  <g fill="#475569" font-size="12" text-anchor="end">
+    <text x="84" y="116">1.5</text><text x="84" y="164">1.2</text><text x="84" y="212">0.9</text><text x="84" y="260">0.6</text><text x="84" y="308">0.3</text>
+    <text x="632" y="116">0.8</text><text x="632" y="164">0.6</text><text x="632" y="212">0.4</text><text x="632" y="260">0.2</text><text x="632" y="308">0.0</text>
+  </g>
+  <g fill="#334155" font-size="11" text-anchor="middle">
+    <text x="120" y="330">1</text><text x="177" y="330">2</text><text x="234" y="330">3</text><text x="291" y="330">4</text><text x="348" y="330">5</text><text x="405" y="330">6</text><text x="462" y="330">7</text><text x="519" y="330">8</text>
+    <text x="657" y="330">1</text><text x="690" y="330">2</text><text x="723" y="330">3</text><text x="756" y="330">4</text><text x="789" y="330">5</text><text x="822" y="330">6</text><text x="855" y="330">7</text><text x="888" y="330">8</text>
+  </g>
+  <polyline points="120,128 177,176 234,216 291,246 348,272 405,288 462,301 519,309" fill="none" stroke="#2563eb" stroke-width="3.5"/>
+  <polyline points="120,112 177,168 234,205 291,227 348,224 405,208 462,184 519,160" fill="none" stroke="#db2777" stroke-width="3.5" stroke-dasharray="8 5"/>
+  <polyline points="657,280 690,237 723,196 756,155 789,148 822,160 855,174 888,189" fill="none" stroke="#15803d" stroke-width="3.5"/>
+  <circle cx="789" cy="148" r="6" fill="#15803d" stroke="#fff" stroke-width="2"/>
+  <text x="799" y="124" font-size="11" font-weight="700" fill="#166534">max: эпоха 5</text>
+  <g font-size="12" fill="#334155">
+    <path d="M115 356H145" stroke="#2563eb" stroke-width="3.5"/><text x="151" y="360">train loss</text>
+    <path d="M246 356H276" stroke="#db2777" stroke-width="3.5" stroke-dasharray="7 4"/><text x="282" y="360">val loss</text>
+    <path d="M650 356H680" stroke="#15803d" stroke-width="3.5"/><text x="686" y="360">метрика</text>
+  </g>
+  <text x="480" y="438" text-anchor="middle" font-size="13" fill="#475569">Минимум val loss на эпохе 4 и максимум метрики выбора на эпохе 5 — разные правила выбора checkpoint</text>
+</svg>

@@ -33,7 +33,7 @@ task = "ml_01_neural_networks_practice"
 skills = ["nn_foundations"]
 operator_intro = "Посмотрите, какие числа получает модель вместо картинки и что она возвращает."
 engineer_intro = "Свяжите предобработку, форму тензора, свёртки и иерархию признаков с выходом модели."
-version = 4
+version = 5
 project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Ответьте на вопросы по теории.", result_location = "Результат и пояснение появятся под вопросами." }
 
 [[units]]
@@ -49,7 +49,7 @@ task = "ml_01b_training_practice"
 skills = ["nn_training"]
 operator_intro = "Разберите, что происходит при обучении и как понять по графикам, что оно идёт нормально."
 engineer_intro = "Свяжите loss, градиентный спуск, learning rate, батчи, эпохи и выбор best.pt по val."
-version = 1
+version = 2
 project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Ответьте на вопросы по теории обучения.", result_location = "Результат и пояснения появятся под вопросами." }
 
 [[units]]
@@ -65,7 +65,7 @@ task = "ml_02_vision_tasks_practice"
 skills = ["cv_tasks"]
 operator_intro = "Сопоставьте вопрос пользователя с типом результата, который должна показать модель."
 engineer_intro = "Сравните структуру предсказаний и требования к разметке для трёх задач."
-version = 4
+version = 5
 project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Выберите вид компьютерной задачи по требуемому результату.", result_location = "Результат и объяснение появятся под вопросами." }
 
 [[units]]
@@ -81,7 +81,7 @@ task = "yolo_01_overview_practice"
 skills = ["yolo_basics"]
 operator_intro = "Разберите понятный путь от готовой модели к результату на изображении."
 engineer_intro = "Свяжите объект обнаружения, веса, интерфейс Ultralytics и этапы работы с моделью."
-version = 4
+version = 5
 project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Проверьте понимание YOLO и этапов Ultralytics.", result_location = "Результат и объяснение появятся под вопросами." }
 
 [[units]]

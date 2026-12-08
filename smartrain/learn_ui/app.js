@@ -258,6 +258,7 @@
     box.hidden = !data || !(data.questions || []).length;
     list.replaceChildren(); $("self-check-result").textContent = ""; $("self-check-result").className = "self-check-result";
     if (box.hidden) return;
+    renderQuizStimuli(list, data.questions || [], data.stimuli || []);
     const prior = new Map(((data.last && data.last.diagnostics) || []).map((item) => [item.question_id, item]));
     data.questions.forEach((question, index) => {
       const fieldset = make("fieldset", "quiz-question");
@@ -267,7 +268,15 @@
         const label = make("label", "quiz-option");
         const input = make("input"); input.type = "radio"; input.name = `self-${question.id}`; input.value = option.id;
         input.checked = Boolean(saved && saved.selected === option.id);
-        input.addEventListener("change", () => { $("btn-self-check").disabled = false; });
+        input.addEventListener("change", () => {
+          $("btn-self-check").disabled = false;
+          fieldset.classList.remove("is-missing");
+          const missingCount = $("self-check-questions").querySelectorAll("fieldset.is-missing").length;
+          if (missingCount) $("self-check-result").textContent = `Ответьте на все вопросы: осталось ${missingCount}.`;
+          else if ($("self-check-result").textContent.startsWith("Ответьте на все вопросы")) {
+            $("self-check-result").textContent = "";
+          }
+        });
         label.append(input, make("span", "", option.text)); fieldset.append(label);
       });
       if (saved) appendQuizFeedback(fieldset, saved);
@@ -279,9 +288,12 @@
   function showSelfCheckScore(result) {
     const target = $("self-check-result");
     target.className = `self-check-result ${result.ok ? "passed" : "partial"}`;
-    target.textContent = result.ok
-      ? `Все ${result.total} ответов верны. Можно переходить к практике.`
-      : `Верно ${result.correct} из ${result.total}. Перечитайте пояснения и разделы урока, на которые они ссылаются.`;
+    const unanswered = (result.diagnostics || []).filter((item) => item.correct === null).length;
+    target.textContent = unanswered
+      ? `Ответьте на все вопросы: осталось ${unanswered}.`
+      : result.ok
+        ? `Все ${result.total} ответов верны. Можно переходить к практике.`
+        : `Верно ${result.correct} из ${result.total}. Перечитайте пояснения и разделы урока, на которые они ссылаются.`;
   }
   async function submitSelfCheck() {
     if (!currentUnit || !currentUnit.self_check) return;
@@ -290,6 +302,16 @@
       const checked = document.querySelector(`input[name="self-${CSS.escape(question.id)}"]:checked`);
       if (checked) answers[question.id] = checked.value;
     });
+    const missing = currentUnit.self_check.questions.filter((question) => !answers[question.id]);
+    if (missing.length) {
+      const fieldsets = Array.from($("self-check-questions").querySelectorAll("fieldset"));
+      fieldsets.forEach((fieldset) => fieldset.classList.toggle("is-missing", missing.some((item) =>
+        fieldset.querySelector(`input[name="self-${CSS.escape(item.id)}"]`))));
+      $("self-check-result").className = "self-check-result partial";
+      $("self-check-result").textContent = `Ответьте на все вопросы: осталось ${missing.length}.`;
+      fieldsets.find((fieldset) => fieldset.classList.contains("is-missing"))?.querySelector("input")?.focus({ preventScroll: true });
+      return;
+    }
     $("btn-self-check").disabled = true;
     try {
       const result = await api("/api/self-check", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, answers }) });
@@ -331,19 +353,19 @@
     if (phaseResult) {
       const banner = make("div", `quiz-outcome ${phaseResult.ok ? "passed" : "failed"}`);
       banner.setAttribute("role", "status");
+      const answerCount = (phaseResult.diagnostics || []).length;
       banner.textContent = phaseResult.ok
         ? (unit.phase === "practice" && unit.has_transfer
-          ? "Практика пройдена. Теперь ответьте на последний вопрос, чтобы подтвердить навык."
-          : "Навык подтверждён. Все три ответа и пояснения сохранены ниже.")
+          ? "Практика пройдена. Подтвердите навык на новом варианте задания."
+          : `Навык подтверждён. Ответы на ${answerCount} вопросов и пояснения сохранены ниже.`)
         : "Ответы проверены. Изучите пояснения и попробуйте ещё раз.";
       quizEl.append(banner);
     }
     const start = Number(unit.quiz_question_start || 1), total = Number(unit.quiz_question_total || (unit.quiz_questions || []).length);
     const progress = make("p", "quiz-progress"); progress.id = "quiz-progress";
-    progress.textContent = unit.phase === "transfer"
-      ? `Вопрос ${start} из ${total}`
-      : `Вопросы ${start}–${start + (unit.quiz_questions || []).length - 1} из ${total}`;
+    progress.textContent = total === 1 ? `Вопрос ${start} из ${total}` : `Все ${total} вопросов`;
     quizEl.append(progress);
+    renderQuizStimuli(quizEl, unit.quiz_questions || [], unit.quiz_stimuli || []);
     const prior = new Map((phaseResult && phaseResult.diagnostics || []).map((item) => [item.question_id, item]));
     (unit.quiz_questions || []).forEach((question, index) => {
       const fieldset = make("fieldset", "quiz-question");
@@ -359,11 +381,47 @@
       quizEl.append(fieldset);
     });
   }
+  function renderQuizStimuli(target, questions, stimuli) {
+    const referenced = new Set((questions || []).map((question) => question.stimulus_id).filter(Boolean));
+    (stimuli || []).forEach((stimulus) => {
+      if (!referenced.has(stimulus.id)) return;
+      const section = make("section", "quiz-stimulus");
+      const figure = make("figure"), image = make("img");
+      image.src = `/course-assets/${String(stimulus.image || "").split("/").map(encodeURIComponent).join("/")}`;
+      image.alt = stimulus.alt || "Иллюстрация к вопросам";
+      figure.append(image); section.append(figure);
+      const data = stimulus.table || {};
+      if (Array.isArray(data.columns) && Array.isArray(data.rows)) {
+        const tableWrap = make("div", "quiz-stimulus-table-wrap");
+        const table = make("table", "quiz-stimulus-table");
+        if (data.caption) table.append(make("caption", "", data.caption));
+        const head = make("thead"), header = make("tr");
+        data.columns.forEach((value) => {
+          const cell = make("th", "", value); cell.scope = "col"; header.append(cell);
+        });
+        head.append(header); table.append(head);
+        const body = make("tbody");
+        data.rows.forEach((row) => {
+          const tr = make("tr");
+          row.forEach((value, index) => {
+            const cell = make(index === 0 ? "th" : "td", "", value);
+            if (index === 0) cell.scope = "row";
+            tr.append(cell);
+          });
+          body.append(tr);
+        });
+        table.append(body); tableWrap.append(table); section.append(tableWrap);
+      }
+      target.append(section);
+    });
+  }
   function appendQuizFeedback(fieldset, item) {
-    const note = make("p", `quiz-feedback ${item.correct ? "correct" : "incorrect"}`);
+    const state = item.correct === null ? "missing" : item.correct ? "correct" : "incorrect";
+    const note = make("p", `quiz-feedback ${state}`);
     const answer = item.selected_text ? ` Ваш ответ: ${item.selected_text}.` : " Ответ не выбран.";
     const why = !item.correct && item.selected_why ? ` Почему нет: ${item.selected_why}` : "";
-    note.textContent = `${item.message || "Проверьте ответ."}${answer}${why} Правильный ответ: ${item.expected_text || ""} ${item.explanation || ""}`;
+    const expected = item.expected_text ? ` Правильный ответ: ${item.expected_text}.` : "";
+    note.textContent = `${item.message || "Проверьте ответ."}${answer}${why}${expected} ${item.explanation || ""}`;
     fieldset.append(note);
   }
   function showQuizNotice(message, state = "failed") {
@@ -600,6 +658,17 @@
   // ------------------------------------------------------------------ jobs
   async function startJob(kind) {
     if (!currentId) return;
+    if (kind === "check" && currentUnit && currentUnit.interaction === "quiz") {
+      const questions = Array.from(quizEl.querySelectorAll("fieldset.quiz-question"));
+      const missing = questions.filter((fieldset) => !fieldset.querySelector("input:checked"));
+      if (missing.length) {
+        questions.forEach((fieldset) => fieldset.classList.toggle("is-missing", missing.includes(fieldset)));
+        showQuizNotice(`Ответьте на все вопросы. Осталось: ${missing.length}.`, "incomplete");
+        missing[0].querySelector("input")?.focus({ preventScroll: true });
+        return;
+      }
+      questions.forEach((fieldset) => fieldset.classList.remove("is-missing"));
+    }
     await withActionLock(async () => {
       if (!await prepareAction()) return;
       setFeedback(kind === "check" ? "Проверка запущена…" : "Программа запускается…");
@@ -812,7 +881,7 @@
     renderDiagnosis(job);
     if (isQuiz) {
       if (["queued", "running"].includes(job.state) && !quizEl.querySelector(".quiz-outcome.running")) {
-        showQuizNotice("Проверяем все три ответа…", "running");
+        showQuizNotice(`Проверяем ответы на ${currentUnit && currentUnit.quiz_questions ? currentUnit.quiz_questions.length : "все"} вопросов…`, "running");
       } else if (job.result && Array.isArray(job.result.diagnostics)) {
         renderDiagnostics(job.result.diagnostics);
         renderQuizOutcome(job.result);
@@ -849,10 +918,11 @@
     const passed = result.ok && !result.stale;
     const banner = make("div", `quiz-outcome ${passed ? "passed" : "failed"}`);
     banner.setAttribute("role", "status");
+    const answerCount = (result.diagnostics || []).length;
     banner.textContent = passed
       ? (result.phase === "practice" && currentUnit && currentUnit.has_transfer
-        ? "Практика пройдена. Переходим к последнему вопросу."
-        : "Навык подтверждён. Все три ответа и пояснения сохранены.")
+        ? "Практика пройдена. Переходим к новому варианту задания."
+        : `Навык подтверждён. Ответы на ${answerCount} вопросов и пояснения сохранены.`)
       : (result.stale ? "Проверка устарела. Отправьте ответы ещё раз." : "Проверка не пройдена. Исправьте ответы по пояснениям ниже.");
     quizEl.prepend(banner);
   }
@@ -1136,8 +1206,13 @@
   $("btn-save").addEventListener("click", () => withActionLock(() => saveCode()).catch(showError));
   quizEl.addEventListener("change", (event) => {
     if (event.target.matches('input[type="radio"]')) {
-      event.target.closest("fieldset")?.querySelector(".quiz-feedback")?.remove();
-      quizEl.querySelector(".quiz-outcome")?.remove();
+      const fieldset = event.target.closest("fieldset");
+      fieldset?.classList.remove("is-missing");
+      fieldset?.querySelector(".quiz-feedback")?.remove();
+      const missingCount = quizEl.querySelectorAll("fieldset.is-missing").length;
+      if (missingCount) showQuizNotice(`Ответьте на все вопросы. Осталось: ${missingCount}.`, "incomplete");
+      else quizEl.querySelector(".quiz-outcome.incomplete")?.remove();
+      quizEl.querySelector(".quiz-outcome.failed")?.remove();
     }
   });
   $("btn-run").addEventListener("click", () => startJob("run").catch(showError));

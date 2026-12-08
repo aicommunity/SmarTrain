@@ -1,0 +1,94 @@
+{
+  "scope": "Stage 9 foundation lessons and accessible quiz stimuli",
+  "catalog_problems": [],
+  "lessons": {
+    "ml_01_neural_networks": {
+      "unit_version": 5,
+      "prose_chars": 11188
+    },
+    "ml_01b_training": {
+      "unit_version": 2,
+      "prose_chars": 9805
+    },
+    "ml_02_vision_tasks": {
+      "unit_version": 5,
+      "prose_chars": 8967
+    },
+    "yolo_01_overview": {
+      "unit_version": 5,
+      "prose_chars": 10073
+    }
+  },
+  "checks": {
+    "ml_01_neural_networks_practice": {
+      "check_version": 2,
+      "question_count": 6,
+      "option_counts": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "stimuli": [
+        "tensor_shapes",
+        "edge_filter",
+        "small_object"
+      ]
+    },
+    "ml_01b_training_practice": {
+      "check_version": 2,
+      "question_count": 6,
+      "option_counts": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "stimuli": [
+        "training_curve"
+      ]
+    },
+    "ml_02_vision_tasks_practice": {
+      "check_version": 2,
+      "question_count": 6,
+      "option_counts": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "stimuli": [
+        "vision_tasks",
+        "mask_types"
+      ]
+    },
+    "yolo_01_overview_practice": {
+      "check_version": 2,
+      "question_count": 6,
+      "option_counts": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "stimuli": [
+        "model_info",
+        "nms"
+      ]
+    }
+  },
+  "verification": {
+    "pytest": "21 passed across catalog, foundations, workspace, HTTP API and browser smoke; browser smoke rerun passed after responsive/image assertions",
+    "browser_smoke": "six questions visible together; incomplete answer prompts and focuses without page jump; all three SVGs loaded; no horizontal overflow at 390 px",
+    "javascript_syntax": "node --check smartrain/learn_ui/app.js passed",
+    "git_diff_check": "passed; Git reported configured LF-to-CRLF working-copy warnings only"
+  }
+}

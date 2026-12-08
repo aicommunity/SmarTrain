@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from smartrain.services.learn.lesson_markup import glossary_refs, image_refs, parse_glossary, prose_length
-from smartrain.services.learn.resources import course_resource
+from smartrain.services.learn.resources import course_resource, course_resource_path
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -31,9 +31,15 @@ _IMAGE_SUFFIXES = {".svg", ".png", ".jpg", ".jpeg", ".webp"}
 
 # Content quality gates (see docs/ru/learn/audit-2026-12.md, section 1.4).
 QUALITY_GATES_ENABLED = True
-MIN_PROSE_CHARS = {"foundations": 5500, "ultralytics": 5000, "smartrain": 4200, "lab": 4500, "project": 4000}
+MIN_PROSE_CHARS = {"foundations": 8000, "ultralytics": 5000, "smartrain": 4200, "lab": 4500, "project": 4000}
 MIN_ILLUSTRATIONS = 2
 MIN_QUIZ_OPTIONS = 3
+FOUNDATION_QUIZ_IDS = {
+    "ml_01_neural_networks_practice",
+    "ml_01b_training_practice",
+    "ml_02_vision_tasks_practice",
+    "yolo_01_overview_practice",
+}
 
 
 class CatalogError(ValueError):
@@ -140,6 +146,44 @@ def load_checks() -> dict[str, dict[str, Any]]:
                     raise CatalogError(f"quiz question {question['id']} correct answer is not an option")
                 if not str(question.get("explanation") or "").strip():
                     raise CatalogError(f"quiz question {question['id']} needs an explanation")
+            stimuli = item.get("stimuli") or []
+            if not isinstance(stimuli, list):
+                raise CatalogError(f"quiz check {ident} stimuli must be a list")
+            stimulus_ids: set[str] = set()
+            for stimulus in stimuli:
+                if not isinstance(stimulus, dict) or not all(
+                    str(stimulus.get(field) or "").strip() for field in ("id", "image", "alt")
+                ):
+                    raise CatalogError(f"quiz check {ident} has an incomplete stimulus")
+                stimulus_id = str(stimulus["id"])
+                if stimulus_id in stimulus_ids:
+                    raise CatalogError(f"quiz check {ident} has duplicate stimulus id {stimulus_id}")
+                stimulus_ids.add(stimulus_id)
+                image = str(stimulus["image"]).replace("\\", "/")
+                parts = image.split("/")
+                if (parts[0] != "illustrations" or ".." in parts
+                        or PurePosixPath(image).suffix.lower() not in _IMAGE_SUFFIXES
+                        or not course_resource_path(image).is_file()):
+                    raise CatalogError(f"quiz check {ident} has invalid stimulus image {image!r}")
+                table = stimulus.get("table")
+                if not isinstance(table, dict) or not str(table.get("caption") or "").strip():
+                    raise CatalogError(f"quiz stimulus {stimulus_id} needs an accessible table")
+                columns, rows = table.get("columns"), table.get("rows")
+                if (not isinstance(columns, list) or not columns
+                        or not isinstance(rows, list) or not rows
+                        or any(not isinstance(row, list) or len(row) != len(columns) for row in rows)):
+                    raise CatalogError(f"quiz stimulus {stimulus_id} has an invalid accessible table")
+            for question in questions:
+                stimulus_id = question.get("stimulus_id")
+                if stimulus_id and stimulus_id not in stimulus_ids:
+                    raise CatalogError(
+                        f"quiz question {question['id']} references unknown stimulus {stimulus_id!r}"
+                    )
+            if ident in FOUNDATION_QUIZ_IDS:
+                if len(questions) != 6:
+                    raise CatalogError(f"foundation quiz {ident} must contain six questions")
+                if any(len(question.get("options") or []) != 4 for question in questions):
+                    raise CatalogError(f"foundation quiz {ident} questions must have four options")
         if ident in checks:
             raise CatalogError(f"duplicate check id {ident}")
         checks[ident] = item
@@ -183,8 +227,6 @@ def validate_catalog_integrity() -> list[str]:
                     problems.append(f"{unit['id']}: code interaction cannot use a quiz check for {key}")
         source = unit["source"]
         starter = unit["starter"]
-        from smartrain.services.learn.resources import course_resource_path
-
         if not course_resource_path(source).is_file():
             problems.append(f"{unit['id']}: missing source {source}")
         else:
