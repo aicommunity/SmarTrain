@@ -1,5 +1,9 @@
 # Первый запуск курса SmarTrain Learn
 
+## Windows
+
+Установите Full или Lite из [последнего выпуска SmarTrain](https://github.com/aicommunity/SmarTrain/releases/latest), затем откройте «Пуск → SmarTrain → SmarTrain — Обучение». Установщик уже включает Python, курс и локальный сервис; отдельная установка Python для Learn не нужна. Учебные проекты и прогресс сохраняются в `Документы\SmarTrain\Learn` текущего пользователя.
+
 ## Установка
 
 ```bash

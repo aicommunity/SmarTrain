@@ -172,8 +172,22 @@ if ($remoteTagCommit -and -not $remoteTagCommit.StartsWith($currentCommit, [Stri
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     throw "GitHub CLI (gh) is required to publish a release."
 }
-if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or [string]::IsNullOrWhiteSpace($env:GITHUB_REPOSITORY)) {
-    throw "GH_TOKEN and GITHUB_REPOSITORY must be set by the GitHub Actions workflow."
+if ([string]::IsNullOrWhiteSpace($env:GITHUB_REPOSITORY)) {
+    $originUrl = (& git -C $repoRoot config --get remote.origin.url 2>$null).Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($originUrl)) {
+        throw "GITHUB_REPOSITORY is unset and origin does not contain a GitHub repository URL."
+    }
+    $repositoryMatch = [regex]::Match($originUrl, '(?:github\.com[:/])(?<repository>[^/]+/[^/.]+)(?:\.git)?/?$')
+    if (-not $repositoryMatch.Success) {
+        throw "Could not identify owner/repository from origin URL '$originUrl'. Set GITHUB_REPOSITORY explicitly."
+    }
+    $env:GITHUB_REPOSITORY = $repositoryMatch.Groups['repository'].Value
+}
+if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
+    & gh auth status --hostname github.com *> $null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Authenticate with 'gh auth login' or set GH_TOKEN in the release environment."
+    }
 }
 
 $notesPath = Join-Path $repoRoot "docs/releases/$Tag.md"

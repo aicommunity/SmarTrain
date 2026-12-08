@@ -1,15 +1,46 @@
-> Russian version: [docs/ru/README.md](docs/ru/README.md)
+> Russian version: [docs/ru/README.md](https://github.com/aicommunity/SmarTrain/blob/main/docs/ru/README.md)
 
 # Smart Train (`smartrain`)
 
 A CLI toolkit for preparing YOLO datasets, training models, running queues, and analyzing runs.
+
+## Install on Windows
+
+Windows 10 22H2 and Windows 11 (x64) users can install the complete SmarTrain system from the
+[latest GitHub release](https://github.com/aicommunity/SmarTrain/releases/latest). It includes the
+CLI, a local Learn course, and offline HTML/PDF documentation.
+
+- **Full** installs offline and lets you choose CPU or a supported NVIDIA CUDA profile. To download
+  the installer and every required part into one folder with GitHub CLI, run
+  `gh release download --repo aicommunity/SmarTrain --dir SmarTrain-full`, then launch
+  `SmarTrainSetup-<version>-x64-full.exe` from that folder. Do not copy only the EXE: adjacent part
+  files are required.
+- **Lite** needs an internet connection during setup, downloads only the selected profile, and can
+  reuse a verified cache or a local Full bundle.
+- The wizard can install its portable CPython 3.13 or create an isolated environment with an
+  existing CPython 3.13. CUDA requires a compatible NVIDIA GPU and driver; the installer does not
+  install GPU drivers or CUDA Toolkit. AMD and Intel systems can use CPU.
+- The Start menu provides SmarTrain console, Learn, and documentation shortcuts. Workspace and
+  Learn data are stored under the current user's `Documents\SmarTrain` folder and remain after
+  update or uninstall.
+
+## Install from PyPI on Linux
+
+The bundled Windows installer is Windows-only. On Linux, install the Python package and start the
+same CLI and Learn tools with:
+
+```bash
+python3 -m pip install smartrain
+smartrain --help
+smartrain learn ui
+```
 
 ## Quick start
 
 Requirements: Python `3.10+`.
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/aicommunity/SmarTrain.git
 cd smart-train
 pip install -e .
 ```
@@ -33,14 +64,15 @@ smartrain learn check --device cpu --answers answers.json
 smartrain learn ui
 ```
 
-See [docs/ru/learn/first-run.md](docs/ru/learn/first-run.md).
+See [the Learn first-run guide](https://github.com/aicommunity/SmarTrain/blob/main/docs/ru/learn/first-run.md).
 
 ## What's included
 
 - Single entry point: `smartrain` (module `smartrain.cli`).
 - Single-workspace model: `raw_data/`, `datasets/`, `runs/`, `analytics/`, `models/`, `inference/`, `tmp/`.
 - Pipeline support: `scan -> merge -> train -> analyze`.
-- Offline course: `smartrain learn` (CLI checks + local browser helper).
+- Offline course: `smartrain learn` with 17 lessons, Operator/Engineer tracks, illustrated theory,
+  CLI checks, and a local browser helper.
 - Additional tools: `queue`, `registry`, `dataset` (`report`, `rename`, `convert`), `model`, `normalize-data-yaml`, `migrate`, `migrate-models`, `clearml-upload`, `plot`, `sahi`, `heatmap`, `orient`, `rotate`, `vis`, `deps`.
 - Internal package layout is being cleaned up from a flat root into domain folders:
   - `smartrain/providers/*` for provider CLI/index/state internals
@@ -80,12 +112,12 @@ Run artifact layout:
 
 Current documentation is organized into sections in `docs/`:
 
-- [Documentation navigation](docs/index.md)
-- [Getting started and core workflows](docs/getting-started/quickstart.md)
-- [CLI guide](docs/cli/overview.md)
-- [Inference JSON/artifact contract](docs/cli/inference.md)
-- [API and format reference](docs/reference/api.md)
-- [Architecture and diagrams](docs/development/architecture.md)
+- [Documentation navigation](https://github.com/aicommunity/SmarTrain/blob/main/docs/index.md)
+- [Getting started and core workflows](https://github.com/aicommunity/SmarTrain/blob/main/docs/getting-started/quickstart.md)
+- [CLI guide](https://github.com/aicommunity/SmarTrain/blob/main/docs/cli/overview.md)
+- [Inference JSON/artifact contract](https://github.com/aicommunity/SmarTrain/blob/main/docs/cli/inference.md)
+- [API and format reference](https://github.com/aicommunity/SmarTrain/blob/main/docs/reference/api.md)
+- [Architecture and diagrams](https://github.com/aicommunity/SmarTrain/blob/main/docs/development/architecture.md)
 
 ## Testing
 

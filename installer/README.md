@@ -72,14 +72,17 @@ powershell.exe -NoProfile -File installer/tests/action_policy_smoke.ps1 `
   -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe `
   -ScratchDirectory verification-artifacts/windows-installer
 
+$releaseVersion = python installer/build/version.py
+$fullSetup = "installer/dist/SmarTrainSetup-$releaseVersion-x64-full.exe"
+
 powershell.exe -NoProfile -File installer/tests/repair_lifecycle_smoke.ps1 `
-  -SetupPath installer/dist/SmarTrainSetup-0.0.7-x64-full.exe `
+  -SetupPath $fullSetup `
   -FullBundleDirectory installer/dist `
   -ScratchDirectory S:\ `
   -BasePython "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
 
 powershell.exe -NoProfile -File installer/tests/full_offline_smoke.ps1 `
-  -SetupPath installer/dist/SmarTrainSetup-0.0.7-x64-full.exe `
+  -SetupPath $fullSetup `
   -FullBundleDirectory installer/dist `
   -ScratchDirectory S:\
 ```
