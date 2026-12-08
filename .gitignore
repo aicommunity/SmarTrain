@@ -6,6 +6,10 @@ __pycache__
 *.csv
 *.pt
 *.onnx
+# Committed, licensed Learn reference checkpoint and its small course evidence.
+!smartrain/courses/assets/learn_reference/checkpoint/*.pt
+!smartrain/courses/assets/learn_reference/examples/*.jpg
+!smartrain/courses/assets/learn_reference/training/reference/*.csv
 *.egg-info/
 tmp/
 tmp_merge_check/
