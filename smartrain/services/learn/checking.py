@@ -433,6 +433,77 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                 or expected_name not in (datasets_summary.get("added") or [])):
             return False, f"Сводка scan не показывает добавление набора {expected_name}"
         return True, f"Индекс, исходник, {entry['elements_count']} кадров и паспорт {expected_name} сверены"
+    if kind == "training_run_image_size":
+        expected = int(check.get("expected"))
+        pattern = str(check.get("pattern") or "runs/**/training_metadata.json")
+        metadata_paths = [path for path in _glob_paths(project, pattern) if path.is_file()]
+        if not metadata_paths:
+            return False, f"Не найден свежий training_metadata.json по шаблону {pattern}"
+        diagnostics = []
+        for metadata_path in metadata_paths:
+            relative = metadata_path.relative_to(project).as_posix()
+            try:
+                metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                diagnostics.append(f"{relative}: невозможно прочитать metadata ({exc})")
+                continue
+            if not isinstance(metadata, dict):
+                diagnostics.append(f"{relative}: metadata должна содержать JSON-объект")
+                continue
+            status_data = metadata.get("status")
+            training_status = status_data.get("training") if isinstance(status_data, dict) else {}
+            training_status = training_status if isinstance(training_status, dict) else {}
+            if training_status.get("success") is not True:
+                diagnostics.append(f"{relative}: обучение не отмечено как успешное")
+                continue
+            training_info = metadata.get("training_info")
+            training_info = training_info if isinstance(training_info, dict) else {}
+            hyperparameters = training_info.get("hyperparameters")
+            hyperparameters = hyperparameters if isinstance(hyperparameters, dict) else {}
+            recorded_size = hyperparameters.get("image_size")
+            if recorded_size != expected:
+                diagnostics.append(
+                    f"{relative}: training_info.hyperparameters.image_size={recorded_size!r}; ожидается {expected}"
+                )
+                continue
+            train_summary = training_info.get("ultralytics_train")
+            train_summary = train_summary if isinstance(train_summary, dict) else {}
+            actual_size = train_summary.get("imgsz")
+            if actual_size != expected:
+                diagnostics.append(
+                    f"{relative}: training_info.ultralytics_train.imgsz={actual_size!r}; ожидается {expected}"
+                )
+                continue
+            args_paths = [
+                path for path in metadata_path.parent.rglob("args.yaml")
+                if path.is_file() and "tests" not in path.relative_to(metadata_path.parent).parts
+            ]
+            if not args_paths:
+                diagnostics.append(f"{relative}: рядом с run отсутствует args.yaml")
+                continue
+            args_match = None
+            args_error = None
+            for args_path in args_paths:
+                try:
+                    args_data = yaml.safe_load(args_path.read_text(encoding="utf-8")) or {}
+                except (OSError, yaml.YAMLError) as exc:
+                    args_error = f"{args_path.relative_to(project).as_posix()}: {exc}"
+                    continue
+                if args_data.get("imgsz") == expected:
+                    args_match = args_path
+                    break
+                args_error = (
+                    f"{args_path.relative_to(project).as_posix()}: imgsz={args_data.get('imgsz')!r}; "
+                    f"ожидается {expected}"
+                )
+            if args_match is None:
+                diagnostics.append(args_error or f"{relative}: не удалось подтвердить imgsz в args.yaml")
+                continue
+            return True, (
+                f"{relative}: размер {expected} подтверждён в metadata, параметрах Ultralytics и "
+                f"{args_match.relative_to(project).as_posix()}"
+            )
+        return False, diagnostics[0] if diagnostics else f"Нет успешного run с imgsz={expected}"
     if kind == "merge_class_contract":
         expected_classes = [str(value) for value in check.get("expected_classes") or []]
         script_rel = str(check.get("script") or "setup_and_merge.py")

@@ -29,6 +29,38 @@ def test_json_metric_contract_rejects_non_finite_and_out_of_range_values(tmp_pat
     assert _evaluate_static(list_condition, tmp_path, {})[0]
 
 
+def test_training_run_image_size_requires_consistent_metadata_and_ultralytics_args(tmp_path) -> None:
+    from smartrain.services.learn.checking import _evaluate_static
+
+    run = tmp_path / "runs" / "detect" / "train"
+    run.mkdir(parents=True)
+    (run / "training_metadata.json").write_text(json.dumps({
+        "status": {"training": {"success": True}},
+        "training_info": {
+            "hyperparameters": {"image_size": 96},
+            "ultralytics_train": {"imgsz": 96},
+        },
+    }), encoding="utf-8")
+    (run / "args.yaml").write_text("imgsz: 96\nepochs: 1\n", encoding="utf-8")
+    condition = {"kind": "training_run_image_size", "expected": 96}
+
+    ok, detail = _evaluate_static(condition, tmp_path, {})
+    assert ok and "metadata" in detail and "args.yaml" in detail
+
+    metadata_path = run / "training_metadata.json"
+    payload = json.loads(metadata_path.read_text(encoding="utf-8"))
+    payload["training_info"]["ultralytics_train"]["imgsz"] = 64
+    metadata_path.write_text(json.dumps(payload), encoding="utf-8")
+    ok, detail = _evaluate_static(condition, tmp_path, {})
+    assert not ok and "ultralytics_train.imgsz=64" in detail
+
+    payload["training_info"]["ultralytics_train"]["imgsz"] = 96
+    metadata_path.write_text(json.dumps(payload), encoding="utf-8")
+    (run / "args.yaml").write_text("imgsz: 64\nepochs: 1\n", encoding="utf-8")
+    ok, detail = _evaluate_static(condition, tmp_path, {})
+    assert not ok and "imgsz=64" in detail
+
+
 def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tmp_path) -> None:
     from smartrain.services.learn.checking import _evaluate_static
 

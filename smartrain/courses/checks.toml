@@ -383,7 +383,7 @@ success = "Набор пересобран только с классом vest; 
 
 [[checks]]
 id = "st_04_train_cli_practice"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
@@ -391,21 +391,22 @@ device = "auto"
 expect_files = ["runs/**/training_metadata.json", "runs/**/*.pt"]
 conditions = [
   { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
+  { kind = "training_run_image_size", expected = 64 },
   { kind = "stdout_contains", expected = "LEARN_IMG_SIZE=64" },
 ]
 success = "CLI train создал metadata."
 
 [[checks]]
 id = "st_04_train_cli_transfer"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
-script_args = ["--img-size", "96"]
 timeout_sec = 1200
 device = "auto"
 expect_files = ["runs/**/training_metadata.json", "runs/**/*.pt"]
 conditions = [
   { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
+  { kind = "training_run_image_size", expected = 96 },
   { kind = "stdout_contains", expected = "LEARN_IMG_SIZE=96" },
 ]
 success = "CLI обучение завершилось и сохранило metadata."

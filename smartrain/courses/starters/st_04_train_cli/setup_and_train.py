@@ -33,7 +33,7 @@ def successful_training_run(root: Path) -> bool:
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-# ИЗМЕНИТЬ: сравните размер входного изображения для обучения.
+# ИЗМЕНИТЬ: для переноса задайте 96 вместо базового значения 64.
 parser.add_argument("--img-size", type=int, default=64)
 args = parser.parse_args()
 os.environ["SMART_TRAIN_WORKSPACE"] = str(root)

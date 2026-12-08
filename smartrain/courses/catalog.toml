@@ -247,12 +247,12 @@ source = "smartrain/st_04_train_cli.md"
 starter = "starters/st_04_train_cli"
 task = "st_04_train_cli_practice"
 transfer_task = "st_04_train_cli_transfer"
-transfer_prompt = "Обучите модель с --img-size 96 и сравните два каталога запуска и их training_metadata.json."
+transfer_prompt = "Измените в setup_and_train.py размер с 64 на 96, выполните новый запуск и сравните его args.yaml и training_metadata.json."
 skills = ["st_train"]
 operator_intro = "Запустите короткое обучение (train -y) на демо-датасете."
 engineer_intro = "Сравните с нативным Ultralytics train."
 self_check = "st_04_train_cli_self"
-version = 2
+version = 3
 project = { interaction = "code", default_file = "setup_and_train.py", editable_files = ["setup_and_train.py"], run = { kind = "python", target = "setup_and_train.py" }, artifact_patterns = ["runs/**/training_metadata.json"], first_step = "Запустите короткое обучение через CLI SmarTrain.", result_location = "Журнал покажет команды; training_metadata.json появится в runs/.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets", "runs"] }
 
 [[units]]
