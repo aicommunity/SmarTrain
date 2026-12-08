@@ -11,7 +11,7 @@
   const lineNumbers = $("line-numbers");
   let activeTrack = "operator", currentId = null, currentUnit = null, currentPath = "";
   let editorBaseline = "", codeMeta = { sha256: "", editable: false, path: "" }, activeJob = null;
-  let activeJobKind = null, activeJobState = null;
+  let activeJobKind = null, activeJobState = null, actionPending = false;
   let loadSequence = 0, pollTimer = null, currentConflict = null, imageUrls = [];
 
   async function api(path, opts = {}) {
@@ -37,6 +37,43 @@
     const state = $("save-state");
     state.textContent = value;
     state.className = `save-state${value === "Есть изменения" ? " dirty" : value === "Сохранено" ? " saved" : ""}`;
+  }
+
+  function isJobBusy() { return actionPending || ["queued", "running"].includes(activeJobState); }
+  function updateActionAvailability() {
+    const busy = isJobBusy();
+    $("btn-save").disabled = busy || !codeMeta.editable || !isDirty();
+    ["btn-run", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
+    ["btn-new-attempt", "btn-open-folder", "btn-open-editor"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden || !currentUnit || currentUnit.interaction === "quiz"; });
+    $("btn-hint").disabled = busy || $("btn-hint").hidden || !currentUnit || currentUnit.hints_revealed >= currentUnit.hints_total;
+    $("btn-load-disk").disabled = busy || $("conflict-panel").hidden;
+    $("btn-branch-draft").disabled = busy || $("conflict-panel").hidden;
+    $("file-select").disabled = busy || $("file-select").options.length < 2;
+    editor.readOnly = busy || !codeMeta.editable;
+    trackInputs.forEach((input) => { input.disabled = busy; });
+    $("btn-stop").disabled = !["queued", "running"].includes(activeJobState);
+    $("stdin-value").disabled = !(activeJobKind === "run" && activeJobState === "running");
+    const submit = $("stdin-form").querySelector('button[type="submit"]');
+    if (submit) submit.disabled = !(activeJobKind === "run" && activeJobState === "running");
+  }
+
+  function setExternalStatus(message, state = "") {
+    const status = $("external-action-status");
+    status.textContent = message || "";
+    status.className = `action-status${state ? ` ${state}` : ""}`;
+  }
+
+  function setJobSummary(message, state = "neutral") {
+    const summary = $("job-summary");
+    summary.textContent = message;
+    summary.className = `job-summary ${state}`;
+  }
+
+  async function withActionLock(action) {
+    if (isJobBusy()) return;
+    actionPending = true; updateActionAvailability();
+    try { await action(); }
+    finally { actionPending = false; updateActionAvailability(); }
   }
 
   function selectTrack(track) { trackInputs.forEach((input) => { input.checked = input.value === track; }); }
@@ -225,9 +262,31 @@
   }
 
   function renderEditorLines() {
-    const count = Math.max(1, editor.value.split("\n").length);
-    lineNumbers.textContent = Array.from({ length: count }, (_, i) => String(i + 1)).join("\n");
-    lineNumbers.scrollTop = editor.scrollTop;
+    const lines = editor.value.split(/\r?\n/), gutter = document.createDocumentFragment();
+    const overlay = document.createDocumentFragment(), highlighted = new Set();
+    // JS \b is ASCII-oriented; match Russian marker words directly.
+    const marker = /(?:ИЗМЕНИТЬ|НАСТРОИТЬ|ЗАМЕНИТЬ|УКАЖИТЕ|TODO)/i;
+    const isComment = (line) => /^(?:#|\/\/|\/\*|\*|<!--)/.test(line.trim());
+    lines.forEach((line, index) => {
+      if (!marker.test(line)) return;
+      if (isComment(line) && line.indexOf(marker.exec(line)[0]) > line.search(/\S/)) {
+        for (let next = index + 1; next < lines.length; next += 1) {
+          if (!lines[next].trim() || isComment(lines[next])) continue;
+          highlighted.add(next); break;
+        }
+      } else highlighted.add(index);
+    });
+    lines.forEach((line, index) => {
+      const number = document.createElement("span"); number.textContent = String(index + 1);
+      const source = document.createElement("span"); source.textContent = line || "\u200b";
+      if (highlighted.has(index)) {
+        number.className = "target-line"; number.title = "Строка, которую нужно изменить для задания";
+        source.className = "target-line";
+      }
+      gutter.append(number); overlay.append(source);
+    });
+    lineNumbers.replaceChildren(gutter); $("editor-highlights").replaceChildren(overlay);
+    lineNumbers.scrollTop = editor.scrollTop; $("editor-highlights").scrollTop = editor.scrollTop;
   }
   function isDirty() { return Boolean(codeMeta.editable && editor.value !== editorBaseline); }
   function phaseLabel(unit, dirty = false) {
@@ -239,6 +298,7 @@
   function updateDirty() {
     setSaveState(isDirty() ? "Есть изменения" : codeMeta.editable ? "Сохранено" : "Без редактора");
     if (currentUnit) $("phase-badge").textContent = phaseLabel(currentUnit, isDirty());
+    updateActionAvailability();
   }
 
   async function loadCode(path = null) {
@@ -251,7 +311,7 @@
       const option = document.createElement("option"); option.value = item.path; option.textContent = item.path;
       option.selected = item.path === currentPath; select.append(option);
     });
-    $("file-select").disabled = select.options.length < 2; renderEditorLines(); updateDirty();
+    $("file-select").disabled = select.options.length < 2; renderEditorLines(); updateDirty(); updateActionAvailability();
   }
 
   async function openUnit(id, track = activeTrack, { focusTask = false } = {}) {
@@ -281,13 +341,14 @@
     else await loadCode();
     setFeedback(unit.phase === "transfer" ? "Практика пройдена. Подтвердите навык на новом варианте." : "Начните с текущего задания.");
     await refreshCatalog();
+    setExternalStatus("");
     if (focusTask) {
-      document.querySelector(".task-card").scrollIntoView({ block: "start", behavior: "smooth" });
       $("btn-check-quiz").focus({ preventScroll: true });
     } else {
       titleEl.setAttribute("tabindex", "-1"); titleEl.focus({ preventScroll: true });
       document.querySelector("#lesson").scrollIntoView({ block: "start", behavior: "smooth" });
     }
+    updateActionAvailability();
   }
 
   async function saveCode({ allowConflict = false } = {}) {
@@ -310,6 +371,7 @@
         currentConflict = error.data; $("conflict-panel").hidden = false;
         $("conflict-message").textContent = `На диске сохранена другая версия файла «${error.data.path}». Черновик в редакторе оставлен без изменений.`;
         setSaveState("Конфликт сохранения");
+        updateActionAvailability();
         if (allowConflict) return false;
       }
       throw error;
@@ -338,7 +400,7 @@
   }
 
   async function switchTrack(nextTrack) {
-    if (nextTrack === activeTrack) return;
+    if (nextTrack === activeTrack || isJobBusy()) return;
     const previousTrack = activeTrack;
     try {
       if (!await prepareAction()) { selectTrack(previousTrack); return; }
@@ -364,21 +426,30 @@
 
   async function startJob(kind) {
     if (!currentId) return;
-    if (!await prepareAction()) return;
-    setFeedback(kind === "check" ? "Проверка запущена…" : "Программа запускается…");
-    const body = { kind, id: currentId, track: activeTrack };
-    if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(); }
-    const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
-    activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state;
-    localStorage.setItem("smartrain-learn-active-job", activeJob);
-    renderJob(job);
-    if (currentUnit.interaction !== "quiz") showResultTab("output");
-    pollJob(activeJob);
+    await withActionLock(async () => {
+      if (!await prepareAction()) return;
+      setFeedback(kind === "check" ? "Проверка запущена…" : "Программа запускается…");
+      const body = { kind, id: currentId, track: activeTrack };
+      if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(); }
+      const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+      activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state;
+      localStorage.setItem("smartrain-learn-active-job", activeJob);
+      renderJob(job);
+      if (currentUnit.interaction !== "quiz") {
+        showResultTab("output");
+        $("results-card").scrollIntoView({ block: "start", behavior: "smooth" });
+      }
+      pollJob(activeJob);
+    });
   }
 
   function renderJob(job) {
     activeJobKind = job.kind; activeJobState = job.state;
-    $("job-state").textContent = `${job.state}${job.phase ? ` · ${job.phase}` : ""}`;
+    const stateNames = { queued: "В очереди", running: "Выполняется", passed: "Успешно", failed: "Не пройдено", error: "Ошибка", timeout: "Превышено время", cancelled: "Остановлено", skipped: "Пропущено" };
+    const stateLabel = job.state === "passed"
+      ? (job.result && job.result.stale ? "Результат устарел" : job.kind === "run" ? "Запуск завершён" : "Проверка пройдена")
+      : stateNames[job.state] || job.state;
+    $("job-state").textContent = `${stateLabel}${job.phase ? ` · ${job.phase === "transfer" ? "новый вариант" : "практика"}` : ""}`;
     $("job-context").textContent = [job.unit_id, job.track, job.attempt_id, job.job_id].filter(Boolean).join(" · ");
     const started = Number(job.started_at || job.created_at || 0), finished = Number(job.finished_at || Date.now() / 1000);
     const seconds = started ? Math.max(0, Math.round(finished - started)) : null;
@@ -397,7 +468,35 @@
     document.querySelector(".results-card").classList.toggle("quiz-result-mode", isQuiz);
     logEl.textContent = isQuiz ? "" : (job.log || (job.detail || "Ожидание вывода…"));
     $("stdin-form").hidden = !(job.kind === "run" && job.state === "running");
-    $("btn-check-quiz").disabled = isQuiz && ["queued", "running"].includes(job.state);
+    const result = job.result || {};
+    let summary = ""; let summaryState = "neutral";
+    if (["queued", "running"].includes(job.state)) {
+      summaryState = "running";
+      summary = job.kind === "check" ? "Проверяем задание. Дождитесь результата ниже." : "Программа запущена. Успешный запуск сам по себе ещё не подтверждает урок.";
+    } else if (job.state === "passed" && result.stale) {
+      summaryState = "failed"; summary = "Проверка завершилась для старой версии файлов. Сохраните изменения и проверьте задание повторно.";
+    } else if (job.state === "passed" && job.kind === "run") {
+      summaryState = "neutral"; summary = "Программа завершилась без ошибки. Чтобы подтвердить урок, нажмите «Проверить задание».";
+    } else if (job.state === "passed" && job.kind === "check") {
+      summaryState = "passed";
+      if (result.kind === "quiz") {
+        summary = `Квиз по уроку «${job.unit_id || ""}» пройден. Ответы и пояснения сохранены в карточке вопросов.`;
+      } else if (job.phase === "practice" && job.unit_id === currentId && job.track === activeTrack && currentUnit && currentUnit.has_transfer) {
+        summary = "Практика пройдена. После проверки новое условие появится в карточке задания. Навык подтвердится после него.";
+      } else if (job.phase === "transfer" || job.unit_id === currentId && currentUnit && !currentUnit.has_transfer) {
+        summary = "Задание пройдено. Навык подтверждён.";
+      } else {
+        summary = `Проверка урока «${job.unit_id || ""}» пройдена. Результат сохранён для указанного урока и попытки.`;
+      }
+    } else if (job.state === "skipped") {
+      summary = "Проверка пропущена и не засчитывается. Посмотрите причину в журнале.";
+    } else if (job.state === "cancelled") {
+      summaryState = "failed"; summary = "Задание остановлено. Прогресс не изменён.";
+    } else {
+      summaryState = "failed";
+      summary = job.detail || result.message || result.detail || (job.state === "failed" ? "Условие задания не выполнено. Подробности и диагностика — в журнале ниже." : `Задание завершилось со статусом «${stateNames[job.state] || job.state}». Подробности — в журнале.`);
+    }
+    setJobSummary(summary, summaryState);
     if (isQuiz) {
       if (["queued", "running"].includes(job.state) && !quizEl.querySelector(".quiz-outcome.running")) {
         showQuizNotice("Проверяем все три ответа…", "running");
@@ -407,6 +506,18 @@
         renderQuizOutcome(job.result);
       }
     }
+    updateActionAvailability();
+  }
+
+  async function refreshCurrentUnitAfterCheck() {
+    const previousPhase = currentUnit && currentUnit.phase;
+    const unit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
+    currentUnit = unit;
+    $("phase-badge").textContent = phaseLabel(unit, isDirty());
+    $("task-title").textContent = unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
+    assignmentEl.textContent = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
+    renderHints(unit);
+    return previousPhase !== unit.phase;
   }
 
   function renderDiagnostics(items) {
@@ -443,25 +554,32 @@
         const isQuiz = job.kind === "check" && job.unit_id === currentId && job.track === activeTrack
           && (result.kind === "quiz" || currentUnit && currentUnit.interaction === "quiz");
         if (!isQuiz) setFeedback(job.state === "passed" ? (result.success || result.detail || "Задание пройдено") : (job.detail || result.detail || `Итог: ${job.state}`), !["passed", "skipped"].includes(job.state));
+        let phaseChanged = false;
         if (job.kind === "check") {
           await refreshCatalog();
           if (job.unit_id === currentId && job.track === activeTrack && isQuiz) {
             if (job.state === "passed" && job.phase === "practice" && currentUnit.has_transfer) {
               await openUnit(currentId, activeTrack, { focusTask: true });
-            } else if (job.state === "passed") {
-              currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
-              $("phase-badge").textContent = phaseLabel(currentUnit);
             }
           } else if (job.state === "passed" && job.unit_id === currentId && job.track === activeTrack) {
-            await openUnit(currentId, activeTrack);
+            phaseChanged = await refreshCurrentUnitAfterCheck();
           }
+        }
+        if (phaseChanged) {
+          setJobSummary("Практика пройдена. Новый вариант готов в карточке задания; после его проверки навык будет подтверждён.", "passed");
+          const note = document.createElement("span");
+          note.textContent = " Новое условие обновлено выше. ";
+          const jump = document.createElement("button"); jump.type = "button"; jump.className = "secondary";
+          jump.textContent = "Показать новое задание";
+          jump.addEventListener("click", () => document.querySelector(".task-card").scrollIntoView({ block: "start", behavior: "smooth" }));
+          $("job-summary").append(note, jump);
         }
         if (!isQuiz) await refreshResultFiles(jobId);
       } catch (error) {
         $("job-state").textContent = "Переподключение";
         const message = `Сервис недоступен: ${error.message}. Если сервис перезапускался, обновите вкладку.`;
         if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
-        else setFeedback(message, true);
+        else { setFeedback(message, true); setJobSummary(message, "failed"); }
         pollTimer = setTimeout(poll, 1500);
       }
     }
@@ -550,7 +668,7 @@
   function showError(error) {
     const message = error.message || String(error);
     if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
-    else setFeedback(message, true);
+    else { setFeedback(message, true); setJobSummary(message, "failed"); }
   }
 
   async function initialize() {
@@ -565,7 +683,7 @@
     if (jobId) { activeJob = jobId; const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`); renderJob(job); if (["queued", "running"].includes(job.state)) pollJob(jobId); else if (!(job.result && job.result.kind === "quiz")) await refreshResultFiles(jobId); }
   }
 
-  $("btn-save").addEventListener("click", () => saveCode().catch(showError));
+  $("btn-save").addEventListener("click", () => withActionLock(() => saveCode()).catch(showError));
   quizEl.addEventListener("change", (event) => {
     if (event.target.matches('input[type="radio"]')) {
       event.target.closest("fieldset")?.querySelector(".quiz-feedback")?.remove();
@@ -575,27 +693,37 @@
   $("btn-run").addEventListener("click", () => startJob("run").catch(showError));
   $("btn-check").addEventListener("click", () => startJob("check").catch(showError));
   $("btn-check-quiz").addEventListener("click", () => startJob("check").catch(showError));
-  $("btn-stop").addEventListener("click", async () => { if (!activeJob) return; try { const job = await api(`/api/jobs/${encodeURIComponent(activeJob)}/cancel`, { method: "POST", body: "{}" }); renderJob(job); } catch (error) { showError(error); } });
-  $("btn-hint").addEventListener("click", async () => {
+  $("btn-stop").addEventListener("click", async () => { if (!activeJob || !["queued", "running"].includes(activeJobState)) return; $("btn-stop").disabled = true; try { const job = await api(`/api/jobs/${encodeURIComponent(activeJob)}/cancel`, { method: "POST", body: "{}" }); renderJob(job); } catch (error) { showError(error); } finally { updateActionAvailability(); } });
+  $("btn-hint").addEventListener("click", async () => withActionLock(async () => {
     try { await saveCode({ allowConflict: true }); if (currentConflict) return;
       await api("/api/hint", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) });
       currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`); renderHints(currentUnit);
     } catch (error) { showError(error); }
-  });
-  $("btn-open-folder").addEventListener("click", async () => { try { if (await prepareAction()) await api("/api/project/open", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) }); } catch (error) { showError(error); } });
-  $("btn-open-editor").addEventListener("click", async () => { try { if (await prepareAction()) await api("/api/open", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, path: currentPath }) }); } catch (error) { showError(error); } });
-  $("btn-new-attempt").addEventListener("click", async () => { try { if (await prepareAction()) { await api("/api/new-attempt", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) }); await openUnit(currentId, activeTrack); } } catch (error) { showError(error); } });
-  $("btn-load-disk").addEventListener("click", () => chooseDiskVersion().catch(showError));
-  $("btn-branch-draft").addEventListener("click", () => branchDraft().catch(showError));
-  $("file-select").addEventListener("change", async (event) => { try { if (await prepareAction()) await loadCode(event.target.value); } catch (error) { showError(error); } });
+  }));
+  $("btn-open-folder").addEventListener("click", () => withActionLock(async () => {
+    if (!await prepareAction()) return;
+    const result = await api("/api/project/open", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) });
+    setExternalStatus(result.foreground === false
+      ? `Папка открыта, но Windows не вывел её поверх браузера. Переключитесь в Проводник через Alt+Tab. Путь: ${result.path}`
+      : `Папка проекта открыта в Проводнике: ${result.path}`, result.foreground === false ? "" : "success");
+  }).catch((error) => { showError(error); setExternalStatus(error.message, "error"); }));
+  $("btn-open-editor").addEventListener("click", () => withActionLock(async () => {
+    if (!await prepareAction()) return;
+    const result = await api("/api/open", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, path: currentPath }) });
+    setExternalStatus(`Файл открыт в ${result.editor}: ${result.path}`, "success");
+  }).catch((error) => { showError(error); setExternalStatus(error.message, "error"); }));
+  $("btn-new-attempt").addEventListener("click", () => withActionLock(async () => { if (await prepareAction()) { await api("/api/new-attempt", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) }); await openUnit(currentId, activeTrack); } }).catch(showError));
+  $("btn-load-disk").addEventListener("click", () => withActionLock(chooseDiskVersion).catch(showError));
+  $("btn-branch-draft").addEventListener("click", () => withActionLock(branchDraft).catch(showError));
+  $("file-select").addEventListener("change", (event) => withActionLock(async () => { if (await prepareAction()) await loadCode(event.target.value); }).catch(showError));
   $("stdin-form").addEventListener("submit", async (event) => { event.preventDefault(); if (!activeJob || activeJobKind !== "run" || activeJobState !== "running" || $("stdin-form").hidden) return; try { await api(`/api/jobs/${encodeURIComponent(activeJob)}/input`, { method: "POST", body: JSON.stringify({ value: $("stdin-value").value }) }); $("stdin-value").value = ""; } catch (error) { showError(error); } });
   document.querySelectorAll("[data-result-tab]").forEach((button) => button.addEventListener("click", () => showResultTab(button.dataset.resultTab)));
   trackInputs.forEach((input) => input.addEventListener("change", () => { if (input.checked) switchTrack(input.value); }));
   editor.addEventListener("input", () => { renderEditorLines(); updateDirty(); });
-  editor.addEventListener("scroll", () => { lineNumbers.scrollTop = editor.scrollTop; });
+  editor.addEventListener("scroll", () => { lineNumbers.scrollTop = editor.scrollTop; $("editor-highlights").scrollTop = editor.scrollTop; });
   editor.addEventListener("keydown", (event) => {
     if (event.key === "Tab" && !editor.readOnly) { event.preventDefault(); const start = editor.selectionStart, end = editor.selectionEnd; editor.setRangeText("    ", start, end, "end"); editor.dispatchEvent(new Event("input")); }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); saveCode().catch(showError); }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); if (!isJobBusy()) withActionLock(() => saveCode()).catch(showError); }
   });
   window.addEventListener("beforeunload", (event) => { if (isDirty()) { event.preventDefault(); event.returnValue = ""; } });
   initialize().catch(showError);

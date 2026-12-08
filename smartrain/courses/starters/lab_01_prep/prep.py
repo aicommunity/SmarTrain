@@ -1,3 +1,5 @@
+"""Создайте подготовленную копию датасета и сохраните отчёт balance."""
+
 import os
 import subprocess
 import sys
@@ -12,9 +14,10 @@ os.environ["SMART_TRAIN_FORCE_NON_INTERACTIVE"] = "1"
 deploy_workspace(str(root))
 seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
 
+# Сначала сканируем исходник, затем создаём сбалансированный набор для эксперимента.
 for args in (
     ["scan"],
-    ["balance", "--dataset", "learn_demo", "--strategy", "copy", "--output-name", "prep_demo",
+    ["balance", "--dataset", "learn_demo", "--strategy", "copy", "--output-name", "prep_demo",  # ИЗМЕНИТЬ: выберите стратегию и имя результата
      "--emit-balance-report", "--seed", "23"],
 ):
     command = [sys.executable, "-m", "smartrain", *args]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -102,8 +103,15 @@ def _copy_starter(starter_rel: str, dest: Path) -> None:
 
             write_yolo_split_dataset(dest, name="dataset")
             (dest / "dataset" / "data.yaml").write_text(
-                "path: REPLACE_ME\ntrain: train/images\nval: broken/images\ntest: test/images\n"
-                "nc: 2\nnames:\n  - class_0\n  - class_1\n", encoding="utf-8"
+                "# Путь считается от папки с этим файлом: укажите текущую папку точкой.\n"
+                "path: REPLACE_ME # ИЗМЕНИТЬ: замените на .\n"
+                "train: train/images\n"
+                "val: broken/images # ИЗМЕНИТЬ: укажите val/images\n"
+                "test: test/images\n"
+                "nc: 2\n"
+                "names:\n"
+                "  - class_0 # ИЗМЕНИТЬ: укажите понятное имя первого класса\n"
+                "  - class_1 # ИЗМЕНИТЬ: укажите понятное имя второго класса\n", encoding="utf-8"
             )
         return
     raise LearningError(f"starter not found: {starter_rel}")
@@ -537,9 +545,12 @@ class LearningWorkspace:
         folder = self.create_project(ident, track)
         if os.name == "nt":
             try:
-                os.startfile(str(folder))  # type: ignore[attr-defined]
+                explorer = Path(os.environ.get("WINDIR", "C:\\Windows")) / "explorer.exe"
+                process = subprocess.Popen([str(explorer), "/n", str(folder)],
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except OSError as exc:
                 raise LearningError(f"Не удалось открыть папку проекта: {exc}") from exc
+            foreground = self._focus_explorer_window(folder, process.pid)
         else:
             if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or sys.platform == "darwin"):
                 raise LearningError("Нет графического сеанса для файлового менеджера; продолжайте работу в браузерном редакторе.")
@@ -548,7 +559,66 @@ class LearningWorkspace:
                 subprocess.Popen([opener, str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except OSError as exc:
                 raise LearningError(f"Не удалось открыть папку проекта: {exc}") from exc
-        return {"path": str(folder), "opened": True}
+            foreground = True
+        return {"path": str(folder), "opened": True, "foreground": foreground}
+
+    @staticmethod
+    def _focus_explorer_window(folder: Path, process_id: int) -> bool:
+        """Ask Windows to foreground the Explorer window opened for this project."""
+        if os.name != "nt":
+            return True
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            enum_callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+            user32.EnumWindows.argtypes = [enum_callback, wintypes.LPARAM]
+            user32.EnumWindows.restype = wintypes.BOOL
+            user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+            user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+            user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+            user32.GetWindowTextLengthW.restype = ctypes.c_int
+            user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+            user32.GetWindowTextW.restype = ctypes.c_int
+            user32.IsWindowVisible.argtypes = [wintypes.HWND]
+            user32.IsWindowVisible.restype = wintypes.BOOL
+            user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+            user32.ShowWindow.restype = wintypes.BOOL
+            user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+            user32.SetForegroundWindow.restype = wintypes.BOOL
+            user32.GetForegroundWindow.restype = wintypes.HWND
+            matches: list[int] = []
+
+            def collect(hwnd: int, _lparam: int) -> bool:
+                owner = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+                title_length = user32.GetWindowTextLengthW(hwnd)
+                title = ctypes.create_unicode_buffer(title_length + 1)
+                user32.GetWindowTextW(hwnd, title, len(title))
+                if user32.IsWindowVisible(hwnd) and (
+                    owner.value == process_id or folder.name.casefold() in title.value.casefold()
+                ):
+                    matches.append(hwnd)
+                return True
+
+            callback = enum_callback(collect)
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline:
+                matches.clear()
+                user32.EnumWindows(callback, 0)
+                if matches:
+                    hwnd = matches[0]
+                    # Restore a minimized Explorer window before asking Windows to
+                    # bring it forward. Foreground activation can still be denied
+                    # by Windows' foreground-lock policy.
+                    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                    user32.SetForegroundWindow(hwnd)
+                    return user32.GetForegroundWindow() == hwnd
+                time.sleep(0.1)
+        except (AttributeError, OSError, ValueError):
+            return False
+        return False
 
     def open_external_file(self, ident: str, track: str | None = None, rel: str | None = None) -> dict[str, Any]:
         info = self.read_code(ident, track, rel)
@@ -570,28 +640,78 @@ class LearningWorkspace:
                     argv = [item.replace("{file}", info["path"]) for item in custom]
             except (OSError, ValueError):
                 raise LearningError(f"Не удалось прочитать настройки редактора: {settings}")
-        if editor == "idle":
-            candidates = [[sys.executable, "-m", "idlelib", info["path"]]]
-        elif argv:
-            candidates = [argv]
+        candidates: list[tuple[list[str], str]] = []
+        if argv:
+            candidates.append((argv, Path(argv[0]).name or "настроенный редактор"))
+        elif editor == "idle":
+            if self._idle_available():
+                candidates.append(([sys.executable, "-m", "idlelib", info["path"]], "IDLE"))
         else:
-            candidates = []
-            if editor == "auto" and shutil.which("code"):
-                candidates.append(["code", "--reuse-window", info["path"]])
-            if Path(info["path"]).suffix.lower() == ".py":
-                candidates.append([sys.executable, "-m", "idlelib", info["path"]])
+            if editor == "auto":
+                candidates.extend((command, "Visual Studio Code") for command in self._vscode_commands(info["path"]))
+            if Path(info["path"]).suffix.lower() == ".py" and self._idle_available():
+                candidates.append(([sys.executable, "-m", "idlelib", info["path"]], "IDLE"))
         if os.name != "nt" and sys.platform != "darwin" and not (
             os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
         ):
             raise LearningError(f"Нет графического сеанса для внешнего редактора. Файл доступен в браузере: {info['path']}")
-        for command in candidates:
+        failures: list[str] = []
+        for command, name in candidates:
             try:
-                subprocess.Popen(command, cwd=str(Path(info["path"]).parent),
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                return {"path": info["path"], "opened": True, "editor": command[0]}
-            except OSError:
+                process = subprocess.Popen(command, cwd=str(Path(info["path"]).parent),
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                time.sleep(0.15)
+                if process.poll() not in (None, 0):
+                    failures.append(f"{name} завершился с кодом {process.returncode}")
+                    continue
+                return {"path": info["path"], "opened": True, "editor": name,
+                        "command": command[0]}
+            except OSError as exc:
+                failures.append(str(exc))
                 continue
-        raise LearningError(f"Не найден внешний редактор. Настройте {settings} (editor = \"auto\" | \"idle\" или editor_argv = [\"редактор\", \"{{file}}\"]). Файл: {info['path']}")
+        detail = f" Причина: {'; '.join(failures)}." if failures else ""
+        raise LearningError(
+            f"Не удалось запустить внешний редактор.{detail} Настройте {settings} "
+            f"(editor = \"auto\" | \"idle\" или editor_argv = [\"редактор\", \"{{file}}\"]). "
+            f"Файл можно открыть из браузера: {info['path']}"
+        )
+
+    @staticmethod
+    def _idle_available() -> bool:
+        return importlib.util.find_spec("idlelib") is not None and importlib.util.find_spec("tkinter") is not None
+
+    @staticmethod
+    def _vscode_commands(file_path: str) -> list[tuple[list[str], str]]:
+        candidates: list[Path] = []
+        command = shutil.which("code.exe" if os.name == "nt" else "code")
+        if command:
+            resolved = Path(command)
+            if resolved.suffix.lower() == ".exe":
+                candidates.append(resolved)
+            elif os.name == "nt":
+                # The PATH entry is usually Code.cmd under <VS Code>/bin. Start
+                # Code.exe directly: launching a batch shim with Popen often
+                # flashes a console or returns before the editor actually opens.
+                candidates.extend((resolved.parent.parent / "Code.exe", resolved.parent / "Code.exe"))
+        if os.name == "nt":
+            roots = [
+                Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Microsoft VS Code",
+                Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Microsoft VS Code",
+                Path(os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")) / "Microsoft VS Code",
+                Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Microsoft VS Code Insiders",
+            ]
+            candidates.extend(root / "Code.exe" for root in roots)
+        result: list[tuple[list[str], str]] = []
+        seen: set[str] = set()
+        for executable in candidates:
+            key = str(executable).casefold()
+            if key in seen or not executable.is_file():
+                continue
+            seen.add(key)
+            result.append(([str(executable), "--reuse-window", file_path], executable.parent.name))
+        if os.name != "nt" and command:
+            result.append(([command, "--reuse-window", file_path], "Visual Studio Code"))
+        return result
 
     def run_check(
         self,

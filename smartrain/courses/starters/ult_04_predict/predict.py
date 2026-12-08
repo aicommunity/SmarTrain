@@ -5,6 +5,7 @@ from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
 
 parser = argparse.ArgumentParser()
+# ИЗМЕНИТЬ: conf — порог уверенности; меньший порог оставляет больше рамок.
 parser.add_argument("--conf", type=float, default=0.25)
 args = parser.parse_args()
 print(f"PREDICT_CONF={args.conf}")
@@ -29,6 +30,7 @@ if not weights.is_file():
     )
 model = YOLO(str(weights))
 source = ds / "train" / "images"
+# predict применяет готовый checkpoint к новым изображениям и сохраняет рамки.
 model.predict(
     source=str(source),
     conf=args.conf,

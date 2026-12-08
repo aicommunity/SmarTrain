@@ -1,8 +1,9 @@
-path: REPLACE_ME
+# Путь считается от папки с этим файлом: укажите текущую папку точкой.
+path: REPLACE_ME # ИЗМЕНИТЬ: замените на .
 train: train/images
-val: broken/images
+val: broken/images # ИЗМЕНИТЬ: укажите val/images
 test: test/images
 nc: 2
 names:
-  - helmet
-  - vest
+  - helmet # ИЗМЕНИТЬ: укажите имя первого класса своего датасета
+  - vest # ИЗМЕНИТЬ: укажите имя второго класса своего датасета

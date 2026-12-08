@@ -11,6 +11,7 @@ except ModuleNotFoundError as exc:
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 
 parser = argparse.ArgumentParser()
+# ИЗМЕНИТЬ: задайте размер входного изображения для экспортируемой модели.
 parser.add_argument("--imgsz", type=int, default=64)
 args = parser.parse_args()
 root = Path(__file__).resolve().parent
@@ -32,6 +33,7 @@ if not weights.is_file():
         exist_ok=True,
         verbose=False,
     )
+# Экспорт преобразует checkpoint в переносимый формат ONNX.
 model = YOLO(str(weights))
 print(f"EXPORT_IMGSZ={args.imgsz}")
 model.export(format="onnx", imgsz=args.imgsz)

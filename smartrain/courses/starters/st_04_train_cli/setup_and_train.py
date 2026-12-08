@@ -1,3 +1,5 @@
+"""Подготовьте данные и обучите модель через CLI SmarTrain."""
+
 import json
 import os
 import subprocess
@@ -31,10 +33,12 @@ def successful_training_run(root: Path) -> bool:
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
+# ИЗМЕНИТЬ: сравните размер входного изображения для обучения.
 parser.add_argument("--img-size", type=int, default=64)
 args = parser.parse_args()
 os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
 deploy_workspace(str(root))
+# Подготовьте данные и их индекс до запуска команды train.
 seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
 run_st(root, ["scan"])
 

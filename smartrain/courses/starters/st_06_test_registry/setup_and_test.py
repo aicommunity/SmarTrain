@@ -1,3 +1,5 @@
+"""Найдите успешный запуск, выполните тест модели и проверьте его метрики."""
+
 import json
 import os
 import subprocess
@@ -46,7 +48,7 @@ if not runs:
     raise RuntimeError("no successful training run with a model checkpoint is available for test")
 
 run_dir = runs[-1]
-run_st(root, ["test", "--run", str(run_dir), "--formats", "pt", "-y"])
+run_st(root, ["test", "--run", str(run_dir), "--formats", "pt", "-y"])  # НАСТРОИТЬ: выберите формат checkpoint
 metrics = list(run_dir.rglob("test_metrics*.csv"))
 if not metrics or not any(path.stat().st_size > 0 for path in metrics):
     raise RuntimeError("test completed without non-empty test_metrics CSV")

@@ -1,3 +1,5 @@
+"""Подготовьте обученный запуск и сформируйте таблицу его аналитики."""
+
 import json
 import os
 import subprocess
@@ -31,6 +33,7 @@ def has_successful_run(root: Path) -> bool:
 root = Path(__file__).resolve().parent
 os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
 deploy_workspace(str(root))
+# Analyze работает с результатами запуска, поэтому сначала подготовим индекс.
 seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
 run_st(root, ["scan"])
 if not has_successful_run(root):
@@ -42,6 +45,7 @@ if not has_successful_run(root):
 if not has_successful_run(root):
     raise RuntimeError("no successful training run is available for analysis")
 
+# Экспортируем сводную таблицу в каталог analytics учебного workspace.
 report = root / "analytics" / "runs_summary.csv"
 report.parent.mkdir(parents=True, exist_ok=True)
 run_st(root, ["analyze", "export-table", "-o", str(report)])

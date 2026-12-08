@@ -1,4 +1,4 @@
-"""Validate the learner's YOLO dataset configuration without changing it."""
+"""Проверьте YAML-пути и разметку; скрипт только диагностирует конфиг и не чинит его сам."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ def inside(base: Path, configured: str) -> Path:
 
 
 def main() -> None:
+    # Валидатор читает тот же файл, который открыт в редакторе урока.
     project = Path(__file__).resolve().parent
     yaml_path = project / "dataset" / "data.yaml"
     if not yaml_path.is_file():
@@ -22,6 +23,7 @@ def main() -> None:
     config = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):
         raise ValueError("data.yaml должен содержать объект YAML")
+    # Сначала проверяем корень, затем train/val/test и пары изображение-метка.
     configured_root = config.get("path")
     if not isinstance(configured_root, str) or not configured_root.strip() or configured_root == "REPLACE_ME":
         raise ValueError("Исправьте path: укажите . для каталога dataset")
