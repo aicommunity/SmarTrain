@@ -96,6 +96,7 @@ def test_check_stays_bound_to_the_attempt_phase_and_inputs_from_start(tmp_path) 
     assert result["phase"] == "practice"
     assert progress["active_attempts"][key] == newer["attempt_id"]
     assert progress["verified_files"][key]["attempt_id"] == original_id
+    assert progress["verified_files"][key]["check_version"] == 1
     assert workspace.unit_view("ml_01_neural_networks", "operator")["needs_recheck"] is True
 
 
@@ -125,6 +126,30 @@ def test_changed_lesson_version_requires_full_quiz_again(tmp_path) -> None:
     view = workspace.unit_view("ml_01_neural_networks", "operator")
     assert view["mastered"] is True
     assert view["needs_recheck"] is False
+
+
+def test_new_check_version_invalidates_an_old_success(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    folder = workspace.create_project("ult_01_dataset", "operator")
+    unit = workspace.get_unit("ult_01_dataset")
+    key = "operator:ult_01_dataset"
+    attempt_id = workspace.load_progress()["active_attempts"][key]
+    progress = workspace.load_progress()
+    progress["tracks"]["operator"]["completed"].append("ult_01_dataset")
+    progress["tracks"]["operator"]["mastered"].append("ult_01_dataset")
+    progress["verified_files"][key] = {
+        "task_id": "ult_01_dataset_practice", "check_version": 1,
+        "unit_version": unit.get("version", 1),
+        "input_fingerprint": workspace._source_fingerprint(folder, unit),
+        "attempt_id": attempt_id, "phase": "practice",
+    }
+    workspace.save_progress(progress)
+    workspace.checks["ult_01_dataset_practice"]["version"] = 2
+
+    view = workspace.unit_view("ult_01_dataset", "operator")
+
+    assert view["needs_recheck"] is True
+    assert view["phase"] == "practice"
 
 
 def test_transfer_edit_keeps_transfer_phase_and_requires_its_check(tmp_path) -> None:

@@ -116,6 +116,9 @@ def load_checks() -> dict[str, dict[str, Any]]:
             raise CatalogError(f"invalid check id {ident!r}")
         if not item.get("kind"):
             raise CatalogError(f"check {ident} missing kind")
+        version = item.get("version", 1)
+        if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+            raise CatalogError(f"check {ident} version must be a positive integer")
         if item.get("kind") == "quiz":
             questions = item.get("questions")
             if not isinstance(questions, list) or not questions:

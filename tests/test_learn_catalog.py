@@ -11,6 +11,8 @@ def test_catalog_loads_and_is_consistent() -> None:
     checks = load_checks()
     assert data["schema_version"] == 1
     assert len(units) >= 18
+    assert all(isinstance(check.get("version"), int) and check["version"] >= 1
+               for check in checks.values())
     unit_ids = list(units)
     assert unit_ids[:4] == ["ml_01_neural_networks", "ml_01b_training", "ml_02_vision_tasks", "yolo_01_overview"]
     assert unit_ids[4] == "ult_01_dataset"

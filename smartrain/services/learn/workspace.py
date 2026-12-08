@@ -376,16 +376,20 @@ class LearningWorkspace:
         folder = self.project_dir(ident, track)
         key = f"{track}:{ident}"
         active_attempt_id = (data.get("active_attempts") or {}).get(key)
+        verified_check = self.checks.get(str(verification.get("task_id") or ""), {})
+        check_version_current = verification.get("check_version", 1) == verified_check.get("version", 1)
         has_history = ident in state["completed"] or ident in state["mastered"]
         needs_recheck = has_history and (
             not verification
             or verification.get("unit_version") != unit.get("version", 1)
+            or not check_version_current
             or verification.get("input_fingerprint") != self._source_fingerprint(folder, unit)
             or verification.get("attempt_id") != active_attempt_id
         )
         verification_context_valid = (
             bool(verification)
             and verification.get("unit_version") == unit.get("version", 1)
+            and check_version_current
             and verification.get("attempt_id") == active_attempt_id
         )
         in_transfer = (
@@ -412,9 +416,13 @@ class LearningWorkspace:
             quiz_question_total = len(practice_questions) + len(transfer_questions)
             history = (data.get("quiz_history") or {}).get(key) or {}
             for history_phase, entry in history.items():
-                if (history_phase in {"practice", "transfer"} and isinstance(entry, dict)
+                if not isinstance(entry, dict):
+                    continue
+                history_check = self.checks.get(str(entry.get("task_id") or ""), {})
+                if (history_phase in {"practice", "transfer"}
                         and entry.get("attempt_id") == active_attempt_id
-                        and entry.get("unit_version") == unit.get("version", 1)):
+                        and entry.get("unit_version") == unit.get("version", 1)
+                        and entry.get("check_version", 1) == history_check.get("version", 1)):
                     quiz_history[history_phase] = entry
             quiz_questions = [
                 {"id": q.get("id"), "prompt": q.get("prompt"),
@@ -847,6 +855,7 @@ class LearningWorkspace:
                 history_key = f"{track}:{ident}"
                 data.setdefault("quiz_history", {}).setdefault(history_key, {})[phase] = {
                     "task_id": task_id,
+                    "check_version": result.get("check_version", self.checks.get(task_id, {}).get("version", 1)),
                     "unit_version": unit.get("version", 1),
                     "attempt_id": attempt_id,
                     "ok": bool(result.get("ok")),
@@ -857,6 +866,7 @@ class LearningWorkspace:
                 key = f"{track}:{ident}"
                 data.setdefault("verified_files", {})[key] = {
                     "task_id": task_id,
+                    "check_version": result.get("check_version", self.checks.get(task_id, {}).get("version", 1)),
                     "unit_version": unit.get("version", 1),
                     "input_fingerprint": before,
                     "result_id": job_id,

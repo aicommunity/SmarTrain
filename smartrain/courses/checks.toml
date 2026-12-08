@@ -1,5 +1,6 @@
 [[checks]]
 id = "ml_01_neural_networks_practice"
+version = 1
 kind = "quiz"
 success = "Основы: как модель видит изображение — усвоено."
 questions = [
@@ -10,6 +11,7 @@ questions = [
 
 [[checks]]
 id = "ml_01b_training_practice"
+version = 1
 kind = "quiz"
 success = "Основы обучения нейросети усвоены."
 questions = [
@@ -20,6 +22,7 @@ questions = [
 
 [[checks]]
 id = "ml_02_vision_tasks_practice"
+version = 1
 kind = "quiz"
 success = "Классификация, детекция и сегментация различены."
 questions = [
@@ -30,6 +33,7 @@ questions = [
 
 [[checks]]
 id = "yolo_01_overview_practice"
+version = 1
 kind = "quiz"
 success = "Понятия YOLO, библиотеки и режимов работы различены."
 questions = [
@@ -40,6 +44,7 @@ questions = [
 
 [[checks]]
 id = "ult_01_dataset_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: структура и разметка YOLO."
 questions = [
@@ -50,6 +55,7 @@ questions = [
 
 [[checks]]
 id = "ult_02_train_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: параметры и результаты обучения."
 questions = [
@@ -60,6 +66,7 @@ questions = [
 
 [[checks]]
 id = "ult_03_val_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: IoU, precision, recall и mAP."
 questions = [
@@ -70,6 +77,7 @@ questions = [
 
 [[checks]]
 id = "ult_04_predict_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: порог уверенности и NMS."
 questions = [
@@ -80,6 +88,7 @@ questions = [
 
 [[checks]]
 id = "ult_05_export_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: экспорт и его проверка."
 questions = [
@@ -90,6 +99,7 @@ questions = [
 
 [[checks]]
 id = "st_01_workspace_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: рабочее пространство."
 questions = [
@@ -100,6 +110,7 @@ questions = [
 
 [[checks]]
 id = "st_02_scan_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: индекс наборов."
 questions = [
@@ -110,6 +121,7 @@ questions = [
 
 [[checks]]
 id = "st_03_merge_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: перенумерация классов и деление при merge."
 questions = [
@@ -120,6 +132,7 @@ questions = [
 
 [[checks]]
 id = "st_04_train_cli_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: запуск и его метаданные."
 questions = [
@@ -130,6 +143,7 @@ questions = [
 
 [[checks]]
 id = "st_05_analyze_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: честное сравнение запусков."
 questions = [
@@ -140,6 +154,7 @@ questions = [
 
 [[checks]]
 id = "st_06_test_registry_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: тест и реестр."
 questions = [
@@ -150,6 +165,7 @@ questions = [
 
 [[checks]]
 id = "lab_01_prep_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: балансировка и аугментации."
 questions = [
@@ -160,6 +176,7 @@ questions = [
 
 [[checks]]
 id = "lab_02_knobs_self"
+version = 1
 kind = "quiz"
 success = "Самопроверка: план эксперимента."
 questions = [
@@ -170,6 +187,7 @@ questions = [
 
 [[checks]]
 id = "ult_01_dataset_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "fix.py"
 timeout_sec = 60
@@ -178,6 +196,7 @@ success = "Датасет валиден, data.yaml на месте."
 
 [[checks]]
 id = "ult_01_dataset_transfer"
+version = 1
 kind = "dataset_config_valid"
 path = "dataset/data.yaml"
 expected_names = ["helmet", "vest"]
@@ -186,6 +205,7 @@ success = "nc=2 после правки классов."
 
 [[checks]]
 id = "ult_02_train_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -199,6 +219,7 @@ success = "Обучение завершено, best.pt найден."
 
 [[checks]]
 id = "ult_02_train_transfer"
+version = 1
 kind = "script_and_artifacts"
 script = "train.py"
 script_args = ["--imgsz", "96"]
@@ -213,6 +234,7 @@ success = "Повторное обучение с другим imgsz прошл�
 
 [[checks]]
 id = "ult_03_val_practice"
+version = 1
 kind = "script_stdout_number_gte"
 script = "val.py"
 timeout_sec = 600
@@ -223,6 +245,7 @@ success = "Валидация завершилась и выдала число�
 
 [[checks]]
 id = "ult_03_val_transfer"
+version = 1
 kind = "script_stdout_number_gte"
 script = "val.py"
 script_args = ["--imgsz", "96"]
@@ -234,6 +257,7 @@ success = "Валидация завершилась и выдала число�
 
 [[checks]]
 id = "ult_04_predict_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
@@ -243,6 +267,7 @@ success = "Predict сохранил изображения."
 
 [[checks]]
 id = "ult_04_predict_transfer"
+version = 1
 kind = "script_and_artifacts"
 script = "predict.py"
 script_args = ["--conf", "0.01"]
@@ -253,6 +278,7 @@ success = "Predict с conf=0.01 выполнен."
 
 [[checks]]
 id = "ult_05_export_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
@@ -265,6 +291,7 @@ success = "ONNX файл создан."
 
 [[checks]]
 id = "ult_05_export_transfer"
+version = 1
 kind = "script_and_artifacts"
 script = "export.py"
 script_args = ["--imgsz", "96"]
@@ -278,6 +305,7 @@ success = "Повторный экспорт завершился, ONNX созд
 
 [[checks]]
 id = "st_01_workspace_practice"
+version = 1
 kind = "cli_exit_code"
 argv = ["deploy", "."]
 expected_exit = 0
@@ -287,6 +315,7 @@ success = "Workspace развёрнут."
 
 [[checks]]
 id = "st_01_workspace_transfer"
+version = 1
 kind = "cli_exit_code"
 argv = ["deploy", "."]
 expected_exit = 0
@@ -296,6 +325,7 @@ success = "Layout workspace создан."
 
 [[checks]]
 id = "st_02_scan_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "setup_and_scan.py"
 timeout_sec = 180
@@ -305,6 +335,7 @@ success = "scan обновил каталог."
 
 [[checks]]
 id = "st_02_scan_transfer"
+version = 1
 kind = "script_and_artifacts"
 script = "setup_and_scan.py"
 timeout_sec = 180
@@ -314,6 +345,7 @@ success = "Scan обновил каталог датасетов."
 
 [[checks]]
 id = "st_03_merge_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "setup_and_merge.py"
 timeout_sec = 300
@@ -327,6 +359,7 @@ success = "Merge создал набор merged_demo с классами helmet 
 
 [[checks]]
 id = "st_03_merge_transfer"
+version = 1
 kind = "script_and_artifacts"
 script = "setup_and_merge.py"
 timeout_sec = 300
@@ -340,6 +373,7 @@ success = "Набор пересобран только с классом vest; 
 
 [[checks]]
 id = "st_04_train_cli_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
@@ -353,6 +387,7 @@ success = "CLI train создал metadata."
 
 [[checks]]
 id = "st_04_train_cli_transfer"
+version = 1
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 script_args = ["--img-size", "96"]
@@ -367,6 +402,7 @@ success = "CLI обучение завершилось и сохранило met
 
 [[checks]]
 id = "st_05_analyze_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
@@ -376,6 +412,7 @@ success = "analyze создал артефакты."
 
 [[checks]]
 id = "st_05_analyze_transfer"
+version = 1
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
@@ -385,6 +422,7 @@ success = "Analyze сформировал таблицу результатов.
 
 [[checks]]
 id = "st_06_test_registry_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
@@ -398,6 +436,7 @@ success = "test/registry шаг выполнен."
 
 [[checks]]
 id = "st_06_test_registry_transfer"
+version = 1
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
@@ -411,6 +450,7 @@ success = "Тест модели создал метрики."
 
 [[checks]]
 id = "lab_01_prep_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "prep.py"
 timeout_sec = 600
@@ -420,6 +460,7 @@ success = "Prep создал выходной датасет."
 
 [[checks]]
 id = "lab_01_prep_transfer"
+version = 1
 kind = "script_and_artifacts"
 script = "prep.py"
 timeout_sec = 600
@@ -429,6 +470,7 @@ success = "Balance подготовил отдельный датасет."
 
 [[checks]]
 id = "lab_02_knobs_practice"
+version = 1
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -447,6 +489,7 @@ success = "Два прогона knobs завершены, время и mAP50 �
 
 [[checks]]
 id = "lab_02_knobs_transfer"
+version = 1
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -464,6 +507,7 @@ success = "Два параметрических запуска завершил
 
 [[checks]]
 id = "project_capstone_review"
+version = 1
 kind = "script_and_artifacts"
 script = "train_capstone.py"
 timeout_sec = 900

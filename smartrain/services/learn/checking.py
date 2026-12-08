@@ -451,6 +451,7 @@ def check_task(
     if skip:
         return {
             "task_id": task_id,
+            "check_version": int(check.get("version", 1)),
             "status": STATUS_SKIPPED,
             "ok": True,
             "skipped": True,
@@ -716,6 +717,7 @@ def _result(
 ) -> dict[str, Any]:
     out = {
         "task_id": task_id,
+        "check_version": int(check.get("version", 1)),
         "kind": check.get("kind"),
         "status": status,
         "ok": bool(ok) and status == STATUS_OK,
