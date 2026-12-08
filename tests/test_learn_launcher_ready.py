@@ -43,7 +43,11 @@ def test_launcher_ready_binds_ephemeral_port_and_shutdown_is_authenticated(tmp_p
         assert first is not None and first.startswith("SMARTRAIN_LEARN_READY\t")
         payload = json.loads(first.split("\t", 1)[1])
         assert payload["protocol"] == 1
-        assert payload["pid"] == process.pid
+        assert isinstance(payload["pid"], int) and payload["pid"] > 0
+        # Windows python.exe is a console launcher that can hand execution to a
+        # child interpreter, so the HTTP process PID need not equal Popen.pid.
+        if os.name != "nt":
+            assert payload["pid"] == process.pid
         assert payload["instance_id"]
         assert payload["token"]
 

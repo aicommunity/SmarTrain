@@ -1,0 +1,62 @@
+name: Windows installer CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - "**"
+
+permissions:
+  contents: read
+
+jobs:
+  installer-cpu:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Install lightweight test dependencies
+        run: python -m pip install pytest markdown pillow packaging typer click pyyaml prompt_toolkit
+        shell: powershell
+
+      - name: Installer unit tests and Learn HTTP smoke
+        run: python -m pytest installer/tests tests/test_learn_launcher_ready.py -q
+        shell: powershell
+
+      - name: Build launcher
+        run: msbuild installer/windows/Launcher/Launcher.csproj -nologo -v:minimal -t:Rebuild -p:Configuration=Release
+        shell: powershell
+
+      - name: Build Setup with test-only payload
+        shell: powershell
+        run: |
+          $manifest = (Resolve-Path installer/tests/fixtures/ci-payload.json).Path
+          $probe = (Resolve-Path installer/build/probe.py).Path
+          $launcher = [System.IO.Path]::GetFullPath('installer/windows/Launcher/bin/Release/launcher.exe')
+          msbuild installer/windows/Setup/Setup.csproj -nologo -v:minimal -t:Rebuild -p:Configuration=Release "/p:PayloadManifest=$manifest" "/p:ProbePy=$probe" "/p:LauncherExe=$launcher"
+
+      - name: Repair action guardrail
+        shell: powershell
+        run: |
+          $scratch = Join-Path $env:RUNNER_TEMP 'smartrain-installer-policy'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/tests/action_policy_smoke.ps1 `
+            -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe `
+            -ScratchDirectory $scratch
+
+      - name: Upload Windows installer smoke reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-smoke
+          path: ${{ runner.temp }}/smartrain-installer-policy/**/*.json
+          if-no-files-found: warn

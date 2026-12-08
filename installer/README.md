@@ -97,3 +97,8 @@ HTTP-страницу Learn и авторизованное завершение
 Полный набор пользовательских проверок Windows/CUDA и ручной визуальный просмотр документации
 фиксируются отдельно в `verification-artifacts/windows-installer/`. Непроведённый smoke не отмечается
 как успешный.
+
+GitHub Actions workflow `windows-installer` запускает installer unit tests и Learn HTTP smoke на
+чистой Windows, собирает C# launcher/Setup и проверяет, что repair без установленной системы
+завершается до изменения файлов. `installer/tests/fixtures/ci-payload.json` служит только для
+компиляции и этого guardrail-теста; он не является payload для выпуска.
