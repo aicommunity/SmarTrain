@@ -464,23 +464,29 @@ success = "Тест модели создал метрики."
 
 [[checks]]
 id = "lab_01_prep_practice"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "prep.py"
 timeout_sec = 600
-expect_files = ["datasets/prep_demo/data.yaml"]
-conditions = [{ kind = "yaml_dataset_valid", path = "datasets/prep_demo/data.yaml" }]
-success = "Prep создал выходной датасет."
+expect_files = ["raw_data/prep_source/data.yaml", "datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"]
+conditions = [
+  { kind = "yaml_dataset_valid", path = "datasets/prep_demo/data.yaml" },
+  { kind = "balance_strategy_contract", script = "prep.py", expected_strategy = "copy", source = "raw_data/prep_source", output = "datasets/prep_demo", rare_class = "vest" },
+]
+success = "copy сохранил распределение train; val и test совпадают с исходными."
 
 [[checks]]
 id = "lab_01_prep_transfer"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "prep.py"
 timeout_sec = 600
-expect_files = ["datasets/prep_demo/data.yaml"]
-conditions = [{ kind = "yaml_dataset_valid", path = "datasets/prep_demo/data.yaml" }]
-success = "Balance подготовил отдельный датасет."
+expect_files = ["raw_data/prep_source/data.yaml", "datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"]
+conditions = [
+  { kind = "yaml_dataset_valid", path = "datasets/prep_demo/data.yaml" },
+  { kind = "balance_strategy_contract", script = "prep.py", expected_strategy = "oversample", source = "raw_data/prep_source", output = "datasets/prep_demo", rare_class = "vest" },
+]
+success = "oversample увеличил число примеров vest в train; val и test сохранены."
 
 [[checks]]
 id = "lab_02_knobs_practice"

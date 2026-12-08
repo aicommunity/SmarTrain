@@ -323,6 +323,31 @@ def test_merge_transfer_checks_vest_labels_are_remapped_and_helmet_is_removed(tm
     assert transferred["ok"] is True, transferred["detail"]
 
 
+def test_prep_lab_requires_strategy_change_and_real_rare_class_growth(tmp_path) -> None:
+    from smartrain.services.learn.resources import course_resource_path
+    import shutil
+
+    project = tmp_path / "project"
+    shutil.copytree(course_resource_path("starters/lab_01_prep"), project)
+
+    practice = check_task("lab_01_prep_practice", project, device="cpu")
+    assert practice["ok"] is True, practice["detail"]
+    assert "vest 2→2" in practice["detail"]
+
+    unchanged = check_task("lab_01_prep_transfer", project, device="cpu")
+    assert unchanged["ok"] is False
+    assert "'copy'" in unchanged["detail"]
+
+    starter = project / "prep.py"
+    starter.write_text(
+        starter.read_text(encoding="utf-8").replace('STRATEGY = "copy"', 'STRATEGY = "oversample"'),
+        encoding="utf-8",
+    )
+    transferred = check_task("lab_01_prep_transfer", project, device="cpu")
+    assert transferred["ok"] is True, transferred["detail"]
+    assert "vest 2→" in transferred["detail"]
+
+
 def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:
     ds = write_yolo_split_dataset(tmp_path, name="dataset")
     # reuse check ids by writing matching layout and calling low-level evaluate via dedicated tiny checks

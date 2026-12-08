@@ -786,6 +786,114 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                 or expected_name not in (datasets_summary.get("added") or [])):
             return False, f"Сводка scan не показывает добавление набора {expected_name}"
         return True, f"Индекс, исходник, {entry['elements_count']} кадров и паспорт {expected_name} сверены"
+    if kind == "balance_strategy_contract":
+        script_rel = str(check.get("script") or "prep.py")
+        script_path = _safe_project_file(project, script_rel)
+        tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=script_path.name)
+        configured_strategy = None
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign):
+                continue
+            if any(isinstance(target, ast.Name) and target.id == "STRATEGY" for target in node.targets):
+                try:
+                    configured_strategy = ast.literal_eval(node.value)
+                except (ValueError, TypeError):
+                    pass
+        expected_strategy = str(check.get("expected_strategy") or "")
+        if configured_strategy != expected_strategy:
+            return False, f"В {script_rel} STRATEGY={configured_strategy!r}; ожидается {expected_strategy!r}"
+
+        source_rel = str(check.get("source") or "raw_data/prep_source")
+        output_rel = str(check.get("output") or "datasets/prep_demo")
+        source_root = _safe_project_file(project, source_rel)
+        output_root = _safe_project_file(project, output_rel)
+        source_yaml = source_root / "data.yaml"
+        output_yaml = output_root / "data.yaml"
+        manifest_path = output_root / "balance_manifest.json"
+        for path, label in ((source_yaml, "исходный data.yaml"), (output_yaml, "выходной data.yaml"),
+                            (manifest_path, "balance_manifest.json")):
+            if not path.is_file():
+                return False, f"Не найден {label}: {path.relative_to(project).as_posix()}"
+        try:
+            source_data = yaml.safe_load(source_yaml.read_text(encoding="utf-8")) or {}
+            output_data = yaml.safe_load(output_yaml.read_text(encoding="utf-8")) or {}
+            manifest = _read_json(manifest_path)
+        except (OSError, yaml.YAMLError, json.JSONDecodeError) as exc:
+            return False, f"Не удалось прочитать отчёт балансировки или data.yaml: {exc}"
+        if manifest.get("strategy") != expected_strategy:
+            return False, f"В balance_manifest.json strategy={manifest.get('strategy')!r}; ожидалась {expected_strategy!r}"
+        if source_data.get("names") != output_data.get("names"):
+            return False, "После balance изменился список классов исходного набора"
+
+        def class_name_map(data: dict[str, Any]) -> dict[int, str]:
+            names = data.get("names") or []
+            if isinstance(names, dict):
+                return {int(key): str(value) for key, value in names.items()}
+            return {index: str(value) for index, value in enumerate(names)}
+
+        id_to_name = class_name_map(source_data)
+        rare_class = str(check.get("rare_class") or "vest")
+        if rare_class not in id_to_name.values():
+            return False, f"В исходном data.yaml нет редкого класса {rare_class!r}"
+
+        def split_files(root: Path, split: str, kind_name: str) -> list[Path]:
+            directory = root / split / kind_name
+            return sorted(path for path in directory.glob("*") if path.is_file()) if directory.is_dir() else []
+
+        def class_counts(root: Path) -> tuple[dict[str, int], int]:
+            labels = split_files(root, "train", "labels")
+            counts: dict[str, int] = {}
+            for label_path in labels:
+                for line_no, line in enumerate(label_path.read_text(encoding="utf-8").splitlines(), start=1):
+                    fields = line.split()
+                    if len(fields) != 5:
+                        raise ValueError(f"{label_path.name}:{line_no}: ожидалась строка YOLO из 5 полей")
+                    class_id = int(fields[0])
+                    if class_id not in id_to_name:
+                        raise ValueError(f"{label_path.name}:{line_no}: неизвестный class_id={class_id}")
+                    name = id_to_name[class_id]
+                    counts[name] = counts.get(name, 0) + 1
+            images = split_files(root, "train", "images")
+            if len(images) != len(labels):
+                raise ValueError(f"train: изображений {len(images)}, файлов разметки {len(labels)}")
+            return counts, len(images)
+
+        try:
+            source_counts, source_images = class_counts(source_root)
+            output_counts, output_images = class_counts(output_root)
+        except (OSError, ValueError) as exc:
+            return False, f"Некорректная train-разметка: {exc}"
+        source_rare = int(source_counts.get(rare_class, 0))
+        output_rare = int(output_counts.get(rare_class, 0))
+        if source_rare <= 0:
+            return False, f"В исходном train нет объектов редкого класса {rare_class!r}"
+        if expected_strategy == "copy":
+            if source_images != output_images or source_counts != output_counts:
+                return False, (f"copy изменил train: кадры {source_images}→{output_images}, "
+                               f"классы {source_counts!r}→{output_counts!r}")
+        elif expected_strategy == "oversample":
+            if output_images <= source_images:
+                return False, f"oversample не увеличил число train-кадров: {source_images}→{output_images}"
+            if output_rare <= source_rare:
+                return False, (f"Число объектов {rare_class} в train не выросло: "
+                               f"{source_rare}→{output_rare}")
+        else:
+            return False, f"Для проверки balance_strategy_contract не поддерживается {expected_strategy!r}"
+
+        for split in ("val", "test"):
+            for kind_name in ("images", "labels"):
+                source_files = split_files(source_root, split, kind_name)
+                output_files = split_files(output_root, split, kind_name)
+                source_hashes = sorted(_file_sha256(path) for path in source_files)
+                output_hashes = sorted(_file_sha256(path) for path in output_files)
+                if source_hashes != output_hashes:
+                    return False, f"balance изменил {split}/{kind_name}; оценочные данные должны сохраниться"
+
+        detail = (
+            f"{expected_strategy}: train {source_images}→{output_images} кадров; "
+            f"{rare_class} {source_rare}→{output_rare}; val/test побайтно сохранены"
+        )
+        return True, detail
     if kind == "training_run_image_size":
         expected = int(check.get("expected"))
         pattern = str(check.get("pattern") or "runs/**/training_metadata.json")
@@ -1421,8 +1529,13 @@ def check_task(
                 if not condition_ok:
                     ok, detail = False, condition_detail
                     break
+                detail = condition_detail
             if ok:
-                ok, detail = _expect_files_ok(work, list(check.get("expect_files") or []))
+                files_ok, files_detail = _expect_files_ok(work, list(check.get("expect_files") or []))
+                if not files_ok:
+                    ok, detail = False, files_detail
+                elif not detail:
+                    detail = files_detail
             if ok and kind == "metrics_threshold":
                 metrics_glob = str(check.get("metrics_glob") or "runs/**/results.csv")
                 matched = list(work.glob(metrics_glob))

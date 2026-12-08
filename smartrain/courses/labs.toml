@@ -9,13 +9,13 @@ source = "labs/lab_01_prep.md"
 starter = "starters/lab_01_prep"
 task = "lab_01_prep_practice"
 transfer_task = "lab_01_prep_transfer"
-transfer_prompt = "Замените стратегию balance на oversample, запустите снова и сравните отчёт с вариантом copy."
+transfer_prompt = "В prep.py измените STRATEGY с copy на oversample. Запустите проверку переноса и убедитесь, что доля редкого vest в train выросла, а val и test не изменились."
 skills = ["lab_prep"]
 operator_intro = "Запустите готовый prep-скрипт."
 engineer_intro = "Сравните, как balance и augment меняют объём набора."
 self_check = "lab_01_prep_self"
-version = 2
-project = { interaction = "code", default_file = "prep.py", editable_files = ["prep.py"], run = { kind = "python", target = "prep.py" }, artifact_patterns = ["datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"], first_step = "Выберите подготовку набора и проверьте выходной датасет.", result_location = "Подготовленный датасет и отчёт balance появятся среди результатов.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets"] }
+version = 3
+project = { interaction = "code", default_file = "prep.py", editable_files = ["prep.py"], run = { kind = "python", target = "prep.py" }, artifact_patterns = ["raw_data/prep_source/data.yaml", "datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"], first_step = "Запустите copy и изучите распределение синтетического train-набора.", result_location = "Исходный и подготовленный наборы, data.yaml и отчёт balance появятся среди результатов.", check_clean_paths = ["datasets", "raw_data/prep_source"] }
 
 [[units]]
 id = "lab_02_knobs"
