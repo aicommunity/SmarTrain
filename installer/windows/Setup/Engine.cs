@@ -89,8 +89,13 @@ namespace SmarTrain.Setup
             string dir = Path.GetFullPath(plan.ProgramDir);
             if (existing != null && !SameDirectory(dir, existing.ProgramDir))
                 throw new InvalidOperationException("Найденная установка находится в другой папке. Выберите её каталог или отдельный пустой каталог.");
-            UserData.ValidateLocations(dir, plan.WorkspaceDir ?? Path.Combine(InstallRecord.DefaultUserDir(), "Workspace"),
-                plan.LearnDir ?? Path.Combine(InstallRecord.DefaultUserDir(), "Learn"));
+            string userRoot = string.IsNullOrWhiteSpace(plan.UserDir)
+                ? InstallRecord.DefaultUserDir() : Path.GetFullPath(plan.UserDir);
+            string plannedWorkspace = string.IsNullOrWhiteSpace(plan.WorkspaceDir)
+                ? Path.Combine(userRoot, "Workspace") : plan.WorkspaceDir;
+            string plannedLearn = string.IsNullOrWhiteSpace(plan.LearnDir)
+                ? Path.Combine(userRoot, "Learn") : plan.LearnDir;
+            UserData.ValidateLocations(dir, plannedWorkspace, plannedLearn);
             if (Directory.Exists(dir) && (existing == null && Directory.EnumerateFileSystemEntries(dir).Any()))
                 throw new InvalidOperationException("Каталог программы не пуст и не принадлежит найденной SmarTrain-установке: " + dir);
 
