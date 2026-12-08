@@ -505,6 +505,107 @@ def _registry_promotion_contract(check: dict[str, Any], project: Path) -> tuple[
     return True, f"Registry связан с {run_rel}: checkpoint совпадает по SHA-256, тестовые метрики скопированы из этого run"
 
 
+def _knob_runs_contract(check: dict[str, Any], project: Path) -> tuple[bool, str]:
+    script_rel = str(check.get("script") or "compare_knobs.py")
+    script_path = _safe_project_file(project, script_rel)
+    try:
+        tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=script_path.name)
+    except (OSError, SyntaxError) as exc:
+        return False, f"Не удалось прочитать параметры {script_rel}: {exc}"
+    configured: dict[str, int] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if isinstance(target, ast.Name) and target.id in {"SIZE_A", "SIZE_B"}:
+                try:
+                    configured[target.id] = int(ast.literal_eval(node.value))
+                except (ValueError, TypeError):
+                    configured.pop(target.id, None)
+    expected_sizes = [int(value) for value in check.get("expected_sizes") or []]
+    if len(expected_sizes) != 2 or [configured.get("SIZE_A"), configured.get("SIZE_B")] != expected_sizes:
+        return False, (f"В {script_rel} оставьте SIZE_A={expected_sizes[0] if expected_sizes else '?'}, "
+                       f"а SIZE_B задайте {expected_sizes[1] if len(expected_sizes) > 1 else '?'}; "
+                       f"найдено {configured!r}")
+
+    report_rel = str(check.get("report") or "runs/detect/knob_comparison.json")
+    report_path = _safe_project_file(project, report_rel)
+    try:
+        report = _read_json(report_path)
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, f"Не найден или повреждён отчёт сравнения {report_rel}: {exc}"
+    if not isinstance(report, dict) or report.get("schema_version") != 1:
+        return False, f"{report_rel}: ожидается schema_version=1"
+    report_runs = report.get("runs")
+    if not isinstance(report_runs, list) or len(report_runs) != 2:
+        return False, f"{report_rel}: должны быть описаны оба запуска"
+    report_by_name = {item.get("name"): item for item in report_runs if isinstance(item, dict)}
+
+    controlled_fields = ("epochs", "batch", "device", "model", "data")
+    actual_runs: list[dict[str, Any]] = []
+    for name, expected_size in zip(("knob_a", "knob_b"), expected_sizes, strict=True):
+        run_root = _safe_project_file(project, f"runs/detect/{name}")
+        args_path = _safe_project_file(run_root, "args.yaml")
+        csv_path = _safe_project_file(run_root, "results.csv")
+        checkpoint = _safe_project_file(run_root, "weights/best.pt")
+        if not args_path.is_file() or not csv_path.is_file() or not checkpoint.is_file():
+            return False, f"{name}: нужны args.yaml, results.csv и weights/best.pt из текущего запуска"
+        try:
+            args_data = yaml.safe_load(args_path.read_text(encoding="utf-8")) or {}
+            with csv_path.open(encoding="utf-8-sig", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+        except (OSError, csv.Error, yaml.YAMLError) as exc:
+            return False, f"{name}: не удалось прочитать args.yaml/results.csv: {exc}"
+        if not isinstance(args_data, dict) or args_data.get("imgsz") != expected_size:
+            actual_size = args_data.get("imgsz") if isinstance(args_data, dict) else None
+            return False, f"{name}/args.yaml: imgsz={actual_size!r}; ожидается {expected_size}"
+        if int(args_data.get("epochs") or 0) != int(check.get("expected_epochs", 1)):
+            return False, f"{name}/args.yaml: epochs={args_data.get('epochs')!r}; ожидалось {check.get('expected_epochs', 1)}"
+        if float(args_data.get("batch") or 0) != float(check.get("expected_batch", 1)):
+            return False, f"{name}/args.yaml: batch={args_data.get('batch')!r}; ожидалось {check.get('expected_batch', 1)}"
+        if not rows:
+            return False, f"{name}/results.csv не содержит строк метрик"
+        try:
+            metric = float(rows[-1].get("metrics/mAP50(B)", ""))
+        except (TypeError, ValueError):
+            return False, f"{name}/results.csv: последняя строка не содержит числовую mAP50(B)"
+        if not math.isfinite(metric) or not 0 <= metric <= 1:
+            return False, f"{name}/results.csv: mAP50(B)={metric!r} должна быть конечной и в диапазоне [0,1]"
+        report_run = report_by_name.get(name)
+        if not isinstance(report_run, dict):
+            return False, f"{report_rel}: отсутствует запись {name}"
+        try:
+            elapsed = float(report_run.get("time_s"))
+            reported_metric = float((report_run.get("metrics") or {}).get("mAP50(B)"))
+        except (TypeError, ValueError):
+            return False, f"{report_rel}: {name} не содержит время и mAP50(B)"
+        if not math.isfinite(elapsed) or elapsed <= 0 or reported_metric != metric:
+            return False, f"{report_rel}: время или mAP50(B) для {name} не совпадают с фактическим результатом"
+        if report_run.get("imgsz") != expected_size:
+            return False, f"{report_rel}: {name}.imgsz не совпадает с args.yaml"
+        if report_run.get("metrics_source") != f"runs/detect/{name}/results.csv:last":
+            return False, f"{report_rel}: {name}.metrics_source должен указывать на последнюю строку results.csv"
+        if report_run.get("args_path") != f"runs/detect/{name}/args.yaml":
+            return False, f"{report_rel}: {name}.args_path не указывает на фактический args.yaml"
+        if report_run.get("checkpoint_path") != f"runs/detect/{name}/weights/best.pt":
+            return False, f"{report_rel}: {name}.checkpoint_path не указывает на best.pt запуска"
+        for field in controlled_fields:
+            if report_run.get(field) != args_data.get(field):
+                return False, f"{report_rel}: {name}.{field} не совпадает с args.yaml"
+        actual_runs.append(args_data)
+
+    first, second = actual_runs
+    for field in controlled_fields:
+        if first.get(field) != second.get(field):
+            return False, (f"Условия запусков различаются по {field}: "
+                           f"knob_a={first.get(field)!r}, knob_b={second.get(field)!r}")
+    return True, (
+        f"Два новых запуска сравнимы: imgsz={expected_sizes[0]}/{expected_sizes[1]}, "
+        f"epochs={first.get('epochs')}, batch={first.get('batch')}, device={first.get('device')}; "
+        "args.yaml, checkpoint, CSV и отчёт согласованы"
+    )
+
+
 _NUMBER = r"\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
 
 
@@ -786,6 +887,8 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                 or expected_name not in (datasets_summary.get("added") or [])):
             return False, f"Сводка scan не показывает добавление набора {expected_name}"
         return True, f"Индекс, исходник, {entry['elements_count']} кадров и паспорт {expected_name} сверены"
+    if kind == "knob_runs_contract":
+        return _knob_runs_contract(check, project)
     if kind == "balance_strategy_contract":
         script_rel = str(check.get("script") or "prep.py")
         script_path = _safe_project_file(project, script_rel)

@@ -348,6 +348,44 @@ def test_prep_lab_requires_strategy_change_and_real_rare_class_growth(tmp_path) 
     assert "vest 2→" in transferred["detail"]
 
 
+def test_knob_runs_contract_checks_source_args_csv_and_report(tmp_path) -> None:
+    import csv
+    from smartrain.services.learn.checking import _evaluate_static
+
+    project = tmp_path
+    (project / "compare_knobs.py").write_text("SIZE_A = 64\nSIZE_B = 96\n", encoding="utf-8")
+    runs = []
+    for name, imgsz, metric in (("knob_a", 64, 0.4), ("knob_b", 96, 0.5)):
+        run = project / "runs" / "detect" / name
+        (run / "weights").mkdir(parents=True)
+        (run / "weights" / "best.pt").write_bytes(b"checkpoint")
+        args = {"imgsz": imgsz, "epochs": 1, "batch": 1, "device": "cpu",
+                "model": "model.pt", "data": "dataset/data.yaml"}
+        (run / "args.yaml").write_text(yaml.safe_dump(args), encoding="utf-8")
+        with (run / "results.csv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=["epoch", "metrics/mAP50(B)"])
+            writer.writeheader()
+            writer.writerow({"epoch": 0, "metrics/mAP50(B)": metric})
+        runs.append({"name": name, "imgsz": imgsz, "epochs": 1, "batch": 1, "device": "cpu",
+                     "model": "model.pt", "data": "dataset/data.yaml", "time_s": 1.25,
+                     "metrics": {"mAP50(B)": metric},
+                     "metrics_source": f"runs/detect/{name}/results.csv:last",
+                     "args_path": f"runs/detect/{name}/args.yaml",
+                     "checkpoint_path": f"runs/detect/{name}/weights/best.pt"})
+    report_path = project / "runs" / "detect" / "knob_comparison.json"
+    report_path.write_text(json.dumps({"schema_version": 1, "runs": runs}), encoding="utf-8")
+    condition = {"kind": "knob_runs_contract", "script": "compare_knobs.py", "expected_sizes": [64, 96],
+                 "report": "runs/detect/knob_comparison.json", "expected_epochs": 1, "expected_batch": 1}
+    ok, detail = _evaluate_static(condition, project, {})
+    assert ok and "args.yaml" in detail
+
+    run_b_args = project / "runs" / "detect" / "knob_b" / "args.yaml"
+    run_b_args.write_text(yaml.safe_dump({**yaml.safe_load(run_b_args.read_text()), "batch": 2}), encoding="utf-8")
+    ok, detail = _evaluate_static(condition, project, {})
+    assert not ok and "batch" in detail
+    assert not _evaluate_static({**condition, "expected_sizes": [64, 128]}, project, {})[0]
+
+
 def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:
     ds = write_yolo_split_dataset(tmp_path, name="dataset")
     # reuse check ids by writing matching layout and calling low-level evaluate via dedicated tiny checks

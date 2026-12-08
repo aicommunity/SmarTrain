@@ -490,7 +490,7 @@ success = "oversample увеличил число примеров vest в train
 
 [[checks]]
 id = "lab_02_knobs_practice"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -498,18 +498,15 @@ expect_files = ["runs/detect/knob_a/weights/best.pt", "runs/detect/knob_b/weight
 conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_a/weights/best.pt" },
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_b/weights/best.pt" },
-  { kind = "stdout_contains", expected = "KNOB_RUN=knob_a IMGSZ=64" },
-  { kind = "stdout_contains", expected = "KNOB_RUN=knob_b IMGSZ=96" },
-  { kind = "csv_has_data", path = "runs/detect/knob_a/results.csv" },
-  { kind = "csv_has_data", path = "runs/detect/knob_b/results.csv" },
+  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 96], report = "runs/detect/knob_comparison.json", expected_epochs = 1, expected_batch = 1 },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_a imgsz=64 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 первого запуска." },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_b imgsz=96 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 второго запуска." },
 ]
-success = "Два прогона knobs завершены, время и mAP50 записаны."
+success = "Новые прогоны 64/96 созданы; параметры, CSV, веса и сводка согласованы."
 
 [[checks]]
 id = "lab_02_knobs_transfer"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -518,12 +515,11 @@ expect_files = ["runs/detect/knob_a/weights/best.pt", "runs/detect/knob_b/weight
 conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_a/weights/best.pt" },
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_b/weights/best.pt" },
-  { kind = "stdout_contains", expected = "KNOB_RUN=knob_a IMGSZ=64" },
-  { kind = "stdout_contains", expected = "KNOB_RUN=knob_b IMGSZ=96" },
-  { kind = "csv_has_data", path = "runs/detect/knob_a/results.csv" },
-  { kind = "csv_has_data", path = "runs/detect/knob_b/results.csv" },
+  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 128], report = "runs/detect/knob_comparison.json", expected_epochs = 1, expected_batch = 1 },
+  { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_a imgsz=64 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 первого запуска." },
+  { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_b imgsz=128 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 второго запуска." },
 ]
-success = "Два параметрических запуска завершились и создали веса."
+success = "Новые прогоны 64/128 созданы; прочие условия совпадают, отчёт сверён с CSV."
 
 [[checks]]
 id = "project_capstone_review"

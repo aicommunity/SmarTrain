@@ -28,13 +28,13 @@ source = "labs/lab_02_knobs.md"
 starter = "starters/lab_02_knobs"
 task = "lab_02_knobs_practice"
 transfer_task = "lab_02_knobs_transfer"
-transfer_prompt = "Повторите эксперимент и сравните строки KNOB_RESULT: какой вывод о времени и о качестве можно сделать?"
+transfer_prompt = "В compare_knobs.py оставьте SIZE_A = 64 и измените SIZE_B с 96 на 128. Проверка должна подтвердить оба новых запуска и одинаковые остальные параметры."
 skills = ["lab_knobs"]
 operator_intro = "Прогоните compare_knobs.py."
 engineer_intro = "Зафиксируйте влияние imgsz на время и метрики учебного набора."
 self_check = "lab_02_knobs_self"
-version = 3
-project = { interaction = "code", default_file = "compare_knobs.py", editable_files = ["compare_knobs.py"], run = { kind = "python", target = "compare_knobs.py" }, artifact_patterns = ["runs/detect/knob_*/weights/best.pt", "runs/detect/knob_*/results.csv"], first_step = "Сравните влияние параметров двух коротких запусков.", result_location = "Логи, таблицы метрик и веса появятся среди результатов.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+version = 4
+project = { interaction = "code", default_file = "compare_knobs.py", editable_files = ["compare_knobs.py"], run = { kind = "python", target = "compare_knobs.py" }, artifact_patterns = ["runs/detect/knob_*/weights/best.pt", "runs/detect/knob_*/results.csv", "runs/detect/knob_comparison.json"], first_step = "Сравните два запуска, отличающиеся только размером входа.", result_location = "Сводка, args.yaml, таблицы метрик и веса появятся среди результатов.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "project_capstone"
