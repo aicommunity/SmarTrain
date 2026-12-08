@@ -22,7 +22,8 @@ if sys.version_info >= (3, 11):
 else:  # pragma: no cover - Python 3.10
     import tomli as tomllib
 
-GLOSSARY_RE = re.compile(r"\[\[([a-z0-9_]+)(?:\|([^\]]+))?\]\]")
+# "\|" is accepted so a term can sit inside a GFM table cell: [[id\|text]].
+GLOSSARY_RE = re.compile(r"\[\[([a-z0-9_]+)(?:\\?\|([^\]]+))?\]\]")
 CALLOUT_RE = re.compile(r"^>\s*\[!(NOTE|TIP|WARNING|EXAMPLE|MISTAKE)\]\s*(.*)$")
 DETAILS_OPEN_RE = re.compile(r"^:::\s*details\s+(.+?)\s*$")
 DETAILS_CLOSE_RE = re.compile(r"^:::\s*$")

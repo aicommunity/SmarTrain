@@ -30,8 +30,8 @@ _HINTS_SECTION = "Подсказки"
 _IMAGE_SUFFIXES = {".svg", ".png", ".jpg", ".jpeg", ".webp"}
 
 # Content quality gates (see docs/ru/learn/audit-2026-12.md, section 1.4).
-QUALITY_GATES_ENABLED = False
-MIN_PROSE_CHARS = {"foundations": 7000, "ultralytics": 6000, "smartrain": 4500, "lab": 4500, "project": 4000}
+QUALITY_GATES_ENABLED = True
+MIN_PROSE_CHARS = {"foundations": 5500, "ultralytics": 5000, "smartrain": 4200, "lab": 4500, "project": 4000}
 MIN_ILLUSTRATIONS = 2
 MIN_QUIZ_OPTIONS = 3
 

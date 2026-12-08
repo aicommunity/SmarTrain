@@ -12,6 +12,7 @@ pytestmark = pytest.mark.learn
     ("task_id", "answers"),
     [
         ("ml_01_neural_networks_practice", {"training": "a", "inference": "a", "confidence": "b"}),
+        ("ml_01b_training_practice", {"epoch": "c", "val_role": "a", "overfit": "b"}),
         ("ml_02_vision_tasks_practice", {"whole_image": "a", "boxes": "b", "pixel_mask": "c"}),
         ("yolo_01_overview_practice", {"terms": "a", "train": "b", "predict": "a"}),
     ],

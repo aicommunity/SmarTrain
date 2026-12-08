@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 380" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Экспорт и проверка модели</title>
+  <desc id="desc">Веса PyTorch экспортируются в ONNX и запускаются в целевой среде; на каждом переходе есть что проверить.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="380" rx="24" fill="#f8fafc"/>
+  <rect x="30" y="70" width="200" height="100" fill="#dbeafe" rx="16" stroke="#60a5fa" stroke-width="2" />
+  <text x="130" y="112" font-size="18" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">best.pt</text>
+  <text x="130" y="142" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">PyTorch, Python</text>
+  <path d="M234 120L266 120" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="270" y="70" width="200" height="100" fill="#e0e7ff" rx="16" stroke="#818cf8" stroke-width="2" />
+  <text x="370" y="112" font-size="18" font-weight="700" fill="#3730a3" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">model.export()</text>
+  <text x="370" y="142" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">format=&#x27;onnx&#x27;, imgsz, opset</text>
+  <path d="M474 120L506 120" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="510" y="70" width="200" height="100" fill="#ede9fe" rx="16" stroke="#a78bfa" stroke-width="2" />
+  <text x="610" y="112" font-size="18" font-weight="700" fill="#5b21b6" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">best.onnx</text>
+  <text x="610" y="142" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">граф вычислений</text>
+  <path d="M714 120L746 120" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="750" y="70" width="200" height="100" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="850" y="112" font-size="18" font-weight="700" fill="#166534" text-anchor="middle">Runtime</text>
+  <text x="850" y="142" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">ONNX Runtime, OpenVINO…</text>
+  <rect x="60" y="210" width="270" height="110" fill="#fff" rx="12" stroke="#cbd5e1" stroke-width="2" />
+  <text x="195" y="240" font-size="16" font-weight="700" fill="#166534" text-anchor="middle">✓ Вход</text>
+  <text x="195" y="268" font-size="13" font-weight="400" fill="#0f172a" text-anchor="middle">тот же imgsz, порядок каналов</text>
+  <text x="195" y="290" font-size="13" font-weight="400" fill="#0f172a" text-anchor="middle">и нормализация, что при обучении</text>
+  <rect x="360" y="210" width="270" height="110" fill="#fff" rx="12" stroke="#cbd5e1" stroke-width="2" />
+  <text x="495" y="240" font-size="16" font-weight="700" fill="#166534" text-anchor="middle">✓ Выход</text>
+  <text x="495" y="268" font-size="13" font-weight="400" fill="#0f172a" text-anchor="middle">сравнить рамки и conf .pt и .onnx</text>
+  <text x="495" y="290" font-size="13" font-weight="400" fill="#0f172a" text-anchor="middle">на одних и тех же кадрах</text>
+  <rect x="660" y="210" width="270" height="110" fill="#fff" rx="12" stroke="#cbd5e1" stroke-width="2" />
+  <text x="795" y="240" font-size="16" font-weight="700" fill="#166534" text-anchor="middle">✓ Среда</text>
+  <text x="795" y="268" font-size="13" font-weight="400" fill="#0f172a" text-anchor="middle">версия runtime поддерживает opset;</text>
+  <text x="795" y="290" font-size="13" font-weight="400" fill="#0f172a" text-anchor="middle">замерить скорость на целевом устройстве</text>
+  <text x="490" y="40" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Экспорт — это не конец, а начало проверки в новой среде</text>
+  <text x="490" y="356" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Наличие .onnx ещё не доказывает, что модель работает так же: это нужно измерить.</text>
+</svg>

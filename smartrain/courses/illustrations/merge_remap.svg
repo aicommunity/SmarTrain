@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Перенумерация классов при merge</title>
+  <desc id="desc">Два источника с разным порядком классов объединяются с фильтром helmet,vest; ID в строках разметки пересчитываются.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="430" rx="24" fill="#f8fafc"/>
+  <rect x="30" y="50" width="330" height="170" fill="#f1f5f9" rx="16" stroke="#94a3b8" stroke-width="2" />
+  <text x="195" y="78" font-size="17" font-weight="700" fill="#334155" text-anchor="middle">Источник A</text>
+  <text x="110" y="110" font-size="13" font-weight="700" fill="#475569" text-anchor="middle">names</text>
+  <text x="110" y="134" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0: person</text>
+  <text x="110" y="152.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">1: helmet</text>
+  <text x="110" y="171.8" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">2: vest</text>
+  <text x="265" y="110" font-size="13" font-weight="700" fill="#475569" text-anchor="middle">строки .txt</text>
+  <text x="265" y="134" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">1 0.41 0.20 …</text>
+  <text x="265" y="152.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">2 0.40 0.45 …</text>
+  <text x="265" y="171.8" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0 0.70 0.50 …</text>
+  <path d="M366 135L450 200" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="30" y="240" width="330" height="170" fill="#f1f5f9" rx="16" stroke="#94a3b8" stroke-width="2" />
+  <text x="195" y="268" font-size="17" font-weight="700" fill="#334155" text-anchor="middle">Источник B</text>
+  <text x="110" y="300" font-size="13" font-weight="700" fill="#475569" text-anchor="middle">names</text>
+  <text x="110" y="324" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0: vest</text>
+  <text x="110" y="342.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">1: helmet</text>
+  <text x="265" y="300" font-size="13" font-weight="700" fill="#475569" text-anchor="middle">строки .txt</text>
+  <text x="265" y="324" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0 0.33 0.52 …</text>
+  <text x="265" y="342.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">1 0.31 0.24 …</text>
+  <path d="M366 325L450 200" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="380" y="176" width="170" height="36" fill="#0f172a" rx="8" />
+  <text x="465" y="199" font-size="11" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">--classes helmet,vest</text>
+  <rect x="560" y="50" width="390" height="360" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="755" y="78" font-size="17" font-weight="700" fill="#166534" text-anchor="middle">Объединённый набор</text>
+  <text x="650" y="100" font-size="13" font-weight="700" fill="#475569" text-anchor="middle">names</text>
+  <text x="650" y="124" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0: helmet</text>
+  <text x="650" y="144.2" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">1: vest</text>
+  <text x="840" y="100" font-size="13" font-weight="700" fill="#475569" text-anchor="middle">пересчёт ID</text>
+  <text x="840" y="124" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">A: 1 → 0</text>
+  <text x="840" y="144.2" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">A: 2 → 1</text>
+  <text x="840" y="164.5" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">A: 0 → удалён</text>
+  <text x="840" y="184.8" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">B: 0 → 1</text>
+  <text x="840" y="205" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">B: 1 → 0</text>
+  <text x="755" y="285" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Строки person отброшены фильтром.</text>
+  <text x="755" y="303.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Порядок names задаёт новые ID;</text>
+  <text x="755" y="322.8" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">проверяйте YAML и пару .txt вместе.</text>
+</svg>

@@ -10,10 +10,10 @@ def test_catalog_loads_and_is_consistent() -> None:
     data, units = load_catalog()
     checks = load_checks()
     assert data["schema_version"] == 1
-    assert len(units) >= 17
+    assert len(units) >= 18
     unit_ids = list(units)
-    assert unit_ids[:3] == ["ml_01_neural_networks", "ml_02_vision_tasks", "yolo_01_overview"]
-    assert unit_ids[3] == "ult_01_dataset"
+    assert unit_ids[:4] == ["ml_01_neural_networks", "ml_01b_training", "ml_02_vision_tasks", "yolo_01_overview"]
+    assert unit_ids[4] == "ult_01_dataset"
     assert "ult_02_train" in units
     assert "project_capstone" in units
     problems = validate_catalog_integrity()

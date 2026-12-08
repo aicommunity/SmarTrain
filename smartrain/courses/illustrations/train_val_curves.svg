@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Переобучение на графике loss</title>
+  <desc id="desc">Loss на train продолжает падать, loss на val после двадцатой эпохи начинает расти. Лучшая эпоха — минимум val loss.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="420" rx="24" fill="#f8fafc"/>
+  <path d="M110 330L710 330" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 50L110 330" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 330L110 335" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="110" y="350" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">0</text>
+  <path d="M230 330L230 335" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="230" y="350" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">10</text>
+  <path d="M350 330L350 335" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="350" y="350" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">20</text>
+  <path d="M470 330L470 335" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="470" y="350" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">30</text>
+  <path d="M590 330L590 335" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="590" y="350" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">40</text>
+  <path d="M710 330L710 335" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="710" y="350" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">50</text>
+  <path d="M105 290L110 290" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 290L710 290" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="101" y="294" font-size="12" font-weight="400" fill="#475569" text-anchor="end">0.2</text>
+  <path d="M105 210L110 210" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 210L710 210" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="101" y="214" font-size="12" font-weight="400" fill="#475569" text-anchor="end">0.6</text>
+  <path d="M105 130L110 130" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 130L710 130" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="101" y="134" font-size="12" font-weight="400" fill="#475569" text-anchor="end">1.0</text>
+  <path d="M105 50L110 50" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 50L710 50" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="101" y="54" font-size="12" font-weight="400" fill="#475569" text-anchor="end">1.4</text>
+  <text x="410" y="372" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">эпоха</text>
+  <text transform="translate(64 190) rotate(-90)" font-size="13" fill="#475569" text-anchor="middle">loss</text>
+  <rect x="386" y="50" width="324" height="280" fill="#fee2e2" opacity="0.55" />
+  <text x="548" y="72" font-size="14" font-weight="700" fill="#991b1b" text-anchor="middle">зона переобучения</text>
+  <path d="M110 64L122 90.4L134 114L146 135.1L158 154L170 171L182 186.1L194 199.7L206 211.9L218 222.8L230 232.5L242 241.2L254 249.1L266 256.1L278 262.4L290 268L302 273L314 277.6L326 281.6L338 285.2L350 288.5L362 291.4L374 294.1L386 296.4L398 298.5L410 300.5L422 302.2L434 303.7L446 305.1L458 306.4L470 307.5L482 308.5L494 309.4L506 310.2L518 311L530 311.7L542 312.3L554 312.9L566 313.4L578 313.8L590 314.3L602 314.7L614 315L626 315.3L638 315.6L650 315.9L662 316.2L674 316.4L686 316.6L698 316.8L710 317" stroke="#2563eb" stroke-width="3" fill="none"/>
+  <path d="M110 40L122 66.3L134 89.8L146 110.9L158 129.7L170 146.6L182 161.6L194 175.1L206 187.2L218 198L230 207.7L242 216.4L254 224.1L266 231L278 237.2L290 242.7L302 247.3L314 251.2L326 254.4L338 257L350 258.9L362 260.4L374 261.3L386 261.7L398 261.6L410 261.1L422 260.3L434 259L446 257.3L458 255.3L470 252.9L482 250.2L494 247.2L506 243.9L518 240.3L530 236.4L542 232.2L554 227.7L566 223L578 218L590 212.7L602 207.2L614 201.4L626 195.4L638 189.1L650 182.6L662 175.9L674 168.9L686 161.6L698 154.2L710 146.5" stroke="#dc2626" stroke-width="3" fill="none"/>
+  <circle cx="386" cy="261.7" r="7" fill="#16a34a"/>
+  <text x="386" y="291.7" font-size="14" font-weight="700" fill="#166534" text-anchor="middle">лучшая эпоха 23 → best.pt</text>
+  <path d="M740 90L768 90" stroke="#2563eb" stroke-width="3" fill="none"/>
+  <text x="776" y="94" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start">loss на train</text>
+  <path d="M740 112L768 112" stroke="#dc2626" stroke-width="3" fill="none"/>
+  <text x="776" y="116" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start">loss на val</text>
+  <text x="740" y="170" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">Модель всё лучше помнит</text>
+  <text x="740" y="188.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">обучающие картинки,</text>
+  <text x="740" y="207.8" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">но хуже обобщает на новые.</text>
+  <text x="740" y="226.7" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start"></text>
+  <text x="740" y="245.6" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">Что помогает:</text>
+  <text x="740" y="264.5" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">• больше разнообразных данных</text>
+  <text x="740" y="283.4" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">• аугментации</text>
+  <text x="740" y="302.3" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">• ранняя остановка (patience)</text>
+  <text x="740" y="321.2" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">• модель поменьше</text>
+</svg>

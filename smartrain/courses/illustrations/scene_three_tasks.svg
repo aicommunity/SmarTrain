@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Один кадр — три разные задачи</title>
+  <desc id="desc">Классификация даёт метку всему кадру, детекция — рамки объектов, сегментация — пиксели каждого объекта.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="420" rx="24" fill="#f8fafc"/>
+  <text x="170" y="40" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">Классификация</text>
+  <text x="170" y="62" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">что на кадре?</text>
+  <image x="40" y="80" width="260" height="260" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAACkUlEQVR42u3bP2jUUBzA8d6hINJJOjg4CF2cxalk0F3k5uIkLYhDQXQISOFAFJGK4CBCSydxtYizOoROTg5OFkQcHDo6CC4Owl28mMslzZ9L8/lO4eXx7vh93/v93kvuep++fF9Ac/SFgAACQAABIIAAEEAACCAABBAAAggAAQSAAAJQHSdy9X61szO6Xl1b63jsSomGFSAFEQACCEArdkHFOP/j8kTL17MfhL4OAcnQx9tpqDYFpUV/9g4EVBh9DioUkCusHXfQbzb6HPQbj37HHTgHdOAcMP/curoy0fL87X4rBcS39j/3hpn9FwfDOYz+38Z6HPTN/QK3SqQXhlXNwWtL2X//e3N4rsHoR3u7mX2CwQ01oCpWgwuZfb5JQbahBclML83mnzmhl+uP2nlfQ0/fCDW+BYoeZef3INxt8Uv5KSGehw1oJ07Ci4PhRKyTLU0xZXbP2KE1uyDzvXIBT+4/KGWcO5v3al4EaZWghunvWdA40HEN9YS+BAFlzfq0MUtfDcsvg9Rb8S1xereD65GDmBrQKu4+Gz/UfH2mzNEunrYCnANAAAEgwC6oHRze/HjUIR6+swKkIBCgBrSSpReXjjzGYytACgIBaoBzgBUgBaHhFBR/ZdjSl/JqQOVsbayUeA7Y2ohiv4z7LAWpASBADfineK6v307e3d5+OrrO7EDAsWX0s6rkJGhqikhBagABIIAAEEAACCAANdMLN8Mc3X+fGl+f/PXfLu+jg2TjlWB59g41kPwORb7hDNFYKPlRRNGPOZ6UEQ0pSA0gAATYBcEKIAAEEAACCAABBIAAAkAAASCAABBAAAggAAQQAAIIAAEEgAACQAABIIAAEEAACCAABBAAAggAAe3hD5UPnsLfEWtNAAAAAElFTkSuQmCC"/>
+  <rect x="40" y="80" width="260" height="260" fill="none" stroke="#cbd5e1" stroke-width="2" />
+  <rect x="50" y="90" width="240" height="58" fill="#ffffffee" rx="8" />
+  <text x="60" y="113" font-size="15" font-weight="700" fill="#991b1b" text-anchor="start">нарушение: да  0.87</text>
+  <text x="60" y="136" font-size="15" font-weight="400" fill="#475569" text-anchor="start">нарушение: нет 0.13</text>
+  <text x="490" y="40" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">Детекция</text>
+  <text x="490" y="62" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">что и где?</text>
+  <image x="360" y="80" width="260" height="260" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAACkUlEQVR42u3bP2jUUBzA8d6hINJJOjg4CF2cxalk0F3k5uIkLYhDQXQISOFAFJGK4CBCSydxtYizOoROTg5OFkQcHDo6CC4Owl28mMslzZ9L8/lO4eXx7vh93/v93kvuep++fF9Ac/SFgAACQAABIIAAEEAACCAABBAAAggAAQSAAAJQHSdy9X61szO6Xl1b63jsSomGFSAFEQACCEArdkHFOP/j8kTL17MfhL4OAcnQx9tpqDYFpUV/9g4EVBh9DioUkCusHXfQbzb6HPQbj37HHTgHdOAcMP/curoy0fL87X4rBcS39j/3hpn9FwfDOYz+38Z6HPTN/QK3SqQXhlXNwWtL2X//e3N4rsHoR3u7mX2CwQ01oCpWgwuZfb5JQbahBclML83mnzmhl+uP2nlfQ0/fCDW+BYoeZef3INxt8Uv5KSGehw1oJ07Ci4PhRKyTLU0xZXbP2KE1uyDzvXIBT+4/KGWcO5v3al4EaZWghunvWdA40HEN9YS+BAFlzfq0MUtfDcsvg9Rb8S1xereD65GDmBrQKu4+Gz/UfH2mzNEunrYCnANAAAEgwC6oHRze/HjUIR6+swKkIBCgBrSSpReXjjzGYytACgIBaoBzgBUgBaHhFBR/ZdjSl/JqQOVsbayUeA7Y2ohiv4z7LAWpASBADfineK6v307e3d5+OrrO7EDAsWX0s6rkJGhqikhBagABIIAAEEAACCAANdMLN8Mc3X+fGl+f/PXfLu+jg2TjlWB59g41kPwORb7hDNFYKPlRRNGPOZ6UEQ0pSA0gAATYBcEKIAAEEAACCAABBIAAAkAAASCAABBAAAggAAQQAAIIAAEEgAACQAABIIAAEEAACCAABBAAAggAAe3hD5UPnsLfEWtNAAAAAElFTkSuQmCC"/>
+  <rect x="360" y="80" width="260" height="260" fill="none" stroke="#cbd5e1" stroke-width="2" />
+  <rect x="414.1" y="134.3" width="38" height="15.5" fill="none" stroke="#2563eb" stroke-width="3" />
+  <rect x="412.6" y="116.3" width="84" height="18" fill="#2563eb" rx="3" />
+  <text x="418.1" y="129.8" font-size="12" font-weight="700" fill="#fff" text-anchor="start">helmet 0.9</text>
+  <rect x="521.7" y="176.7" width="42.2" height="48.8" fill="none" stroke="#db2777" stroke-width="3" />
+  <rect x="520.2" y="158.7" width="69.2" height="18" fill="#db2777" rx="3" />
+  <text x="525.7" y="172.2" font-size="12" font-weight="700" fill="#fff" text-anchor="start">vest 0.9</text>
+  <text x="810" y="40" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">Сегментация</text>
+  <text x="810" y="62" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">какие пиксели?</text>
+  <image x="680" y="80" width="260" height="260" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAACkUlEQVR42u3bP2jUUBzA8d6hINJJOjg4CF2cxalk0F3k5uIkLYhDQXQISOFAFJGK4CBCSydxtYizOoROTg5OFkQcHDo6CC4Owl28mMslzZ9L8/lO4eXx7vh93/v93kvuep++fF9Ac/SFgAACQAABIIAAEEAACCAABBAAAggAAQSAAAJQHSdy9X61szO6Xl1b63jsSomGFSAFEQACCEArdkHFOP/j8kTL17MfhL4OAcnQx9tpqDYFpUV/9g4EVBh9DioUkCusHXfQbzb6HPQbj37HHTgHdOAcMP/curoy0fL87X4rBcS39j/3hpn9FwfDOYz+38Z6HPTN/QK3SqQXhlXNwWtL2X//e3N4rsHoR3u7mX2CwQ01oCpWgwuZfb5JQbahBclML83mnzmhl+uP2nlfQ0/fCDW+BYoeZef3INxt8Uv5KSGehw1oJ07Ci4PhRKyTLU0xZXbP2KE1uyDzvXIBT+4/KGWcO5v3al4EaZWghunvWdA40HEN9YS+BAFlzfq0MUtfDcsvg9Rb8S1xereD65GDmBrQKu4+Gz/UfH2mzNEunrYCnANAAAEgwC6oHRze/HjUIR6+swKkIBCgBrSSpReXjjzGYytACgIBaoBzgBUgBaHhFBR/ZdjSl/JqQOVsbayUeA7Y2ohiv4z7LAWpASBADfineK6v307e3d5+OrrO7EDAsWX0s6rkJGhqikhBagABIIAAEEAACCAANdMLN8Mc3X+fGl+f/PXfLu+jg2TjlWB59g41kPwORb7hDNFYKPlRRNGPOZ6UEQ0pSA0gAATYBcEKIAAEEAACCAABBIAAAkAAASCAABBAAAggAAQQAAIIAAEEgAACQAABIIAAEEAACCAABBAAAggAAe3hD5UPnsLfEWtNAAAAAElFTkSuQmCC"/>
+  <rect x="680" y="80" width="260" height="260" fill="none" stroke="#cbd5e1" stroke-width="2" />
+  <path d="M734.1 149.9A19 15.5 0 0 1 772.1 149.9Z" stroke="none" stroke-width="2" fill="#2563eb" opacity="0.6"/>
+  <rect x="841.7" y="176.7" width="42.2" height="48.8" fill="#db2777" opacity="0.55" />
+  <text x="170" y="372" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">ответ на весь кадр, без координат</text>
+  <text x="490" y="372" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">класс + уверенность + прямоугольник</text>
+  <text x="810" y="372" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">маска повторяет форму объекта</text>
+  <text x="490" y="404" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Разметка дорожает слева направо: метка кадра → рамки → контуры по пикселям</text>
+</svg>

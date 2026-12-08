@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 360" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Что SmarTrain добавляет к model.train()</title>
+  <desc id="desc">Ядро обучения то же — Ultralytics. SmarTrain добавляет выбор данных, устройство, каталог запуска, метаданные и очередь.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="360" rx="24" fill="#f8fafc"/>
+  <rect x="330" y="230" width="320" height="80" fill="#dbeafe" rx="16" stroke="#60a5fa" stroke-width="2" />
+  <text x="490" y="265" font-size="17" font-weight="700" fill="#1e3a8a" text-anchor="middle">Ultralytics model.train()</text>
+  <text x="490" y="290" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">эпохи, loss, веса, results.csv</text>
+  <rect x="70" y="70" width="260" height="52" fill="#fff" rx="10" stroke="#a78bfa" stroke-width="2" />
+  <text x="200" y="102" font-size="14" font-weight="600" fill="#5b21b6" text-anchor="middle">выбор набора из индекса</text>
+  <path d="M200 124L490 226" stroke="#c4b5fd" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+  <rect x="70" y="140" width="260" height="52" fill="#fff" rx="10" stroke="#a78bfa" stroke-width="2" />
+  <text x="200" y="172" font-size="14" font-weight="600" fill="#5b21b6" text-anchor="middle">профиль устройства и проверка CUDA</text>
+  <path d="M200 194L490 226" stroke="#c4b5fd" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+  <rect x="360" y="70" width="260" height="52" fill="#fff" rx="10" stroke="#a78bfa" stroke-width="2" />
+  <text x="490" y="102" font-size="14" font-weight="600" fill="#5b21b6" text-anchor="middle">каталог run с понятным именем</text>
+  <path d="M490 124L490 226" stroke="#c4b5fd" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+  <rect x="360" y="140" width="260" height="52" fill="#fff" rx="10" stroke="#a78bfa" stroke-width="2" />
+  <text x="490" y="172" font-size="14" font-weight="600" fill="#5b21b6" text-anchor="middle">training_metadata.json</text>
+  <path d="M490 194L490 226" stroke="#c4b5fd" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+  <rect x="650" y="70" width="260" height="52" fill="#fff" rx="10" stroke="#a78bfa" stroke-width="2" />
+  <text x="780" y="102" font-size="14" font-weight="600" fill="#5b21b6" text-anchor="middle">очередь запусков</text>
+  <path d="M780 124L490 226" stroke="#c4b5fd" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+  <rect x="650" y="140" width="260" height="52" fill="#fff" rx="10" stroke="#a78bfa" stroke-width="2" />
+  <text x="780" y="172" font-size="14" font-weight="600" fill="#5b21b6" text-anchor="middle">связь с analyze и registry</text>
+  <path d="M780 194L490 226" stroke="#c4b5fd" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+  <text x="490" y="40" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">smartrain train = те же веса + воспроизводимая обвязка</text>
+  <text x="490" y="340" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Через месяц по metadata можно ответить: на каких данных, с какими параметрами и где обучена модель.</text>
+</svg>

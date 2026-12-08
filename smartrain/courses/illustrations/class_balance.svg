@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 360" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Баланс классов до и после</title>
+  <desc id="desc">До балансировки жилетов в шесть раз меньше, чем касок; после дублирования и аугментации редкого класса перекос уменьшается.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="360" rx="24" fill="#f8fafc"/>
+  <text x="250" y="50" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">до</text>
+  <path d="M120 270L380 270" stroke="#64748b" stroke-width="2" fill="none"/>
+  <rect x="150" y="90" width="80" height="180" fill="#2563eb" rx="4" opacity="0.85" />
+  <text x="190" y="82" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">900</text>
+  <text x="190" y="292" font-size="14" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">helmet</text>
+  <rect x="270" y="240" width="80" height="30" fill="#db2777" rx="4" opacity="0.85" />
+  <text x="310" y="232" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">150</text>
+  <text x="310" y="292" font-size="14" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">vest</text>
+  <text x="670" y="50" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">после balance</text>
+  <path d="M540 270L800 270" stroke="#64748b" stroke-width="2" fill="none"/>
+  <rect x="570" y="90" width="80" height="180" fill="#2563eb" rx="4" opacity="0.85" />
+  <text x="610" y="82" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">900</text>
+  <text x="610" y="292" font-size="14" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">helmet</text>
+  <rect x="690" y="150" width="80" height="120" fill="#db2777" rx="4" opacity="0.85" />
+  <text x="730" y="142" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">600</text>
+  <text x="730" y="292" font-size="14" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">vest</text>
+  <text x="490" y="330" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Балансируют только train. Новые копии редкого класса должны отличаться — иначе модель их просто запомнит.</text>
+</svg>

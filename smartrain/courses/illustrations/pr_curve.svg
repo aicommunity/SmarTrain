@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Кривая precision–recall и AP</title>
+  <desc id="desc">Предсказания сортируются по уверенности; при снижении порога растёт recall и обычно падает precision. Площадь под кривой — AP.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="430" rx="24" fill="#f8fafc"/>
+  <path d="M110 350L590 350" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 50L110 350" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 350L110 355" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="110" y="370" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">0.0</text>
+  <path d="M206 350L206 355" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="206" y="370" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">0.2</text>
+  <path d="M302 350L302 355" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="302" y="370" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">0.4</text>
+  <path d="M398 350L398 355" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="398" y="370" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">0.6</text>
+  <path d="M494 350L494 355" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="494" y="370" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">0.8</text>
+  <path d="M590 350L590 355" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="590" y="370" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">1.0</text>
+  <path d="M105 290L110 290" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 290L590 290" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="101" y="294" font-size="12" font-weight="400" fill="#475569" text-anchor="end">0.2</text>
+  <path d="M105 230L110 230" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 230L590 230" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="101" y="234" font-size="12" font-weight="400" fill="#475569" text-anchor="end">0.4</text>
+  <path d="M105 170L110 170" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 170L590 170" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="101" y="174" font-size="12" font-weight="400" fill="#475569" text-anchor="end">0.6</text>
+  <path d="M105 110L110 110" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 110L590 110" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="101" y="114" font-size="12" font-weight="400" fill="#475569" text-anchor="end">0.8</text>
+  <path d="M105 50L110 50" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M110 50L590 50" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="101" y="54" font-size="12" font-weight="400" fill="#475569" text-anchor="end">1.0</text>
+  <text x="350" y="392" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">recall</text>
+  <text transform="translate(64 200) rotate(-90)" font-size="13" fill="#475569" text-anchor="middle">precision</text>
+  <path d="M110 350L110 50L110 50L110 50L158 50L158 50L206 50L206 50L254 50L254 100L254 100L254 100L302 100L302 100L350 100L350 125L350 125L350 125L398 125L398 140L398 140L398 140L446 140L446 159.1L446 159.1L446 165.4L446 165.4L446 165.4L494 165.4L494 178.6L494 178.6L494 181.2L494 181.2L494 181.2L542 181.2L542 191.2L542 191.2L542 200L542 200L542 207.9L542 207.9L542 215L542 215L542 350Z" stroke="none" stroke-width="2" fill="#bfdbfe" opacity="0.7"/>
+  <path d="M110 50L158 50L206 50L254 50L254 125L302 110L350 100L350 135.7L398 125L398 150L446 140L446 159.1L446 175L494 165.4L494 178.6L494 190L542 181.2L542 191.2L542 200L542 207.9L542 215" stroke="#2563eb" stroke-width="3" fill="none"/>
+  <circle cx="254" cy="125" r="6" fill="#dc2626"/>
+  <text x="264" y="115" font-size="13" font-weight="700" fill="#991b1b" text-anchor="start">conf ≥ 0.8</text>
+  <circle cx="446" cy="140" r="6" fill="#dc2626"/>
+  <text x="456" y="130" font-size="13" font-weight="700" fill="#991b1b" text-anchor="start">conf ≥ 0.5</text>
+  <circle cx="494" cy="190" r="6" fill="#dc2626"/>
+  <text x="504" y="180" font-size="13" font-weight="700" fill="#991b1b" text-anchor="start">conf ≥ 0.25</text>
+  <text x="254" y="310" font-size="20" font-weight="800" fill="#1e3a8a" text-anchor="middle">AP ≈ 0.73</text>
+  <text x="640" y="90" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">Как построена кривая</text>
+  <text x="640" y="108.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start"></text>
+  <text x="640" y="127.8" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">1. Все предсказания класса</text>
+  <text x="640" y="146.7" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">сортируют по уверенности.</text>
+  <text x="640" y="165.6" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">2. Порог опускают сверху вниз;</text>
+  <text x="640" y="184.5" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">на каждом шаге считают P и R.</text>
+  <text x="640" y="203.4" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">3. AP — площадь под кривой.</text>
+  <text x="640" y="222.3" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">4. mAP — среднее AP по классам.</text>
+  <text x="640" y="241.2" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start"></text>
+  <text x="640" y="260.1" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">mAP50: совпадение при IoU ≥ 0.5</text>
+  <text x="640" y="279" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">mAP50-95: среднее по порогам</text>
+  <text x="640" y="297.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">IoU 0.50, 0.55, … 0.95</text>
+</svg>

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Из пикселей в строку разметки YOLO</title>
+  <desc id="desc">Пиксельная рамка каски переводится в центр, ширину и высоту в долях от размеров кадра.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="430" rx="24" fill="#f8fafc"/>
+  <image x="40" y="70" width="300" height="300" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAACDElEQVR42u3bIUsDYQCA4ZssDJOIGP0VBhExCBrFZF4SsShYZhAEQUEU1CBiWjaJUWFBRAzizzCIwSSLhsGhc4fnebfbds+bxnY7x/fsu+/O09LV80ug/BoyBAAACAAAAQAgAAAEAIAAABAAAMq+cu6fYO5jtu2ZxvAdgBzG/edLRZAY6rXRT7AZgExGvyAGkYegx8uL8PHU8kouox++pS+ORclGzFlQYRbh/xxMWu8dyDXZDADgENSd2g4gU+9Xvy9rI0tmQCbFGf34mwEQAAACACD+VXu80xtnQRpcgF+/3UX4+gdBUKrVdnL88RsL4x2fP755dSXcjVoD/ZWhOEPfK/eECzjo3QbYrtRT3NtuszpQa0DUf0mmeEds/no6xU98u/gQDNAdsUxmwFn9/hvAaIY7X6vOOA0VAAACAEAAXIh16G31Kc3d7TXMAAEAoL5ZA8bOJ1Pd34EZIAAABACAXAmbAQIAQL21BrTdKE/3Snit+mAGCAAAAQCgvrgSDv+ac39zveMGW0cn4eM425gBAgBAAAAIAAABACAAAJSo8kvjNOKlSvgoept0irP/rD9DGiUZschfxk2MNX09/1SyEXMIsgYAEAAAyqnS2WHNKJgBAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAMfsEz5hupeoNjGQAAAAASUVORK5CYII="/>
+  <rect x="40" y="70" width="300" height="300" fill="none" stroke="#cbd5e1" stroke-width="2" />
+  <rect x="124.4" y="107.5" width="46.9" height="21.1" fill="none" stroke="#2563eb" stroke-width="3" />
+  <rect x="122.9" y="89.5" width="54.4" height="18" fill="#2563eb" rx="3" />
+  <text x="128.4" y="103" font-size="12" font-weight="700" fill="#fff" text-anchor="start">helmet</text>
+  <text x="190" y="50" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">Кадр 128 × 128 px</text>
+  <text x="190" y="398" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">x1=36, y1=16, x2=56, y2=25 (пиксели)</text>
+  <text x="660" y="60" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Формулы</text>
+  <rect x="400" y="74" width="540" height="44" fill="#fff" rx="8" stroke="#cbd5e1" stroke-width="2" />
+  <text x="415" y="102" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="start" font-family="Consolas, 'Cascadia Mono', monospace">x_center</text>
+  <text x="540" y="102" font-size="15" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas, 'Cascadia Mono', monospace">= (36 + 56) / 2 / 128</text>
+  <text x="925" y="102" font-size="15" font-weight="700" fill="#0f172a" text-anchor="end" font-family="Consolas, 'Cascadia Mono', monospace">= 0.3594</text>
+  <rect x="400" y="132" width="540" height="44" fill="#fff" rx="8" stroke="#cbd5e1" stroke-width="2" />
+  <text x="415" y="160" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="start" font-family="Consolas, 'Cascadia Mono', monospace">y_center</text>
+  <text x="540" y="160" font-size="15" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas, 'Cascadia Mono', monospace">= (16 + 25) / 2 / 128</text>
+  <text x="925" y="160" font-size="15" font-weight="700" fill="#0f172a" text-anchor="end" font-family="Consolas, 'Cascadia Mono', monospace">= 0.1602</text>
+  <rect x="400" y="190" width="540" height="44" fill="#fff" rx="8" stroke="#cbd5e1" stroke-width="2" />
+  <text x="415" y="218" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="start" font-family="Consolas, 'Cascadia Mono', monospace">width</text>
+  <text x="540" y="218" font-size="15" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas, 'Cascadia Mono', monospace">= (56 − 36) / 128</text>
+  <text x="925" y="218" font-size="15" font-weight="700" fill="#0f172a" text-anchor="end" font-family="Consolas, 'Cascadia Mono', monospace">= 0.1562</text>
+  <rect x="400" y="248" width="540" height="44" fill="#fff" rx="8" stroke="#cbd5e1" stroke-width="2" />
+  <text x="415" y="276" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="start" font-family="Consolas, 'Cascadia Mono', monospace">height</text>
+  <text x="540" y="276" font-size="15" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas, 'Cascadia Mono', monospace">= (25 − 16) / 128</text>
+  <text x="925" y="276" font-size="15" font-weight="700" fill="#0f172a" text-anchor="end" font-family="Consolas, 'Cascadia Mono', monospace">= 0.0703</text>
+  <rect x="400" y="340" width="540" height="50" fill="#0f172a" rx="8" />
+  <text x="670" y="372" font-size="18" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0 0.3594 0.1602 0.1562 0.0703</text>
+  <text x="670" y="412" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">class_id = 0, потому что names[0] = helmet</text>
+</svg>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 340" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Дообучение предобученной модели</title>
+  <desc id="desc">Признаки, выученные на большом наборе COCO, переиспользуются; голова детектора перестраивается под ваши классы.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="340" rx="24" fill="#f8fafc"/>
+  <rect x="30" y="60" width="270" height="210" fill="#f1f5f9" rx="16" stroke="#94a3b8" stroke-width="2" />
+  <text x="165" y="88" font-size="17" font-weight="700" fill="#334155" text-anchor="middle">yolo11n.pt</text>
+  <text x="165" y="130" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">обучена на COCO:</text>
+  <text x="165" y="148.9" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">118 000 снимков,</text>
+  <text x="165" y="167.8" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">80 классов (person, car…)</text>
+  <text x="165" y="230" font-size="15" font-weight="700" fill="#334155" text-anchor="middle">стартовые веса</text>
+  <path d="M306 165L360 165" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="366" y="60" width="300" height="210" fill="#dbeafe" rx="16" stroke="#60a5fa" stroke-width="2" />
+  <text x="516" y="88" font-size="17" font-weight="700" fill="#1e3a8a" text-anchor="middle">model.train(data=…)</text>
+  <rect x="386" y="100" width="170" height="150" fill="#bfdbfe" rx="10" />
+  <text x="471" y="150" font-size="13" font-weight="400" fill="#1e3a8a" text-anchor="middle">backbone</text>
+  <text x="471" y="167.6" font-size="13" font-weight="400" fill="#1e3a8a" text-anchor="middle">края, текстуры,</text>
+  <text x="471" y="185.1" font-size="13" font-weight="400" fill="#1e3a8a" text-anchor="middle">формы — уже</text>
+  <text x="471" y="202.7" font-size="13" font-weight="400" fill="#1e3a8a" text-anchor="middle">умеет</text>
+  <rect x="566" y="100" width="84" height="150" fill="#fde68a" rx="10" />
+  <text x="608" y="160" font-size="13" font-weight="400" fill="#92400e" text-anchor="middle">голова</text>
+  <text x="608" y="177.6" font-size="13" font-weight="400" fill="#92400e" text-anchor="middle">2 класса</text>
+  <path d="M672 165L726 165" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="732" y="60" width="220" height="210" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="842" y="88" font-size="17" font-weight="700" fill="#166534" text-anchor="middle">best.pt</text>
+  <text x="842" y="130" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">понимает helmet</text>
+  <text x="842" y="148.9" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">и vest на ваших</text>
+  <text x="842" y="167.8" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">кадрах</text>
+  <text x="490" y="300" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">Нужно в разы меньше данных и эпох, чем при обучении со случайных весов.</text>
+</svg>

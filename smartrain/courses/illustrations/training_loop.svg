@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 520" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Один шаг обучения</title>
+  <desc id="desc">Батч проходит через сеть, предсказания сравниваются с разметкой, loss даёт градиенты, веса сдвигаются на шаг. Цикл повторяется.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="520" rx="24" fill="#f8fafc"/>
+  <rect x="380" y="47" width="220" height="76" fill="#f1f5f9" rx="16" stroke="#94a3b8" stroke-width="2" />
+  <text x="490" y="79" font-size="17" font-weight="700" fill="#334155" text-anchor="middle">Батч примеров</text>
+  <text x="490" y="103" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">картинки + разметка</text>
+  <path d="M605.8 118.4L656.2 133" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="665.8" y="129.5" width="220" height="76" fill="#dbeafe" rx="16" stroke="#60a5fa" stroke-width="2" />
+  <text x="775.8" y="161.5" font-size="17" font-weight="700" fill="#1e3a8a" text-anchor="middle">Прямой проход</text>
+  <text x="775.8" y="185.5" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">сеть считает предсказания</text>
+  <path d="M775.8 211.5L775.8 284.5" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="665.8" y="294.5" width="220" height="76" fill="#e0e7ff" rx="16" stroke="#818cf8" stroke-width="2" />
+  <text x="775.8" y="326.5" font-size="17" font-weight="700" fill="#3730a3" text-anchor="middle">Сравнение</text>
+  <text x="775.8" y="350.5" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">предсказание vs разметка</text>
+  <path d="M660 365.9L609.6 380.5" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="380" y="377" width="220" height="76" fill="#fee2e2" rx="16" stroke="#f87171" stroke-width="2" />
+  <text x="490" y="409" font-size="17" font-weight="700" fill="#991b1b" text-anchor="middle">Loss</text>
+  <text x="490" y="433" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">одно число: насколько плохо</text>
+  <path d="M374.2 381.6L323.8 367" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="94.2" y="294.5" width="220" height="76" fill="#fef3c7" rx="16" stroke="#f59e0b" stroke-width="2" />
+  <text x="204.2" y="326.5" font-size="17" font-weight="700" fill="#92400e" text-anchor="middle">Градиенты</text>
+  <text x="204.2" y="350.5" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">куда двигать каждый вес</text>
+  <path d="M204.2 288.5L204.2 215.5" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="94.2" y="129.5" width="220" height="76" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="204.2" y="161.5" font-size="17" font-weight="700" fill="#166534" text-anchor="middle">Обновление</text>
+  <text x="204.2" y="185.5" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">вес −= шаг × градиент</text>
+  <path d="M320 134.1L370.4 119.5" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="490" y="242" font-size="20" font-weight="800" fill="#0f172a" text-anchor="middle">×  тысячи шагов</text>
+  <text x="490" y="270" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">батч за батчем, эпоха за эпохой</text>
+  <text x="490" y="500" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">При инференсе работает только «Прямой проход»: loss, градиенты и обновление не нужны.</text>
+</svg>

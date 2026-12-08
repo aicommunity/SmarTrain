@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 340" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Откуда analyze берёт данные</title>
+  <desc id="desc">Сводная таблица собирается из файлов каталогов запусков: метаданных, истории эпох и метрик теста. Analyze ничего не обучает.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="340" rx="24" fill="#f8fafc"/>
+  <rect x="30" y="60" width="150" height="60" fill="#f1f5f9" rx="10" stroke="#94a3b8" stroke-width="2" />
+  <text x="105" y="96" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">run a</text>
+  <path d="M186 90L246 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="30" y="140" width="150" height="60" fill="#f1f5f9" rx="10" stroke="#94a3b8" stroke-width="2" />
+  <text x="105" y="176" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">run b</text>
+  <path d="M186 170L246 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="30" y="220" width="150" height="60" fill="#f1f5f9" rx="10" stroke="#94a3b8" stroke-width="2" />
+  <text x="105" y="256" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">run c</text>
+  <path d="M186 250L246 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="250" y="60" width="300" height="60" fill="#fff" rx="10" stroke="#a78bfa" stroke-width="2" />
+  <text x="400" y="87" font-size="14" font-weight="700" fill="#5b21b6" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">training_metadata.json</text>
+  <text x="400" y="107" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">набор, параметры, система</text>
+  <path d="M556 90L636 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="250" y="140" width="300" height="60" fill="#fff" rx="10" stroke="#a78bfa" stroke-width="2" />
+  <text x="400" y="167" font-size="14" font-weight="700" fill="#5b21b6" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">results.csv</text>
+  <text x="400" y="187" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">метрики по эпохам</text>
+  <path d="M556 170L636 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="250" y="220" width="300" height="60" fill="#fff" rx="10" stroke="#a78bfa" stroke-width="2" />
+  <text x="400" y="247" font-size="14" font-weight="700" fill="#5b21b6" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">tests/test_metrics.csv</text>
+  <text x="400" y="267" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">итоговые метрики</text>
+  <path d="M556 250L636 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="642" y="80" width="310" height="160" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="797" y="108" font-size="17" font-weight="700" fill="#166534" text-anchor="middle">runs_summary.csv</text>
+  <text x="797" y="140" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">строка = запуск</text>
+  <text x="797" y="158.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">столбцы: набор, параметры,</text>
+  <text x="797" y="177.8" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">система, метрики</text>
+  <text x="490" y="312" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Нет метаданных — нет строки: прерванный запуск analyze не восстановит.</text>
+</svg>

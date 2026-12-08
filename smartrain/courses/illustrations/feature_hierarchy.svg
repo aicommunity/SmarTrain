@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 330" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">От пикселей к объектам</title>
+  <desc id="desc">Ранние слои реагируют на края и цвета, средние — на части объектов, поздние — на целые объекты.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="330" rx="24" fill="#f8fafc"/>
+  <rect x="30" y="60" width="200" height="200" fill="#f1f5f9" rx="16" stroke="#94a3b8" stroke-width="2" />
+  <text x="130" y="88" font-size="17" font-weight="700" fill="#334155" text-anchor="middle">Пиксели</text>
+  <text x="130" y="290" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">входной тензор</text>
+  <path d="M236 160L264 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="70" y="110" width="22" height="22" fill="rgb(60,60,90)" />
+  <rect x="94" y="110" width="22" height="22" fill="rgb(113,113,143)" />
+  <rect x="118" y="110" width="22" height="22" fill="rgb(166,166,196)" />
+  <rect x="142" y="110" width="22" height="22" fill="rgb(219,219,249)" />
+  <rect x="166" y="110" width="22" height="22" fill="rgb(92,92,122)" />
+  <rect x="70" y="134" width="22" height="22" fill="rgb(97,97,127)" />
+  <rect x="94" y="134" width="22" height="22" fill="rgb(150,150,180)" />
+  <rect x="118" y="134" width="22" height="22" fill="rgb(203,203,233)" />
+  <rect x="142" y="134" width="22" height="22" fill="rgb(76,76,106)" />
+  <rect x="166" y="134" width="22" height="22" fill="rgb(129,129,159)" />
+  <rect x="70" y="158" width="22" height="22" fill="rgb(134,134,164)" />
+  <rect x="94" y="158" width="22" height="22" fill="rgb(187,187,217)" />
+  <rect x="118" y="158" width="22" height="22" fill="rgb(60,60,90)" />
+  <rect x="142" y="158" width="22" height="22" fill="rgb(113,113,143)" />
+  <rect x="166" y="158" width="22" height="22" fill="rgb(166,166,196)" />
+  <rect x="70" y="182" width="22" height="22" fill="rgb(171,171,201)" />
+  <rect x="94" y="182" width="22" height="22" fill="rgb(224,224,254)" />
+  <rect x="118" y="182" width="22" height="22" fill="rgb(97,97,127)" />
+  <rect x="142" y="182" width="22" height="22" fill="rgb(150,150,180)" />
+  <rect x="166" y="182" width="22" height="22" fill="rgb(203,203,233)" />
+  <rect x="70" y="206" width="22" height="22" fill="rgb(208,208,238)" />
+  <rect x="94" y="206" width="22" height="22" fill="rgb(81,81,111)" />
+  <rect x="118" y="206" width="22" height="22" fill="rgb(134,134,164)" />
+  <rect x="142" y="206" width="22" height="22" fill="rgb(187,187,217)" />
+  <rect x="166" y="206" width="22" height="22" fill="rgb(60,60,90)" />
+  <rect x="270" y="60" width="200" height="200" fill="#dbeafe" rx="16" stroke="#60a5fa" stroke-width="2" />
+  <text x="370" y="88" font-size="17" font-weight="700" fill="#1e3a8a" text-anchor="middle">Края и цвета</text>
+  <text x="370" y="290" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">ранние слои</text>
+  <path d="M476 160L504 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <path d="M297 130L353 130" stroke="#1e3a8a" stroke-width="5" fill="none"/>
+  <path d="M395.2 110.2L434.8 149.8" stroke="#1e3a8a" stroke-width="5" fill="none"/>
+  <path d="M325 172L325 228" stroke="#1e3a8a" stroke-width="5" fill="none"/>
+  <path d="M434.8 180.2L395.2 219.8" stroke="#1e3a8a" stroke-width="5" fill="none"/>
+  <rect x="358" y="148" width="24" height="24" fill="#f59e0b" />
+  <rect x="510" y="60" width="200" height="200" fill="#e0e7ff" rx="16" stroke="#818cf8" stroke-width="2" />
+  <text x="610" y="88" font-size="17" font-weight="700" fill="#3730a3" text-anchor="middle">Части</text>
+  <text x="610" y="290" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">средние слои</text>
+  <path d="M716 160L744 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <path d="M550 150A30 30 0 0 1 610 150Z" stroke="none" stroke-width="2" fill="#f2c424"/>
+  <text x="580" y="180" font-size="13" font-weight="400" fill="#3730a3" text-anchor="middle">купол</text>
+  <rect x="625" y="115" width="50" height="8" fill="#f58020" />
+  <rect x="625" y="133" width="50" height="8" fill="#e2e8f0" />
+  <rect x="625" y="151" width="50" height="8" fill="#f58020" />
+  <text x="650" y="180" font-size="13" font-weight="400" fill="#3730a3" text-anchor="middle">полосы</text>
+  <rect x="750" y="60" width="200" height="200" fill="#ede9fe" rx="16" stroke="#a78bfa" stroke-width="2" />
+  <text x="850" y="88" font-size="17" font-weight="700" fill="#5b21b6" text-anchor="middle">Объекты</text>
+  <text x="850" y="290" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">поздние слои и голова</text>
+  <rect x="780" y="105" width="64" height="40" fill="none" stroke="#2563eb" stroke-width="4" />
+  <text x="812" y="132" font-size="13" font-weight="700" fill="#2563eb" text-anchor="middle">helmet</text>
+  <rect x="830" y="155" width="90" height="60" fill="none" stroke="#db2777" stroke-width="4" />
+  <text x="875" y="190" font-size="13" font-weight="700" fill="#db2777" text-anchor="middle">vest</text>
+  <text x="490" y="32" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">Каждый следующий слой собирает признаки из признаков предыдущего</text>
+</svg>

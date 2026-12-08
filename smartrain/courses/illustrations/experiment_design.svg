@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 360" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">План честного эксперимента</title>
+  <desc id="desc">Два запуска отличаются ровно одним параметром; всё остальное зафиксировано, результаты записываются в таблицу.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="360" rx="24" fill="#f8fafc"/>
+  <rect x="170" y="50" width="200" height="38" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="270" y="75" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle"></text>
+  <rect x="370" y="50" width="220" height="38" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="480" y="75" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">knob_a</text>
+  <rect x="590" y="50" width="220" height="38" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="700" y="75" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">knob_b</text>
+  <rect x="170" y="88" width="200" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="270" y="113" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">данные</text>
+  <rect x="370" y="88" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="480" y="113" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">dataset v1</text>
+  <rect x="590" y="88" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="700" y="113" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">dataset v1</text>
+  <rect x="170" y="126" width="200" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="270" y="151" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">модель</text>
+  <rect x="370" y="126" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="480" y="151" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">yolo11n.pt</text>
+  <rect x="590" y="126" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="700" y="151" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">yolo11n.pt</text>
+  <rect x="170" y="164" width="200" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="270" y="189" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">epochs / batch</text>
+  <rect x="370" y="164" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="480" y="189" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">1 / 1</text>
+  <rect x="590" y="164" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="700" y="189" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">1 / 1</text>
+  <rect x="170" y="202" width="200" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="270" y="227" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">imgsz</text>
+  <rect x="370" y="202" width="220" height="38" fill="#fef3c7" stroke="#cbd5e1" stroke-width="1" />
+  <text x="480" y="227" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">64</text>
+  <rect x="590" y="202" width="220" height="38" fill="#fef3c7" stroke="#cbd5e1" stroke-width="1" />
+  <text x="700" y="227" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">96</text>
+  <rect x="170" y="240" width="200" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="270" y="265" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">время, с</text>
+  <rect x="370" y="240" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="480" y="265" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">запишите</text>
+  <rect x="590" y="240" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="700" y="265" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">запишите</text>
+  <rect x="170" y="278" width="200" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="270" y="303" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">mAP50</text>
+  <rect x="370" y="278" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="480" y="303" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">запишите</text>
+  <rect x="590" y="278" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="700" y="303" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">запишите</text>
+  <text x="490" y="330" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Меняется одна строка (жёлтая) — значит, разницу во времени можно связать с imgsz.</text>
+</svg>

@@ -48,7 +48,7 @@ def test_http_catalog_and_auth(tmp_path) -> None:
         conn = HTTPConnection("127.0.0.1", port, timeout=5)
         conn.request(
             "GET",
-            "/course-assets/illustrations/yolo_dataset.svg",
+            "/course-assets/illustrations/bbox_normalization.svg",
             headers={"Host": "127.0.0.1"},
         )
         res = conn.getresponse()

@@ -65,8 +65,8 @@ def test_offline_docs_include_english_legacy_and_all_course_pages() -> None:
     assert mapping["README.md"] == "overview.html"
     assert mapping["docs/index.md"] == "en/index.html"
     assert mapping["docs/ru/index.md"] == "index.html"
-    assert len([source for source in mapping if source.startswith("smartrain/courses/")]) == 17
-    assert len(units) == 17
+    assert len([source for source in mapping if source.startswith("smartrain/courses/")]) == 18
+    assert len(units) == 18
 
 
 def test_printed_book_chapter_does_not_duplicate_markdown_h1() -> None:

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Шаг обучения: слишком маленький, подходящий, слишком большой</title>
+  <desc id="desc">На кривой loss от значения веса показаны три последовательности шагов градиентного спуска с разным learning rate.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="390" rx="24" fill="#f8fafc"/>
+  <rect x="30" y="60" width="290" height="300" fill="#fef3c7" rx="16" stroke="#f59e0b" stroke-width="2" />
+  <text x="175" y="88" font-size="17" font-weight="700" fill="#92400e" text-anchor="middle">Слишком маленький</text>
+  <path d="M40 118.6L44.5 129.8L49 140.7L53.5 151.1L58 161.2L62.5 171L67 180.3L71.5 189.2L76 197.8L80.5 206L85 213.8L89.5 221.2L94 228.3L98.5 235L103 241.2L107.5 247.1L112 252.7L116.5 257.8L121 262.6L125.5 267L130 271L134.5 274.6L139 277.8L143.5 280.7L148 283.1L152.5 285.2L157 287L161.5 288.3L166 289.2L170.5 289.8L175 290L179.5 289.8L184 289.2L188.5 288.3L193 287L197.5 285.2L202 283.1L206.5 280.7L211 277.8L215.5 274.6L220 271L224.5 267L229 262.6L233.5 257.8L238 252.7L242.5 247.1L247 241.2L251.5 235L256 228.3L260.5 221.2L265 213.8L269.5 206L274 197.8L278.5 189.2L283 180.3L287.5 171L292 161.2L296.5 151.1L301 140.7L305.5 129.8L310 118.6" stroke="#64748b" stroke-width="2" fill="none"/>
+  <circle cx="53.5" cy="151.1" r="5" fill="#92400e"/>
+  <path d="M53.5 151.1L72.9 192" stroke="#92400e" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="72.9" cy="192" r="5" fill="#92400e"/>
+  <path d="M72.9 192L89.3 220.9" stroke="#92400e" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="89.3" cy="220.9" r="5" fill="#92400e"/>
+  <path d="M89.3 220.9L103 241.2" stroke="#92400e" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="103" cy="241.2" r="5" fill="#92400e"/>
+  <path d="M103 241.2L114.5 255.6" stroke="#92400e" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="114.5" cy="255.6" r="5" fill="#92400e"/>
+  <path d="M114.5 255.6L124.2 265.7" stroke="#92400e" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="124.2" cy="265.7" r="5" fill="#92400e"/>
+  <path d="M124.2 265.7L132.3 272.9" stroke="#92400e" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="132.3" cy="272.9" r="5" fill="#92400e"/>
+  <text x="175" y="344" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">медленно: тысячи шагов</text>
+  <rect x="345" y="60" width="290" height="300" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="490" y="88" font-size="17" font-weight="700" fill="#166534" text-anchor="middle">Подходящий</text>
+  <path d="M355 118.6L359.5 129.8L364 140.7L368.5 151.1L373 161.2L377.5 171L382 180.3L386.5 189.2L391 197.8L395.5 206L400 213.8L404.5 221.2L409 228.3L413.5 235L418 241.2L422.5 247.1L427 252.7L431.5 257.8L436 262.6L440.5 267L445 271L449.5 274.6L454 277.8L458.5 280.7L463 283.1L467.5 285.2L472 287L476.5 288.3L481 289.2L485.5 289.8L490 290L494.5 289.8L499 289.2L503.5 288.3L508 287L512.5 285.2L517 283.1L521.5 280.7L526 277.8L530.5 274.6L535 271L539.5 267L544 262.6L548.5 257.8L553 252.7L557.5 247.1L562 241.2L566.5 235L571 228.3L575.5 221.2L580 213.8L584.5 206L589 197.8L593.5 189.2L598 180.3L602.5 171L607 161.2L611.5 151.1L616 140.7L620.5 129.8L625 118.6" stroke="#64748b" stroke-width="2" fill="none"/>
+  <circle cx="368.5" cy="151.1" r="5" fill="#166534"/>
+  <path d="M368.5 151.1L453.6 277.5" stroke="#166534" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="453.6" cy="277.5" r="5" fill="#166534"/>
+  <path d="M453.6 277.5L479.1 288.9" stroke="#166534" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="479.1" cy="288.9" r="5" fill="#166534"/>
+  <path d="M479.1 288.9L486.7 289.9" stroke="#166534" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="486.7" cy="289.9" r="5" fill="#166534"/>
+  <path d="M486.7 289.9L489 290" stroke="#166534" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="489" cy="290" r="5" fill="#166534"/>
+  <path d="M489 290L489.7 290" stroke="#166534" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="489.7" cy="290" r="5" fill="#166534"/>
+  <path d="M489.7 290L489.9 290" stroke="#166534" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="489.9" cy="290" r="5" fill="#166534"/>
+  <text x="490" y="344" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">быстро и устойчиво</text>
+  <rect x="660" y="60" width="290" height="300" fill="#fee2e2" rx="16" stroke="#f87171" stroke-width="2" />
+  <text x="805" y="88" font-size="17" font-weight="700" fill="#991b1b" text-anchor="middle">Слишком большой</text>
+  <path d="M670 118.6L674.5 129.8L679 140.7L683.5 151.1L688 161.2L692.5 171L697 180.3L701.5 189.2L706 197.8L710.5 206L715 213.8L719.5 221.2L724 228.3L728.5 235L733 241.2L737.5 247.1L742 252.7L746.5 257.8L751 262.6L755.5 267L760 271L764.5 274.6L769 277.8L773.5 280.7L778 283.1L782.5 285.2L787 287L791.5 288.3L796 289.2L800.5 289.8L805 290L809.5 289.8L814 289.2L818.5 288.3L823 287L827.5 285.2L832 283.1L836.5 280.7L841 277.8L845.5 274.6L850 271L854.5 267L859 262.6L863.5 257.8L868 252.7L872.5 247.1L877 241.2L881.5 235L886 228.3L890.5 221.2L895 213.8L899.5 206L904 197.8L908.5 189.2L913 180.3L917.5 171L922 161.2L926.5 151.1L931 140.7L935.5 129.8L940 118.6" stroke="#64748b" stroke-width="2" fill="none"/>
+  <circle cx="683.5" cy="151.1" r="5" fill="#991b1b"/>
+  <path d="M683.5 151.1L938.7 122" stroke="#991b1b" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="938.7" cy="122" r="5" fill="#991b1b"/>
+  <path d="M938.7 122L670 110" stroke="#991b1b" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="670" cy="110" r="5" fill="#991b1b"/>
+  <path d="M670 110L940 110" stroke="#991b1b" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="940" cy="110" r="5" fill="#991b1b"/>
+  <path d="M940 110L670 110" stroke="#991b1b" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="670" cy="110" r="5" fill="#991b1b"/>
+  <path d="M670 110L940 110" stroke="#991b1b" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="940" cy="110" r="5" fill="#991b1b"/>
+  <path d="M940 110L670 110" stroke="#991b1b" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+  <circle cx="670" cy="110" r="5" fill="#991b1b"/>
+  <text x="805" y="344" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">скачет и расходится</text>
+  <text x="490" y="34" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">Ось X — значение веса, ось Y — loss; точки — последовательные шаги обучения</text>
+</svg>
