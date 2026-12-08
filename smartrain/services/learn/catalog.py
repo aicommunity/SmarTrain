@@ -254,6 +254,16 @@ def validate_catalog_integrity() -> list[str]:
             if not isinstance(pattern, str) or not pattern or PurePosixPath(pattern.replace("\\", "/")).is_absolute() \
                     or ".." in pattern.replace("\\", "/").split("/"):
                 problems.append(f"{unit['id']}: unsafe artifact pattern {pattern!r}")
+        for field in ("input_patterns", "check_clean_paths"):
+            values = project.get(field, [])
+            if not isinstance(values, list):
+                problems.append(f"{unit['id']}: project.{field} must be a list")
+                continue
+            for value in values:
+                if (not isinstance(value, str) or not value
+                        or PurePosixPath(value.replace("\\", "/")).is_absolute()
+                        or ".." in value.replace("\\", "/").split("/")):
+                    problems.append(f"{unit['id']}: unsafe project.{field} value {value!r}")
     if QUALITY_GATES_ENABLED:
         for image, users in sorted(illustration_users.items()):
             owners = [ident for ident in users if image not in (units[ident].get("shared_illustrations") or [])]

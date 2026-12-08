@@ -20,6 +20,18 @@ def test_manifest_selects_explicit_editor_file_and_run_command(tmp_path) -> None
     assert workspace.run_argv("st_02_scan", "operator")[-1].endswith("setup_and_scan.py")
 
 
+def test_declared_input_files_change_the_attempt_fingerprint(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    folder = workspace.create_project("st_02_scan", "operator")
+    data_file = folder / "raw_data" / "learn_demo" / "data.yaml"
+    data_file.parent.mkdir(parents=True)
+    data_file.write_text("names: [helmet, vest]\n", encoding="utf-8")
+    unit = workspace.get_unit("st_02_scan")
+    before = workspace._source_fingerprint(folder, unit)
+    data_file.write_text("names: [helmet, vest, cone]\n", encoding="utf-8")
+    assert workspace._source_fingerprint(folder, unit) != before
+
+
 def test_dataset_lesson_has_generated_data_and_validator_does_not_rewrite_yaml(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     folder = workspace.create_project("ult_01_dataset", "operator")

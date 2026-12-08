@@ -15,7 +15,7 @@ operator_intro = "Запустите готовый prep-скрипт."
 engineer_intro = "Сравните, как balance и augment меняют объём набора."
 self_check = "lab_01_prep_self"
 version = 2
-project = { interaction = "code", default_file = "prep.py", editable_files = ["prep.py"], run = { kind = "python", target = "prep.py" }, artifact_patterns = ["datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"], first_step = "Выберите подготовку набора и проверьте выходной датасет.", result_location = "Подготовленный датасет и отчёт balance появятся среди результатов." }
+project = { interaction = "code", default_file = "prep.py", editable_files = ["prep.py"], run = { kind = "python", target = "prep.py" }, artifact_patterns = ["datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"], first_step = "Выберите подготовку набора и проверьте выходной датасет.", result_location = "Подготовленный датасет и отчёт balance появятся среди результатов.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets"] }
 
 [[units]]
 id = "lab_02_knobs"
@@ -34,7 +34,7 @@ operator_intro = "Прогоните compare_knobs.py."
 engineer_intro = "Зафиксируйте влияние imgsz на время и метрики учебного набора."
 self_check = "lab_02_knobs_self"
 version = 3
-project = { interaction = "code", default_file = "compare_knobs.py", editable_files = ["compare_knobs.py"], run = { kind = "python", target = "compare_knobs.py" }, artifact_patterns = ["runs/detect/knob_*/weights/best.pt", "runs/detect/knob_*/results.csv"], first_step = "Сравните влияние параметров двух коротких запусков.", result_location = "Логи, таблицы метрик и веса появятся среди результатов." }
+project = { interaction = "code", default_file = "compare_knobs.py", editable_files = ["compare_knobs.py"], run = { kind = "python", target = "compare_knobs.py" }, artifact_patterns = ["runs/detect/knob_*/weights/best.pt", "runs/detect/knob_*/results.csv"], first_step = "Сравните влияние параметров двух коротких запусков.", result_location = "Логи, таблицы метрик и веса появятся среди результатов.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "project_capstone"
@@ -51,4 +51,4 @@ skills = ["project"]
 operator_intro = "Обучите модель любым путём и заполните README."
 engineer_intro = "Свяжите Ultralytics API и/или SmarTrain CLI в одном отчёте."
 version = 2
-project = { interaction = "code", default_file = "README.md", editable_files = ["README.md", "train_capstone.py"], run = { kind = "python", target = "train_capstone.py" }, artifact_patterns = ["runs/**/weights/*.pt"], first_step = "Опишите задачу и план мини-пайплайна в README, затем запустите обучение.", result_location = "Описание останется в README; веса и журнал появятся в результатах." }
+project = { interaction = "code", default_file = "README.md", editable_files = ["README.md", "train_capstone.py"], run = { kind = "python", target = "train_capstone.py" }, artifact_patterns = ["runs/**/weights/*.pt"], first_step = "Опишите задачу и план мини-пайплайна в README, затем запустите обучение.", result_location = "Описание останется в README; веса и журнал появятся в результатах.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }

@@ -909,9 +909,18 @@ class LearningWorkspace:
     def _source_fingerprint(self, folder: Path, unit: dict[str, Any]) -> str:
         digest = hashlib.sha256()
         manifest = unit.get("project") or {}
-        for rel in sorted(manifest.get("editable_files") or []):
+        selected: dict[str, Path] = {}
+        for rel in manifest.get("editable_files") or []:
             path = self._project_file(folder, str(rel))
-            digest.update(str(rel).encode("utf-8"))
+            selected[str(rel).replace("\\", "/")] = path
+        for pattern in manifest.get("input_patterns") or []:
+            for path in folder.glob(str(pattern)):
+                if not path.is_file() or is_link_or_junction(path) or has_link_component(folder, path):
+                    continue
+                rel = path.relative_to(folder).as_posix()
+                selected[rel] = self._project_file(folder, rel)
+        for rel, path in sorted(selected.items()):
+            digest.update(rel.encode("utf-8"))
             try:
                 digest.update(path.read_bytes())
             except OSError:
