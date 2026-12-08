@@ -1,0 +1,171 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$Tag,
+
+    [switch]$ValidateOnly
+)
+
+$ErrorActionPreference = "Stop"
+
+if ($Tag -notmatch '^0\.\d+\.\d+$') {
+    throw "Release tags must use the 0.x.y format; received '$Tag'."
+}
+
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
+$distPath = Join-Path $repoRoot "installer/dist"
+$checksumPath = Join-Path $distPath "SHA256SUMS.txt"
+$payloadPath = Join-Path $repoRoot "installer/payload.toml"
+
+if (-not (Test-Path -LiteralPath $distPath -PathType Container)) {
+    throw "Release directory not found: $distPath"
+}
+if (-not (Test-Path -LiteralPath $checksumPath -PathType Leaf)) {
+    throw "Checksum manifest not found: $checksumPath"
+}
+
+$installerNames = @(
+    "SmarTrainSetup-$Tag-x64.exe",
+    "SmarTrainSetup-$Tag-x64-web.exe"
+)
+$pythonCode = @'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent / "build"))
+from common import artifacts, load_manifest
+for item in artifacts(load_manifest()):
+    print(item["mirror"])
+'@
+$mirrorNames = @(& python -c $pythonCode $payloadPath)
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not read the installer mirror file list from $payloadPath"
+}
+if ($mirrorNames.Count -eq 0) {
+    throw "No mirror assets are declared in $payloadPath"
+}
+
+$mirrorDirectory = Join-Path $distPath "mirror"
+if (-not (Test-Path -LiteralPath $mirrorDirectory -PathType Container)) {
+    throw "Release mirror directory not found: $mirrorDirectory"
+}
+$actualMirrorNames = @(
+    Get-ChildItem -LiteralPath $mirrorDirectory -File | ForEach-Object Name
+)
+$mirrorDifference = @(
+    Compare-Object ($mirrorNames | Sort-Object) ($actualMirrorNames | Sort-Object)
+)
+if ($mirrorDifference.Count -gt 0) {
+    throw "Mirror files do not match installer/payload.toml: $($mirrorDifference | Out-String)"
+}
+
+$expectedHashedPaths = @(
+    $installerNames
+    $mirrorNames | ForEach-Object { "mirror/$_" }
+)
+$hashEntries = @{}
+$distFullPath = [IO.Path]::GetFullPath($distPath).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+
+foreach ($line in Get-Content -LiteralPath $checksumPath) {
+    if ([string]::IsNullOrWhiteSpace($line)) {
+        continue
+    }
+    if ($line -notmatch '^([0-9a-fA-F]{64})\s+(.+)$') {
+        throw "Invalid checksum entry: $line"
+    }
+
+    $expectedHash = $Matches[1].ToLowerInvariant()
+    $relativePath = $Matches[2].Replace('\', '/')
+    if ($hashEntries.ContainsKey($relativePath)) {
+        throw "Duplicate checksum entry: $relativePath"
+    }
+
+    $candidatePath = Join-Path $distPath ($relativePath.Replace('/', [IO.Path]::DirectorySeparatorChar))
+    $fullPath = [IO.Path]::GetFullPath($candidatePath)
+    if (-not $fullPath.StartsWith($distFullPath, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Checksum path escapes the release directory: $relativePath"
+    }
+    if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+        throw "File listed in SHA256SUMS.txt is missing: $relativePath"
+    }
+
+    $actualHash = (Get-FileHash -LiteralPath $fullPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualHash -ne $expectedHash) {
+        throw "SHA-256 mismatch for $relativePath"
+    }
+    $hashEntries[$relativePath] = $expectedHash
+}
+
+foreach ($relativePath in $expectedHashedPaths) {
+    if (-not $hashEntries.ContainsKey($relativePath)) {
+        throw "Release file is missing from SHA256SUMS.txt: $relativePath"
+    }
+}
+$unexpectedPaths = @($hashEntries.Keys | Where-Object { $_ -notin $expectedHashedPaths })
+if ($unexpectedPaths.Count -gt 0) {
+    throw "SHA256SUMS.txt contains files that are not uploaded: $($unexpectedPaths -join ', ')"
+}
+
+$releaseAssets = @(
+    $installerNames | ForEach-Object { Join-Path $distPath $_ }
+    Join-Path $distPath "SHA256SUMS.txt"
+    $mirrorNames | ForEach-Object { Join-Path $mirrorDirectory $_ }
+)
+
+Write-Output "Validated $($releaseAssets.Count) release assets for $Tag; every checksum matches."
+if ($ValidateOnly) {
+    return
+}
+
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+    throw "GitHub CLI (gh) is required to publish a release."
+}
+if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or [string]::IsNullOrWhiteSpace($env:GITHUB_REPOSITORY)) {
+    throw "GH_TOKEN and GITHUB_REPOSITORY must be set by the GitHub Actions workflow."
+}
+
+$notesPath = Join-Path $repoRoot "docs/releases/$Tag.md"
+if (Test-Path -LiteralPath $notesPath -PathType Leaf) {
+    $releaseNotes = Get-Content -LiteralPath $notesPath -Raw
+} else {
+    $generatedJson = & gh api -X POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f "tag_name=$Tag"
+    if ($LASTEXITCODE -ne 0) {
+        throw "GitHub could not generate release notes for $Tag."
+    }
+    $generated = ($generatedJson -join "`n") | ConvertFrom-Json
+    $releaseNotes = @"
+## Установка
+
+- **Windows 10/11, x64:** полный установщик работает без сети; Lite скачивает компоненты во время установки.
+- **Linux:** установите пакет командой ``python3 -m pip install smartrain`` и запустите ``smartrain learn``.
+- [Первый запуск](https://github.com/$env:GITHUB_REPOSITORY/blob/$Tag/docs/first-run.md) · [PyPI](https://pypi.org/project/smartrain/)
+
+## Изменения
+
+$($generated.body)
+"@
+}
+
+$temporaryNotes = Join-Path ([IO.Path]::GetTempPath()) "smartrain-release-$Tag.md"
+[IO.File]::WriteAllText($temporaryNotes, $releaseNotes, [Text.UTF8Encoding]::new($false))
+$releaseTitle = "SmarTrain $Tag"
+
+$null = & gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$Tag" 2>$null
+$releaseExists = $LASTEXITCODE -eq 0
+if ($releaseExists) {
+    & gh release edit $Tag --title $releaseTitle --notes-file $temporaryNotes
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not update release metadata for $Tag."
+    }
+    $uploadArgs = @("release", "upload", $Tag) + $releaseAssets + @("--clobber")
+    & gh @uploadArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not upload release assets for $Tag."
+    }
+} else {
+    $createArgs = @("release", "create", $Tag, "--title", $releaseTitle, "--notes-file", $temporaryNotes) + $releaseAssets
+    & gh @createArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not create GitHub release $Tag."
+    }
+}
+
+Write-Output "Published GitHub release $Tag with $($releaseAssets.Count) verified assets."

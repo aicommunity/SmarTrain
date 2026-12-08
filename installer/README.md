@@ -1,0 +1,63 @@
+# Windows-инсталлер SmarTrain
+
+Установщик размещает локальную систему SmarTrain для Windows x64: CLI, рабочее пространство,
+Learn в браузере и локальную документацию. Он собирается поверх перенесённой C# WinForms-основы
+VirtualComputer; исходный MIT notice находится в корневом `THIRD_PARTY_NOTICES.md`.
+
+## Структура
+
+```text
+installer/
+  payload.toml       закреплённые версии внешних артефактов и источники
+  locks/             lock-файлы CPython 3.13 x64 CPU/CUDA
+  build/             сборка wheel, комплекта Full/Lite, документов и Setup.exe
+  windows/           Setup, Launcher и общие Windows-компоненты
+  tests/             тесты build tooling и Windows-интеграции
+  .cache/            локальный кэш загрузок и промежуточные файлы (не коммитить)
+  dist/              выпускаемые установщики и части Full-комплекта (не коммитить)
+```
+
+Установщик не зависит от пакета VirtualComputer. `launcher.exe` предоставляет команды `console`,
+`learn`, `docs`, `doctor` и `uninstall`. Данные пользователя живут отдельно от runtime программы
+в `Документы\SmarTrain\Workspace` и `Документы\SmarTrain\Learn` и сохраняются при удалении.
+
+## Сборка
+
+Требуются Windows x64, CPython 3.13 x64, Git, Visual Studio 2022 Build Tools с MSBuild и .NET
+Framework 4.7.2 targeting pack. Зависимости и браузерные инструменты для построения PDF ставятся
+только на компьютере сборки.
+
+```powershell
+python -m pip install -r installer/build/requirements.txt
+python installer/build/build.py --dry-run
+python installer/build/build.py
+```
+
+`--refresh-lock` предназначен только для явного обновления закреплённых зависимостей. Обычная
+сборка не меняет lock-файлы. `--skip-fetch` разрешён только при наличии всех проверенных файлов
+в кэше. Выпуск не публикуется автоматически.
+
+## Контракт поставки
+
+- `SmarTrainSetup-<version>-x64-full.exe` вместе с внешними частями офлайн устанавливает выбранный
+  профиль CPU или CUDA.
+- `SmarTrainSetup-<version>-x64-lite.exe` получает только файлы выбранного профиля и переиспользует
+  SHA-256-кэш либо комплект Full.
+- Каждая внешняя часть Full не превышает 512 МиБ; манифест содержит размеры и SHA-256 частей и
+  восстановленных файлов.
+- Профили используют только готовые CPython 3.13 x64 wheels и отдельное venv, если выбран существующий
+  совместимый Python.
+- GPU-проверка выполняется отдельно от Python; NVIDIA CUDA не включает установку драйвера или CUDA Toolkit.
+- Изменения runtime готовятся в новой версии, проверяются и только затем становятся активной версией.
+- Workspace, модели, Learn, прогресс и результаты не удаляются обновлением или удалением программы.
+
+## Проверки
+
+```powershell
+python -m pytest installer/tests -q
+python -m pytest tests/test_learn_launcher_ready.py -q
+```
+
+Полный набор пользовательских проверок Windows/CUDA и ручной визуальный просмотр документации
+фиксируются отдельно в `verification-artifacts/windows-installer/`. Непроведённый smoke не отмечается
+как успешный.

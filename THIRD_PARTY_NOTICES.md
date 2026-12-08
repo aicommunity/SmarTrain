@@ -2,9 +2,19 @@
 
 ## VirtualComputer
 
-SmartTrain Learn's local editor interactions, process session management, save/conflict flow, and browser smoke approach were adapted from corresponding implementation patterns in the VirtualComputer project, especially `src/vcomputer/learning.py`, `src/vcomputer/learn_ui/app.js`, and `tools/browser_matrix_smoke.py`. The code here is adapted to SmartTrain's project manifests, attempt model, checks, and result artifacts; it does not depend on the VirtualComputer package.
+SmartTrain Learn's local editor interactions, process session management, save/conflict flow, and browser smoke approach were adapted from corresponding implementation patterns in the VirtualComputer project, especially `src/vcomputer/learning.py`, `src/vcomputer/learn_ui/app.js`, and `tools/browser_matrix_smoke.py`.
+
+The Windows installer and launcher infrastructure under `installer/windows/` and `installer/build/` is adapted from VirtualComputer's installer sources under `installer/windows/` and `installer/build/`, including process launching, install records, tray control, downloading, setup UI, and build tooling. It is being adapted to SmarTrain's runtime, workspaces, model profiles, and course catalog; it does not depend on the VirtualComputer package.
+
+The Learn and installer code is adapted to SmartTrain's project manifests, attempt model, checks, and result artifacts; it does not depend on the VirtualComputer package.
 
 VirtualComputer is distributed under the MIT License. Copyright (c) 2026 Александр Бахшиев.
+
+## Ultralytics YOLO11 checkpoint
+
+Windows distribution includes the pinned `yolo11n.pt` pretrained checkpoint (Ultralytics assets release `v8.3.0`) and the Ultralytics `8.3.196` Python wheel. The accompanying license text is available as `notices/AGPL-3.0-Ultralytics.txt` in the installed documentation folder. Ultralytics identifies YOLO11 models as available under AGPL-3.0 and Enterprise licensing; see the [official YOLO11 licensing information](https://docs.ultralytics.com/models/yolo11/). This notice records the source license and does not grant rights beyond that license.
+
+The installed documentation also contains license files extracted from the exact CPU and CUDA wheels used for the distribution.
 
 > MIT License
 >

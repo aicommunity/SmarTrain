@@ -1,0 +1,8 @@
+# Build-host only. Target PCs use the separate CPython 3.13 profile lock files.
+markdown==3.11.4
+playwright==1.57.0
+setuptools==80.9.0
+wheel==0.45.1
+pytest==9.0.2
+pypdf==6.17.0
+tomli==2.3.0; python_version < "3.11"

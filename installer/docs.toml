@@ -1,0 +1,44 @@
+schema_version = 1
+
+# Canonical Russian user documentation to include in the offline site and the user guide PDF.
+user_guide_pages = [
+  "docs/ru/index.md",
+  "docs/ru/getting-started/installation.md",
+  "docs/ru/getting-started/quickstart.md",
+  "docs/ru/getting-started/workspace.md",
+  "docs/ru/getting-started/shared-workspace.md",
+  "docs/ru/cli/overview.md",
+  "docs/ru/cli/datasets.md",
+  "docs/ru/cli/training.md",
+  "docs/ru/cli/inference.md",
+  "docs/ru/cli/inference-tools.md",
+  "docs/ru/cli/queue.md",
+  "docs/ru/cli/analyze.md",
+  "docs/ru/cli/analyze_subcommands_guide.md",
+  "docs/ru/cli/registry.md",
+  "docs/ru/cli/providers.md",
+  "docs/ru/cli/deps.md",
+  "docs/ru/reference/data-formats.md",
+  "docs/ru/reference/training-metadata.md",
+  "docs/ru/reference/api.md",
+  "docs/ru/providers/overview.md",
+  "docs/ru/providers/mp-yolo.md",
+  "docs/ru/providers/mfel-yolo.md",
+  "docs/ru/providers/leaf-yolo.md",
+  "docs/ru/providers/ssdm-yolo.md",
+  "docs/ru/providers/dr-yolo.md",
+  "docs/ru/providers/enhanced-yolov8.md",
+  "docs/ru/examples.md",
+]
+
+learn_pages = [
+  "docs/ru/learn/first-run.md",
+  "docs/ru/learn/curriculum.md",
+  "docs/ru/learn/teachers.md",
+]
+
+[books]
+user_guide_title = "SmarTrain — руководство пользователя"
+user_guide_pdf = "SmarTrain-User-Guide-ru.pdf"
+learn_title = "SmarTrain Learn — учебный курс"
+learn_pdf = "SmarTrain-Learn-ru.pdf"

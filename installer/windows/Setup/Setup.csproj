@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    Установщик SmarTrain. Свойства сборки:
+      PayloadManifest — небольшой JSON-манифест Full или Lite, встраивается ресурсом «payload.json»
+      LauncherExe  — собранный launcher.exe, встраивается ресурсом «launcher.exe»
+      ProbePy      — автономная проверка CPython для обнаружения существующей установки
+      IconFile     — значок (собирается installer/build/make_icon.py)
+    Обычно всё это передаёт installer/build/build.py.
+  -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" />
+  <PropertyGroup>
+    <ProjectGuid>{0F1E5C8B-3A4D-4D9B-8C11-7E2A9B4C6D02}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>SmarTrain.Setup</RootNamespace>
+    <AssemblyName>SmarTrainSetup</AssemblyName>
+    <ApplicationManifest>$(ShareDir)app.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('$(IconFile)')">$(IconFile)</ApplicationIcon>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <LauncherExe Condition="'$(LauncherExe)' == ''">..\Launcher\bin\$(Configuration)\launcher.exe</LauncherExe>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Management" />
+    <Reference Include="Microsoft.CSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="AssemblyInfo.cs" />
+    <Compile Include="Options.cs" />
+    <Compile Include="Payload.cs" />
+    <Compile Include="TarGz.cs" />
+    <Compile Include="Downloader.cs" />
+    <Compile Include="Analysis.cs" />
+    <Compile Include="GpuProbe.cs" />
+    <Compile Include="Engine.cs" />
+    <Compile Include="WizardForm.cs" />
+    <Compile Include="FallbackDialog.cs" />
+    <Compile Include="$(ShareDir)LongPathPolicy.cs" Link="Shared\LongPathPolicy.cs" />
+    <Compile Include="$(ShareDir)InstallRecord.cs" Link="Shared\InstallRecord.cs" />
+    <Compile Include="$(ShareDir)Proc.cs" Link="Shared\Proc.cs" />
+    <Compile Include="$(ShareDir)UserData.cs" Link="Shared\UserData.cs" />
+    <Compile Include="$(ShareDir)Uninstaller.cs" Link="Shared\Uninstaller.cs" />
+    <Compile Include="$(ShareDir)LearnTrayControl.cs" Link="Shared\LearnTrayControl.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(PayloadManifest)" Condition="'$(PayloadManifest)' != ''">
+      <LogicalName>payload.json</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(ProbePy)" Condition="Exists('$(ProbePy)')">
+      <LogicalName>probe.py</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(LauncherExe)">
+      <LogicalName>launcher.exe</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(IconFile)" Condition="Exists('$(IconFile)')">
+      <LogicalName>app.ico</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <Target Name="CheckPayload" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(PayloadManifest)' == ''" Text="Не задан PayloadManifest. Собирайте через installer/build/build.py." />
+    <Error Condition="!Exists('$(PayloadManifest)')" Text="Нет манифеста $(PayloadManifest)." />
+    <Error Condition="'$(ProbePy)' == '' or !Exists('$(ProbePy)')" Text="Не задан probe.py." />
+    <Error Condition="!Exists('$(LauncherExe)')" Text="Нет $(LauncherExe): сначала соберите Launcher.csproj." />
+  </Target>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

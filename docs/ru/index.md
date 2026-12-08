@@ -1,6 +1,6 @@
-> English version: [../index.md](../index.md)
+> English version: [documentation in English](../index.md)
 
-# Документация Smart Train
+# Документация SmarTrain
 
 Этот раздел отражает актуальное состояние кода и разбит по сценариям: старт, ежедневная работа с CLI, справочные форматы и архитектура.
 

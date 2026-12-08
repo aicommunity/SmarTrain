@@ -122,7 +122,7 @@ smartrain analyze all
 
 ## Разрешение data.yaml и политика split
 
-Пути к датасету для speed/PR разрешаются через [`data_yaml_splits.py`](../../smartrain/services/analyze/data_yaml_splits.py):
+Пути к датасету для speed/PR разрешаются через [`data_yaml_splits.py`](../../../smartrain/services/analyze/data_yaml_splits.py):
 
 - **Корень датасета:** если в `data.yaml` есть непустое поле `path:`, каталоги split (`train`, `val`, `test`) ищутся относительно него; иначе — относительно каталога yaml-файла. Важно для runtime yaml в `run/tmp/_runtime_data_*.yaml`, где `path:` указывает на `datasets/<name>/`.
 - **Выбор data.yaml per-run:** при маппинге data.yaml на каждый run в `analyze all` предпочтителен workspace `datasets/*/data.yaml` перед runtime yaml из `train/args.yaml:data`.
