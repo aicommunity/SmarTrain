@@ -14,7 +14,6 @@ if ($Tag -notmatch '^0\.\d+\.\d+$') {
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
 $distPath = Join-Path $repoRoot "installer/dist"
 $checksumPath = Join-Path $distPath "SHA256SUMS.txt"
-$payloadPath = Join-Path $repoRoot "installer/payload.toml"
 
 if (-not (Test-Path -LiteralPath $distPath -PathType Container)) {
     throw "Release directory not found: $distPath"
@@ -24,44 +23,15 @@ if (-not (Test-Path -LiteralPath $checksumPath -PathType Leaf)) {
 }
 
 $installerNames = @(
-    "SmarTrainSetup-$Tag-x64.exe",
-    "SmarTrainSetup-$Tag-x64-web.exe"
+    "SmarTrainSetup-$Tag-x64-full.exe",
+    "SmarTrainSetup-$Tag-x64-lite.exe"
 )
-$pythonCode = @'
-import sys
-from pathlib import Path
-sys.path.insert(0, str(Path(sys.argv[1]).parent / "build"))
-from common import artifacts, load_manifest
-for item in artifacts(load_manifest()):
-    print(item["mirror"])
-'@
-$mirrorNames = @(& python -c $pythonCode $payloadPath)
-if ($LASTEXITCODE -ne 0) {
-    throw "Could not read the installer mirror file list from $payloadPath"
-}
-if ($mirrorNames.Count -eq 0) {
-    throw "No mirror assets are declared in $payloadPath"
-}
-
 $mirrorDirectory = Join-Path $distPath "mirror"
 if (-not (Test-Path -LiteralPath $mirrorDirectory -PathType Container)) {
     throw "Release mirror directory not found: $mirrorDirectory"
 }
-$actualMirrorNames = @(
-    Get-ChildItem -LiteralPath $mirrorDirectory -File | ForEach-Object Name
-)
-$mirrorDifference = @(
-    Compare-Object ($mirrorNames | Sort-Object) ($actualMirrorNames | Sort-Object)
-)
-if ($mirrorDifference.Count -gt 0) {
-    throw "Mirror files do not match installer/payload.toml: $($mirrorDifference | Out-String)"
-}
-
-$expectedHashedPaths = @(
-    $installerNames
-    $mirrorNames | ForEach-Object { "mirror/$_" }
-)
 $hashEntries = @{}
+$mirrorNames = New-Object 'System.Collections.Generic.List[string]'
 $distFullPath = [IO.Path]::GetFullPath($distPath).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
 
 foreach ($line in Get-Content -LiteralPath $checksumPath) {
@@ -92,8 +62,42 @@ foreach ($line in Get-Content -LiteralPath $checksumPath) {
         throw "SHA-256 mismatch for $relativePath"
     }
     $hashEntries[$relativePath] = $expectedHash
+    if ($relativePath.StartsWith("mirror/", [StringComparison]::OrdinalIgnoreCase)) {
+        $mirrorNames.Add($relativePath.Substring(7))
+    }
 }
 
+if ($mirrorNames.Count -eq 0) {
+    throw "No mirror parts are listed in $checksumPath"
+}
+
+$actualMirrorNames = @(
+    Get-ChildItem -LiteralPath $mirrorDirectory -File | ForEach-Object Name
+)
+$mirrorDifference = @(
+    Compare-Object ($mirrorNames | Sort-Object) ($actualMirrorNames | Sort-Object)
+)
+if ($mirrorDifference.Count -gt 0) {
+    throw "Mirror files do not match $checksumPath`: $($mirrorDifference | Out-String)"
+}
+
+foreach ($mirrorName in $mirrorNames) {
+    $fullPart = Join-Path $distPath $mirrorName
+    if (-not (Test-Path -LiteralPath $fullPart -PathType Leaf)) {
+        throw "Full bundle part is missing next to the installer: $mirrorName"
+    }
+    $mirrorPart = Join-Path $mirrorDirectory $mirrorName
+    $fullPartHash = (Get-FileHash -LiteralPath $fullPart -Algorithm SHA256).Hash.ToLowerInvariant()
+    $mirrorPartHash = (Get-FileHash -LiteralPath $mirrorPart -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($fullPartHash -ne $mirrorPartHash) {
+        throw "Full bundle part differs from its release mirror asset: $mirrorName"
+    }
+}
+
+$expectedHashedPaths = @(
+    $installerNames
+    $mirrorNames | ForEach-Object { "mirror/$_" }
+)
 foreach ($relativePath in $expectedHashedPaths) {
     if (-not $hashEntries.ContainsKey($relativePath)) {
         throw "Release file is missing from SHA256SUMS.txt: $relativePath"
