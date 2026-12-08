@@ -55,6 +55,14 @@ def _read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _json_path_get(data: Any, dotted: str) -> Any:
     cur = data
     for part in dotted.split("."):
@@ -320,6 +328,181 @@ def _analysis_comparison_contract(check: dict[str, Any], project: Path) -> tuple
     if answer_metric < max(data["metric"] for data in runs_by_size.values()) - 1e-6:
         return False, "Выберите запуск с максимальным train_best_metrics/mAP50-95(B); при равенстве допустим любой"
     return True, f"Выбран {selected_run}: imgsz={selected}, {metric_name}={answer_metric:g}; источник сверён"
+
+
+def _tested_run_contract(project: Path) -> tuple[bool, str, str | None, Path | None, dict[str, Any] | None, Path | None, Path | None]:
+    try:
+        selection = _read_json(_safe_project_file(project, "tested_run.json"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, f"Не удалось прочитать tested_run.json: {exc}", None, None, None, None, None
+    if not isinstance(selection, dict) or not isinstance(selection.get("run_id"), str):
+        return False, "tested_run.json должен указывать на run, переданный команде test", None, None, None, None, None
+    run_rel = selection["run_id"]
+    run_dir = _safe_project_file(project, run_rel)
+    metadata_path = _safe_project_file(project, f"{run_rel}/training_metadata.json")
+    if not run_dir.is_dir() or not metadata_path.is_file():
+        return False, f"Не найден протестированный run {run_rel}", run_rel, run_dir, None, None, None
+    try:
+        metadata = _read_json(metadata_path)
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, f"{run_rel}/training_metadata.json: {exc}", run_rel, run_dir, None, None, None
+    if not isinstance(metadata, dict):
+        return False, f"{run_rel}/training_metadata.json должен содержать JSON-объект", run_rel, run_dir, None, None, None
+    status = metadata.get("status")
+    training = status.get("training") if isinstance(status, dict) else {}
+    if not isinstance(training, dict) or training.get("success") is not True:
+        return False, f"{run_rel}: обучение не завершилось успешно", run_rel, run_dir, metadata, None, None
+
+    paths = metadata.get("paths")
+    best_name = paths.get("best_model") if isinstance(paths, dict) else None
+    weight_candidates = []
+    if isinstance(best_name, str) and best_name:
+        best_path = Path(best_name)
+        if not best_path.is_absolute():
+            weight_candidates.extend([
+                _safe_project_file(run_dir, best_name),
+                _safe_project_file(run_dir, f"models/{best_path.name}"),
+                _safe_project_file(run_dir, f"train-ultralytics/weights/{best_path.name}"),
+            ])
+    weight_candidates.extend(
+        path for path in run_dir.rglob("*.pt")
+        if path.is_file() and "tests" not in path.relative_to(run_dir).parts
+    )
+    checkpoint = next((path for path in weight_candidates if path.is_file()), None)
+    if checkpoint is None:
+        return False, f"{run_rel}: не найдены веса выбранного run", run_rel, run_dir, metadata, None, None
+
+    formats = metadata.get("test_artifacts_by_format")
+    pt_record = formats.get("pt") if isinstance(formats, dict) else None
+    records = pt_record.get("artifacts") if isinstance(pt_record, dict) else None
+    candidates = [item for item in records if isinstance(item, dict)] if isinstance(records, list) else []
+    if isinstance(pt_record, dict):
+        candidates.insert(0, pt_record)
+    checkpoint_rel = checkpoint.relative_to(run_dir).as_posix()
+    matching = [item for item in candidates if str(item.get("target_path") or "").replace("\\", "/") == checkpoint_rel]
+    record = next((item for item in matching if item.get("status") == "ok"), None)
+    if record is None:
+        return False, f"{run_rel}: test для checkpoint {checkpoint_rel} не подтверждён в artifacts manifest", run_rel, run_dir, metadata, checkpoint, None
+    metrics_rel = record.get("metrics_csv")
+    if not isinstance(metrics_rel, str) or not metrics_rel:
+        return False, f"{run_rel}: manifest test не указывает metrics_csv", run_rel, run_dir, metadata, checkpoint, None
+    metrics_path = _safe_project_file(run_dir, metrics_rel)
+    if not metrics_path.is_file():
+        return False, f"{run_rel}: отсутствует test metrics {metrics_rel}", run_rel, run_dir, metadata, checkpoint, metrics_path
+    try:
+        with metrics_path.open(encoding="utf-8-sig", newline="") as stream:
+            metric_rows = list(csv.DictReader(stream))
+    except (OSError, csv.Error) as exc:
+        return False, f"{run_rel}: не удалось прочитать test metrics: {exc}", run_rel, run_dir, metadata, checkpoint, metrics_path
+    if not metric_rows:
+        return False, f"{run_rel}: test metrics CSV пуст", run_rel, run_dir, metadata, checkpoint, metrics_path
+    return True, f"test metrics подтверждены для checkpoint {checkpoint_rel}", run_rel, run_dir, metadata, checkpoint, metrics_path
+
+
+def _registry_promotion_contract(check: dict[str, Any], project: Path) -> tuple[bool, str]:
+    script_rel = str(check.get("script") or "setup_and_test.py")
+    script_path = _safe_project_file(project, script_rel)
+    try:
+        tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=script_path.name)
+    except (OSError, SyntaxError) as exc:
+        return False, f"Не удалось проверить переключатель PROMOTE_TO_REGISTRY в {script_rel}: {exc}"
+    promotion_enabled = None
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign):
+            continue
+        if any(isinstance(target, ast.Name) and target.id == "PROMOTE_TO_REGISTRY" for target in node.targets):
+            try:
+                promotion_enabled = ast.literal_eval(node.value)
+            except (ValueError, TypeError):
+                promotion_enabled = None
+    if promotion_enabled is not True:
+        return False, f"В {script_rel} включите PROMOTE_TO_REGISTRY = True"
+
+    tested_ok, tested_detail, tested_run_id, tested_run_dir, tested_metadata, tested_weights, tested_metrics = (
+        _tested_run_contract(project)
+    )
+    if not tested_ok:
+        return False, tested_detail
+
+    selection_rel = str(check.get("selection") or "registry_selection.json")
+    try:
+        selection = _read_json(_safe_project_file(project, selection_rel))
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, f"Не удалось прочитать {selection_rel}: {exc}"
+    if not isinstance(selection, dict):
+        return False, f"{selection_rel} должен содержать ID run и manifest модели"
+    run_rel = selection.get("run_id")
+    manifest_rel = selection.get("model_manifest")
+    if not isinstance(run_rel, str) or not isinstance(manifest_rel, str):
+        return False, f"{selection_rel} не содержит run_id/model_manifest"
+    if run_rel != tested_run_id:
+        return False, f"Registry выбран для {run_rel}, а test выполнен для {tested_run_id}"
+    run_dir = _safe_project_file(project, run_rel)
+    manifest_path = _safe_project_file(project, manifest_rel)
+    if not run_dir.is_dir() or not manifest_path.is_file():
+        return False, f"Не найден run или манифест реестра для {run_rel}"
+    try:
+        source_metadata = _read_json(_safe_project_file(project, f"{run_rel}/training_metadata.json"))
+        registry_manifest = _read_json(manifest_path)
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, f"Ошибка чтения metadata/manifest: {exc}"
+    if not isinstance(source_metadata, dict) or not isinstance(registry_manifest, dict):
+        return False, "training_metadata.json и model_manifest.json должны быть JSON-объектами"
+    source_status = source_metadata.get("status") or {}
+    source_training = source_status.get("training") if isinstance(source_status, dict) else {}
+    if not isinstance(source_training, dict) or source_training.get("success") is not True:
+        return False, f"{run_rel}: исходный run не завершил обучение успешно"
+    if (registry_manifest.get("source_run_relative") or registry_manifest.get("source_run")) != run_rel:
+        return False, f"{manifest_rel}: source_run не указывает на выбранный run {run_rel}"
+
+    weights_rel = registry_manifest.get("weights_file")
+    if not isinstance(weights_rel, str) or not weights_rel:
+        return False, f"{manifest_rel}: отсутствует weights_file"
+    promoted_weights = _safe_project_file(manifest_path.parent, weights_rel)
+    if not promoted_weights.is_file():
+        return False, f"В registry отсутствуют веса {weights_rel}"
+    source_candidates = [_safe_project_file(run_dir, weights_rel)]
+    source_paths = source_metadata.get("paths")
+    best_name = source_paths.get("best_model") if isinstance(source_paths, dict) else None
+    if isinstance(best_name, str) and best_name:
+        best_path = Path(best_name)
+        if not best_path.is_absolute():
+            source_candidates.extend([
+                _safe_project_file(run_dir, best_name),
+                _safe_project_file(run_dir, f"models/{best_path.name}"),
+                _safe_project_file(run_dir, f"train-ultralytics/weights/{best_path.name}"),
+            ])
+    source_weight = next((path for path in source_candidates if path.is_file()), None)
+    if source_weight is None:
+        return False, f"{run_rel}: не найдены веса, соответствующие weights_file={weights_rel}"
+    if tested_weights is None or _file_sha256(source_weight) != _file_sha256(tested_weights):
+        return False, f"Registry продвинул checkpoint, который не проходил выбранный test"
+    if _file_sha256(source_weight) != _file_sha256(promoted_weights):
+        return False, f"Хеш весов registry не совпадает с исходным run {run_rel}"
+
+    source_meta_rel = f"{run_rel}/training_metadata.json"
+    registry_meta_rel = f"{manifest_path.parent.relative_to(project).as_posix()}/training_metadata.json"
+    try:
+        registry_metadata = _read_json(_safe_project_file(project, registry_meta_rel))
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, f"Registry bundle не содержит читаемый training_metadata.json: {exc}"
+    source_info = source_metadata.get("training_info")
+    registry_info = registry_metadata.get("training_info") if isinstance(registry_metadata, dict) else None
+    if not isinstance(source_info, dict) or not isinstance(registry_info, dict):
+        return False, "В исходном run или registry отсутствует training_info"
+    for section in ("model", "dataset", "hyperparameters", "ultralytics_train"):
+        if source_info.get(section) != registry_info.get(section):
+            return False, f"Registry metadata отличается от исходного run в training_info.{section}"
+
+    if tested_metrics is None or tested_run_dir is None or tested_weights is None:
+        return False, f"{run_rel}: проверенные test артефакты отсутствуют"
+    relative_metric = tested_metrics.relative_to(tested_run_dir).as_posix()
+    registry_metric = _safe_project_file(manifest_path.parent, relative_metric)
+    if not registry_metric.is_file():
+        return False, f"Registry не содержит копию тестовых метрик {relative_metric}"
+    if _file_sha256(tested_metrics) != _file_sha256(registry_metric):
+        return False, f"Тестовые метрики {relative_metric} в registry отличаются от исходного run"
+    return True, f"Registry связан с {run_rel}: checkpoint совпадает по SHA-256, тестовые метрики скопированы из этого run"
 
 
 _NUMBER = r"\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
@@ -676,6 +859,11 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         return False, diagnostics[0] if diagnostics else f"Нет успешного run с imgsz={expected}"
     if kind == "analysis_comparison_contract":
         return _analysis_comparison_contract(check, project)
+    if kind == "tested_run_contract":
+        ok, detail, *_ = _tested_run_contract(project)
+        return ok, detail
+    if kind == "registry_promotion_contract":
+        return _registry_promotion_contract(check, project)
     if kind == "merge_class_contract":
         expected_classes = [str(value) for value in check.get("expected_classes") or []]
         script_rel = str(check.get("script") or "setup_and_merge.py")

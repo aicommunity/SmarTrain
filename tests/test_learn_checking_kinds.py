@@ -120,6 +120,59 @@ def test_analyze_selection_requires_two_real_comparable_runs_and_the_best_metric
     assert not ok and "максимальным" in detail
 
 
+def test_registry_promotion_requires_same_run_checkpoint_and_test_metrics(tmp_path) -> None:
+    from smartrain.services.learn.checking import _evaluate_static
+
+    project = tmp_path
+    run_rel = "runs/learn_demo/run_96"
+    run_dir = project / run_rel
+    (run_dir / "models").mkdir(parents=True)
+    (run_dir / "tests").mkdir()
+    source_info = {
+        "model": "yolo11n.pt", "dataset": {"name": "learn_demo", "hash": "dataset-hash"},
+        "hyperparameters": {"image_size": 96}, "ultralytics_train": {"imgsz": 96},
+    }
+    (run_dir / "models" / "best.pt").write_bytes(b"trained-weight")
+    (run_dir / "tests" / "test_metrics.csv").write_text("metric,value\nmAP50-95,0.7\n", encoding="utf-8")
+    source_metadata = {
+        "status": {"training": {"success": True}}, "training_info": source_info,
+        "paths": {"best_model": "models/best.pt"},
+        "test_artifacts_by_format": {"pt": {
+            "target_path": "models/best.pt", "metrics_csv": "tests/test_metrics.csv", "status": "ok",
+        }},
+    }
+    (run_dir / "training_metadata.json").write_text(json.dumps(source_metadata), encoding="utf-8")
+    script = project / "setup_and_test.py"
+    script.write_text("PROMOTE_TO_REGISTRY = True\n", encoding="utf-8")
+    (project / "tested_run.json").write_text(json.dumps({"run_id": run_rel}), encoding="utf-8")
+
+    model_dir = project / "models" / "registered_demo"
+    (model_dir / "models").mkdir(parents=True)
+    (model_dir / "tests").mkdir()
+    (model_dir / "models" / "best.pt").write_bytes(b"trained-weight")
+    (model_dir / "tests" / "test_metrics.csv").write_bytes((run_dir / "tests" / "test_metrics.csv").read_bytes())
+    (model_dir / "training_metadata.json").write_text(json.dumps(source_metadata), encoding="utf-8")
+    (model_dir / "model_manifest.json").write_text(json.dumps({
+        "source_run_relative": run_rel, "weights_file": "models/best.pt",
+    }), encoding="utf-8")
+    (project / "registry_selection.json").write_text(json.dumps({
+        "run_id": run_rel, "model_manifest": "models/registered_demo/model_manifest.json",
+    }), encoding="utf-8")
+
+    condition = {"kind": "registry_promotion_contract"}
+    ok, detail = _evaluate_static(condition, project, {})
+    assert ok and "SHA-256" in detail
+
+    (model_dir / "models" / "best.pt").write_bytes(b"different-weight")
+    ok, detail = _evaluate_static(condition, project, {})
+    assert not ok and "Хеш весов" in detail
+
+    (model_dir / "models" / "best.pt").write_bytes(b"trained-weight")
+    (model_dir / "tests" / "test_metrics.csv").write_text("metric,value\nmAP50-95,0.2\n", encoding="utf-8")
+    ok, detail = _evaluate_static(condition, project, {})
+    assert not ok and "метрики" in detail.casefold()
+
+
 def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tmp_path) -> None:
     from smartrain.services.learn.checking import _evaluate_static
 

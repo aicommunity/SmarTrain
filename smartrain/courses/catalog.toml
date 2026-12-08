@@ -285,10 +285,10 @@ source = "smartrain/st_06_test_registry.md"
 starter = "starters/st_06_test_registry"
 task = "st_06_test_registry_practice"
 transfer_task = "st_06_test_registry_transfer"
-transfer_prompt = "Повторите тест и найдите в манифесте теста, для каких форматов получены метрики."
+transfer_prompt = "После успешного test включите PROMOTE_TO_REGISTRY = True и подтвердите, что registry указывает на тот же run, checkpoint и тестовые метрики."
 skills = ["st_test"]
 operator_intro = "smartrain test --formats pt на учебном run."
 engineer_intro = "Отделите test backend от train."
 self_check = "st_06_test_registry_self"
-version = 2
-project = { interaction = "code", default_file = "setup_and_test.py", editable_files = ["setup_and_test.py"], run = { kind = "python", target = "setup_and_test.py" }, artifact_patterns = ["runs/**/tests/test_metrics*.csv", "runs/**/training_metadata.json"], first_step = "Запустите проверку модели и сопоставьте её результат с run.", result_location = "Журнал test и таблица метрик появятся среди результатов.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets", "runs"] }
+version = 3
+project = { interaction = "code", default_file = "setup_and_test.py", editable_files = ["setup_and_test.py"], run = { kind = "python", target = "setup_and_test.py" }, artifact_patterns = ["runs/**/tests/test_metrics*.csv", "runs/**/training_metadata.json", "models/**/model_manifest.json", "registry_selection.json", "tested_run.json"], first_step = "Скрипт подготовит или найдёт успешный run и выполнит test для его checkpoint.", result_location = "Тестовые метрики появятся внутри run; перенос дополнительно создаст models/ и model_manifest.json.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets", "runs", "models", "registry_selection.json", "tested_run.json"] }

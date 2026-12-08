@@ -433,29 +433,32 @@ success = "Analyze сформировал таблицу результатов.
 
 [[checks]]
 id = "st_06_test_registry_practice"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
 device = "auto"
 expect_files = ["runs/**/*.pt"]
 conditions = [
+  { kind = "tested_run_contract" },
   { kind = "csv_has_data", pattern = "runs/**/tests/test_metrics*.csv" },
   { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
+  { kind = "stdout_contains", expected = "TEST_OK" },
 ]
 success = "test/registry шаг выполнен."
 
 [[checks]]
 id = "st_06_test_registry_transfer"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
 device = "auto"
-expect_files = ["runs/**/tests/test_metrics*.csv", "runs/**/*.pt"]
+expect_files = ["runs/**/tests/test_metrics*.csv", "runs/**/*.pt", "models/**/model_manifest.json", "registry_selection.json"]
 conditions = [
-  { kind = "csv_has_data", pattern = "runs/**/tests/test_metrics*.csv" },
+  { kind = "registry_promotion_contract", script = "setup_and_test.py", selection = "registry_selection.json" },
   { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
+  { kind = "stdout_contains", expected = "REGISTRY_PROMOTION_OK" },
 ]
 success = "Тест модели создал метрики."
 
