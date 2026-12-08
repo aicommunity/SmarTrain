@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import csv
 import ast
+import csv
 import hashlib
 import json
 import math
@@ -18,6 +18,12 @@ import yaml
 
 from smartrain.services.learn.catalog import load_checks
 from smartrain.services.learn.device_policy import resolve_learn_device, should_skip_cuda_check
+from smartrain.services.learn.execution_profile import (
+    PROFILE_ENV,
+    profile_id_for_device,
+    resolve_execution_profile,
+)
+from smartrain.services.learn.execution_profile import execution_profile as get_execution_profile
 from smartrain.services.learn.runner import cleanup_dir, copy_project, run_command, run_python_script
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 
@@ -476,11 +482,10 @@ def _registry_promotion_contract(check: dict[str, Any], project: Path) -> tuple[
     if source_weight is None:
         return False, f"{run_rel}: не найдены веса, соответствующие weights_file={weights_rel}"
     if tested_weights is None or _file_sha256(source_weight) != _file_sha256(tested_weights):
-        return False, f"Registry продвинул checkpoint, который не проходил выбранный test"
+        return False, "Registry продвинул checkpoint, который не проходил выбранный test"
     if _file_sha256(source_weight) != _file_sha256(promoted_weights):
         return False, f"Хеш весов registry не совпадает с исходным run {run_rel}"
 
-    source_meta_rel = f"{run_rel}/training_metadata.json"
     registry_meta_rel = f"{manifest_path.parent.relative_to(project).as_posix()}/training_metadata.json"
     try:
         registry_metadata = _read_json(_safe_project_file(project, registry_meta_rel))
@@ -505,7 +510,94 @@ def _registry_promotion_contract(check: dict[str, Any], project: Path) -> tuple[
     return True, f"Registry связан с {run_rel}: checkpoint совпадает по SHA-256, тестовые метрики скопированы из этого run"
 
 
-def _knob_runs_contract(check: dict[str, Any], project: Path) -> tuple[bool, str]:
+def _learn_execution_profile_contract(
+    check: dict[str, Any], project: Path, report: dict[str, Any]
+) -> tuple[bool, str]:
+    active = report.get("learn_execution")
+    if not isinstance(active, dict) or active.get("id") not in {"cpu", "cuda"}:
+        return False, "Проверка не сохранила выбранный профиль Learn"
+    profile_id = str(active["id"])
+    device = str(active.get("device") or "")
+    try:
+        expected = get_execution_profile(device=device, profile=profile_id)
+    except (RuntimeError, ValueError) as exc:
+        return False, f"Профиль {profile_id} не подтверждён выбранным устройством {device!r}: {exc}"
+    if int(active.get("epochs", 0)) != int(expected["epochs"]):
+        return False, f"Для профиля {profile_id} ожидалось epochs={expected['epochs']}"
+
+    manifest_rel = str(check.get("dataset_manifest") or "")
+    if manifest_rel:
+        manifest_path = _safe_project_file(project, manifest_rel)
+        if not manifest_path.is_file():
+            return False, f"Не найден профильный манифест датасета {manifest_rel}"
+        try:
+            manifest = _read_json(manifest_path)
+        except (OSError, json.JSONDecodeError) as exc:
+            return False, f"Не удалось прочитать {manifest_rel}: {exc}"
+        if not isinstance(manifest, dict):
+            return False, f"{manifest_rel} должен содержать JSON-объект"
+        expected_counts = {
+            "train": int(expected["train_images"]),
+            "val": int(expected["val_images"]),
+            "test": int(expected["test_images"]),
+        }
+        if manifest.get("profile") != expected["dataset_profile"]:
+            return False, (f"{manifest_rel}: профиль данных {manifest.get('profile')!r}; "
+                           f"ожидается {expected['dataset_profile']!r}")
+        if manifest.get("split_counts") != expected_counts:
+            return False, f"{manifest_rel}: split_counts={manifest.get('split_counts')!r}; ожидается {expected_counts!r}"
+
+    args_paths: list[Path] = []
+    if check.get("args_path"):
+        args_paths.append(_safe_project_file(project, str(check["args_path"])))
+    if check.get("args_glob"):
+        args_paths.extend(path for path in _glob_paths(project, str(check["args_glob"])) if path.is_file())
+    if check.get("run_paths_file"):
+        try:
+            run_paths = _read_json(_safe_project_file(project, str(check["run_paths_file"])))
+        except (OSError, json.JSONDecodeError) as exc:
+            return False, f"Не удалось прочитать карту запусков: {exc}"
+        if not isinstance(run_paths, dict):
+            return False, f"{check['run_paths_file']} должен содержать объект с путями запусков"
+        args_name = str(check.get("run_args_name") or "train-ultralytics/args.yaml")
+        for value in run_paths.values():
+            if not isinstance(value, str):
+                return False, "Карта запусков содержит некорректный путь"
+            args_paths.append(_safe_project_file(project, f"{value}/{args_name}"))
+    if check.get("run_id_file"):
+        try:
+            selection = _read_json(_safe_project_file(project, str(check["run_id_file"])))
+        except (OSError, json.JSONDecodeError) as exc:
+            return False, f"Не удалось прочитать выбранный запуск: {exc}"
+        run_id = selection.get("run_id") if isinstance(selection, dict) else None
+        if not isinstance(run_id, str) or not run_id:
+            return False, f"{check['run_id_file']} не содержит run_id"
+        args_paths.append(_safe_project_file(project, f"{run_id}/train-ultralytics/args.yaml"))
+    minimum_args = int(check.get("minimum_args_files", 0))
+    if len(args_paths) < minimum_args:
+        return False, f"Найдено {len(args_paths)} файлов args.yaml; требуется не менее {minimum_args}"
+    for args_path in args_paths:
+        if not args_path.is_file():
+            return False, f"Не найден файл параметров обучения {args_path.relative_to(project).as_posix()}"
+        try:
+            args_data = yaml.safe_load(args_path.read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError) as exc:
+            return False, f"Не удалось прочитать {args_path.relative_to(project).as_posix()}: {exc}"
+        if not isinstance(args_data, dict):
+            return False, f"{args_path.relative_to(project).as_posix()} должен содержать YAML-объект"
+        if int(args_data.get("epochs") or 0) != int(expected["epochs"]):
+            return False, (f"{args_path.relative_to(project).as_posix()}: epochs={args_data.get('epochs')!r}; "
+                           f"для профиля {profile_id} ожидается {expected['epochs']}")
+        actual_device = args_data.get("device")
+        actual_device_text = "" if actual_device is None else str(actual_device)
+        if actual_device_text.casefold() != device.casefold():
+            return False, (f"{args_path.relative_to(project).as_posix()}: device={actual_device!r}; "
+                           f"задание выполнялось на {device!r}")
+    return True, (f"Профиль {profile_id}: {expected['train_images']} train-кадров, "
+                  f"{expected['epochs']} эпох, устройство {device}")
+
+
+def _knob_runs_contract(check: dict[str, Any], project: Path, run_context: dict[str, Any]) -> tuple[bool, str]:
     script_rel = str(check.get("script") or "compare_knobs.py")
     script_path = _safe_project_file(project, script_rel)
     try:
@@ -541,6 +633,9 @@ def _knob_runs_contract(check: dict[str, Any], project: Path) -> tuple[bool, str
         return False, f"{report_rel}: должны быть описаны оба запуска"
     report_by_name = {item.get("name"): item for item in report_runs if isinstance(item, dict)}
 
+    active_profile = (run_context.get("learn_execution") or {}).get("id", "cpu")
+    expected_epochs_by_profile = check.get("expected_epochs_by_profile") or {}
+    expected_epochs = int(expected_epochs_by_profile.get(active_profile, check.get("expected_epochs", 1)))
     controlled_fields = ("epochs", "batch", "device", "model", "data")
     actual_runs: list[dict[str, Any]] = []
     for name, expected_size in zip(("knob_a", "knob_b"), expected_sizes, strict=True):
@@ -559,8 +654,8 @@ def _knob_runs_contract(check: dict[str, Any], project: Path) -> tuple[bool, str
         if not isinstance(args_data, dict) or args_data.get("imgsz") != expected_size:
             actual_size = args_data.get("imgsz") if isinstance(args_data, dict) else None
             return False, f"{name}/args.yaml: imgsz={actual_size!r}; ожидается {expected_size}"
-        if int(args_data.get("epochs") or 0) != int(check.get("expected_epochs", 1)):
-            return False, f"{name}/args.yaml: epochs={args_data.get('epochs')!r}; ожидалось {check.get('expected_epochs', 1)}"
+        if int(args_data.get("epochs") or 0) != expected_epochs:
+            return False, f"{name}/args.yaml: epochs={args_data.get('epochs')!r}; для профиля {active_profile} ожидалось {expected_epochs}"
         if float(args_data.get("batch") or 0) != float(check.get("expected_batch", 1)):
             return False, f"{name}/args.yaml: batch={args_data.get('batch')!r}; ожидалось {check.get('expected_batch', 1)}"
         if not rows:
@@ -611,6 +706,8 @@ _NUMBER = r"\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
 
 def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any]) -> tuple[bool, str]:
     kind = check["kind"]
+    if kind == "learn_execution_profile_contract":
+        return _learn_execution_profile_contract(check, project, report)
     if kind == "file_exists":
         rel = str(check.get("path") or "")
         ok = _safe_project_file(project, rel).is_file()
@@ -888,7 +985,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             return False, f"Сводка scan не показывает добавление набора {expected_name}"
         return True, f"Индекс, исходник, {entry['elements_count']} кадров и паспорт {expected_name} сверены"
     if kind == "knob_runs_contract":
-        return _knob_runs_contract(check, project)
+        return _knob_runs_contract(check, project, report)
     if kind == "balance_strategy_contract":
         script_rel = str(check.get("script") or "prep.py")
         script_path = _safe_project_file(project, script_rel)
@@ -1428,6 +1525,8 @@ def check_task(
         }
     check = checks[task_id]
     resolved = resolve_learn_device(device, check=check)
+    execution_profile = resolve_execution_profile(device=resolved, profile=profile_id_for_device(resolved))
+    execution_config = get_execution_profile(device=resolved, profile=execution_profile)
     skip, skip_reason = should_skip_cuda_check(check, resolved)
     if skip:
         return {
@@ -1438,6 +1537,7 @@ def check_task(
             "skipped": True,
             "detail": skip_reason,
             "device": resolved,
+            "execution_profile": execution_profile,
             "success": check.get("success"),
         }
 
@@ -1456,13 +1556,25 @@ def check_task(
     timeout = float(timeout_sec if timeout_sec is not None else check.get("timeout_sec") or 120)
     persistent_workdir = workdir is not None
     work: Path | None = None
-    report: dict[str, Any] = {"stdout": "", "stderr": "", "exit_code": None}
+    report: dict[str, Any] = {
+        "stdout": "",
+        "stderr": "",
+        "exit_code": None,
+        "learn_execution": {
+            "id": execution_profile,
+            "device": resolved,
+            "epochs": int(execution_config["epochs"]),
+            "train_images": int(execution_config["train_images"]),
+            "profile_version": 1,
+        },
+    }
     try:
         work = copy_project(project, Path(workdir) if workdir is not None else None,
                             clean_paths=clean_paths)
         _rebase_project_paths(project, work)
         env_extra = {
             "SMART_TRAIN_LEARN_DEVICE": resolved,
+            PROFILE_ENV: execution_profile,
             "SMART_TRAIN_WORKSPACE": str(work),
             "SMART_TRAIN_FORCE_NON_INTERACTIVE": "1",
         }
@@ -1724,6 +1836,8 @@ def _result(
     report: dict[str, Any],
     workdir: Path | None,
 ) -> dict[str, Any]:
+    from smartrain.services.learn.execution_profile import resolve_execution_profile
+
     out = {
         "task_id": task_id,
         "check_version": int(check.get("version", 1)),
@@ -1735,6 +1849,7 @@ def _result(
         "message": detail,
         "diagnostics": [] if ok or status == STATUS_SKIPPED else [{"message": detail}],
         "device": device,
+        "execution_profile": resolve_execution_profile(device=device, profile=profile_id_for_device(device)),
         "success": check.get("success") if status == STATUS_OK else None,
         "stdout_tail": (report.get("stdout") or "")[-1000:],
         "stderr_tail": (report.get("stderr") or "")[-1000:],

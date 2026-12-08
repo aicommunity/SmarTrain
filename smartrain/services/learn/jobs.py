@@ -15,6 +15,9 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from smartrain.services.learn import LEARN_DEVICE_ENV, LEARN_PROFILE_ENV
+from smartrain.services.learn.device_policy import resolve_learn_device
+from smartrain.services.learn.execution_profile import execution_profile, profile_id_for_device
 from smartrain.services.learn.run_session import RunSession
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace
@@ -106,6 +109,11 @@ class JobManager:
         unit = self.workspace.get_unit(unit_id)
         if track not in unit["tracks"]:
             raise LearningError(f"Урок {unit_id} отсутствует в маршруте {track}")
+        try:
+            device = resolve_learn_device(device)
+            profile = execution_profile(device=device, profile=profile_id_for_device(device))
+        except (RuntimeError, ValueError) as exc:
+            raise LearningError(f"Не удалось выбрать профиль вычислений: {exc}") from exc
         project_path = self.workspace.create_project(unit_id, track)
         context = self.workspace.unit_view(unit_id, track)
         progress = self.workspace.load_progress()
@@ -133,6 +141,7 @@ class JobManager:
                 "project_path": str(project_path), "input_fingerprint": fingerprint,
                 "command": list(argv) if argv is not None else ["check", str(task_id)],
                 "device": device,
+                "execution_profile": profile,
                 "task_id": task_id, "state": "queued", "created_at": time.time(),
                 "started_at": None, "finished_at": None, "exit_code": None,
                 "log": "", "log_truncated": False, "detail": "Задание добавлено в очередь.",
@@ -179,7 +188,14 @@ class JobManager:
                 return
             if job["kind"] == "run":
                 folder = Path(job["project_path"])
-                self.run_session.start_argv(argv or [], folder)
+                self.run_session.start_argv(
+                    argv or [],
+                    folder,
+                    env_extra={
+                        LEARN_DEVICE_ENV: device or "cpu",
+                        LEARN_PROFILE_ENV: str(job.get("execution_profile", {}).get("id") or "cpu"),
+                    },
+                )
                 while True:
                     if self._cancel[job_id].is_set():
                         self.run_session.stop()

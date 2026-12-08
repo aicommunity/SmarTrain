@@ -9,9 +9,9 @@ from pathlib import Path
 import yaml
 
 from smartrain.core.runtime.workspace_paths import deploy_workspace
-from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
 from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
-
+from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
+from smartrain.services.learn.execution_profile import configure_learn_execution
 
 IMAGE_SIZES = (64, 96)
 
@@ -24,7 +24,7 @@ def run_st(root: Path, argv: list[str]) -> None:
     subprocess.run(cmd, cwd=root, env=os.environ.copy(), check=True)
 
 
-def successful_runs_by_imgsz(root: Path, dataset_hash: str) -> dict[int, Path]:
+def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int, device: str) -> dict[int, Path]:
     """Find successful learn_demo runs with real weights and recorded parameters."""
     found: dict[int, list[tuple[str, Path]]] = {size: [] for size in IMAGE_SIZES}
     for metadata_path in (root / "runs").rglob("training_metadata.json"):
@@ -60,8 +60,18 @@ def successful_runs_by_imgsz(root: Path, dataset_hash: str) -> dict[int, Path]:
             args_data = yaml.safe_load(args_paths[0].read_text(encoding="utf-8")) or {}
         except (OSError, yaml.YAMLError):
             continue
+        if not isinstance(args_data, dict):
+            continue
         summary = training_info.get("ultralytics_train") or {}
-        if args_data.get("imgsz") != size or not isinstance(summary, dict) or summary.get("imgsz") != size:
+        try:
+            args_epochs = int(args_data.get("epochs") or 0)
+            summary_epochs = int(summary.get("epochs") or 0) if isinstance(summary, dict) else 0
+        except (TypeError, ValueError):
+            continue
+        if (args_data.get("imgsz") != size or args_epochs != expected_epochs
+                or str(args_data.get("device") if args_data.get("device") is not None else "").casefold() != device.casefold()
+                or not isinstance(summary, dict) or summary.get("imgsz") != size
+                or summary_epochs != expected_epochs):
             continue
         started = ((metadata.get("timestamps") or {}).get("training") or {}).get("start") or ""
         found[size].append((str(started), metadata_path.parent))
@@ -70,6 +80,7 @@ def successful_runs_by_imgsz(root: Path, dataset_hash: str) -> dict[int, Path]:
 
 
 root = Path(__file__).resolve().parent
+execution = configure_learn_execution()
 os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
 deploy_workspace(str(root))
 seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
@@ -78,17 +89,18 @@ dataset_hash = calculate_dataset_hash(root / "datasets" / "learn_demo")
 
 # Keep the dataset fixed and vary only imgsz. Existing runs are declared inputs;
 # on the first pass, create whichever comparison run is still missing.
-runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash)
-device = (os.environ.get("SMART_TRAIN_LEARN_DEVICE") or "cpu").strip() or "cpu"
+device = execution["device"]
+expected_epochs = int(execution["epochs"])
+runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device)
 for image_size in IMAGE_SIZES:
     if image_size in runs_by_imgsz:
         continue
-    print(f"ANALYZE_PREPARE_RUN=imgsz_{image_size} device={device} epochs=1", flush=True)
+    print(f"ANALYZE_PREPARE_RUN=imgsz_{image_size} profile={execution['id']} train_images={execution['train_images']} device={device} epochs={expected_epochs}", flush=True)
     run_st(root, [
         "train", "--data", "learn_demo", "--model", "yolo11n.pt",
-        "--img-size", str(image_size), "--epochs", "1", "--device", device, "-y",
+        "--img-size", str(image_size), "--epochs", str(expected_epochs), "--device", device, "-y",
     ])
-    runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash)
+    runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device)
 
 missing = [size for size in IMAGE_SIZES if size not in runs_by_imgsz]
 if missing:

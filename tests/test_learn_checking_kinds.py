@@ -1,5 +1,5 @@
-import json
 import hashlib
+import json
 import zipfile
 
 import pytest
@@ -63,6 +63,7 @@ def test_training_run_image_size_requires_consistent_metadata_and_ultralytics_ar
 
 def test_analyze_selection_requires_two_real_comparable_runs_and_the_best_metric(tmp_path) -> None:
     import csv
+
     from smartrain.services.learn.checking import _evaluate_static
 
     project = tmp_path
@@ -277,8 +278,9 @@ def test_workspace_transfer_requires_a_correct_readme_map_and_created_layout(tmp
 
 
 def test_scan_transfer_requires_a_new_dataset_key_not_just_a_repeat_scan(tmp_path) -> None:
-    from smartrain.services.learn.resources import course_resource_path
     import shutil
+
+    from smartrain.services.learn.resources import course_resource_path
 
     project = tmp_path / "project"
     shutil.copytree(course_resource_path("starters/st_02_scan"), project)
@@ -294,22 +296,15 @@ def test_scan_transfer_requires_a_new_dataset_key_not_just_a_repeat_scan(tmp_pat
 
 
 def test_merge_transfer_checks_vest_labels_are_remapped_and_helmet_is_removed(tmp_path) -> None:
-    from smartrain.services.learn.resources import course_resource_path
-    from smartrain.services.learn.demo_dataset import write_yolo_split_dataset
     import shutil
-    from PIL import Image, ImageDraw
+
+    from smartrain.services.learn.demo_dataset import write_yolo_split_dataset
+    from smartrain.services.learn.resources import course_resource_path
 
     project = tmp_path / "project"
     shutil.copytree(course_resource_path("starters/st_03_merge"), project)
-    # Keep every split independent. The default teaching fixture currently has
-    # duplicate train/val scenes, which the merge workflow correctly deduplicates.
-    source = write_yolo_split_dataset(project / "raw_data", name="learn_demo", per_split=12)
-    for split_index, split in enumerate(("train", "val", "test")):
-        for index, image_path in enumerate(sorted((source / split / "images").glob("*.jpg"))):
-            with Image.open(image_path) as image:
-                draw = ImageDraw.Draw(image)
-                draw.rectangle((0, 0, 15, 15), fill=(split_index * 70, index * 18, 45))
-                image.save(image_path, quality=100)
+    # The versioned generator creates disjoint train/val/test scenes itself.
+    write_yolo_split_dataset(project / "raw_data", name="learn_demo", per_split=12)
     starter = project / "setup_and_merge.py"
     unchanged = check_task("st_03_merge_transfer", project, device="cpu")
     assert unchanged["ok"] is False
@@ -324,8 +319,9 @@ def test_merge_transfer_checks_vest_labels_are_remapped_and_helmet_is_removed(tm
 
 
 def test_prep_lab_requires_strategy_change_and_real_rare_class_growth(tmp_path) -> None:
-    from smartrain.services.learn.resources import course_resource_path
     import shutil
+
+    from smartrain.services.learn.resources import course_resource_path
 
     project = tmp_path / "project"
     shutil.copytree(course_resource_path("starters/lab_01_prep"), project)
@@ -350,6 +346,7 @@ def test_prep_lab_requires_strategy_change_and_real_rare_class_growth(tmp_path) 
 
 def test_knob_runs_contract_checks_source_args_csv_and_report(tmp_path) -> None:
     import csv
+
     from smartrain.services.learn.checking import _evaluate_static
 
     project = tmp_path
@@ -375,7 +372,8 @@ def test_knob_runs_contract_checks_source_args_csv_and_report(tmp_path) -> None:
     report_path = project / "runs" / "detect" / "knob_comparison.json"
     report_path.write_text(json.dumps({"schema_version": 1, "runs": runs}), encoding="utf-8")
     condition = {"kind": "knob_runs_contract", "script": "compare_knobs.py", "expected_sizes": [64, 96],
-                 "report": "runs/detect/knob_comparison.json", "expected_epochs": 1, "expected_batch": 1}
+                 "report": "runs/detect/knob_comparison.json",
+                 "expected_epochs_by_profile": {"cpu": 1, "cuda": 20}, "expected_batch": 1}
     ok, detail = _evaluate_static(condition, project, {})
     assert ok and "args.yaml" in detail
 
@@ -384,6 +382,49 @@ def test_knob_runs_contract_checks_source_args_csv_and_report(tmp_path) -> None:
     ok, detail = _evaluate_static(condition, project, {})
     assert not ok and "batch" in detail
     assert not _evaluate_static({**condition, "expected_sizes": [64, 128]}, project, {})[0]
+
+
+def test_learn_execution_profile_contract_checks_data_and_training_arguments(tmp_path, monkeypatch) -> None:
+    from smartrain.services.learn.checking import _evaluate_static
+
+    profiles = {
+        "cpu": {"id": "cpu", "dataset_profile": "short", "train_images": 12,
+                "val_images": 12, "test_images": 12, "epochs": 1},
+        "cuda": {"id": "cuda", "dataset_profile": "extended", "train_images": 240,
+                 "val_images": 12, "test_images": 12, "epochs": 20},
+    }
+    monkeypatch.setattr(
+        "smartrain.services.learn.checking.get_execution_profile",
+        lambda *, device, profile: profiles[profile],
+    )
+    manifest_path = tmp_path / "dataset" / "dataset_manifest.json"
+    manifest_path.parent.mkdir()
+    args_path = tmp_path / "runs" / "detect" / "train" / "args.yaml"
+    args_path.parent.mkdir(parents=True)
+    condition = {
+        "kind": "learn_execution_profile_contract",
+        "dataset_manifest": "dataset/dataset_manifest.json",
+        "args_path": "runs/detect/train/args.yaml",
+    }
+
+    manifest_path.write_text(json.dumps({
+        "profile": "short", "split_counts": {"train": 12, "val": 12, "test": 12},
+    }), encoding="utf-8")
+    args_path.write_text(yaml.safe_dump({"epochs": 1, "device": "cpu"}), encoding="utf-8")
+    cpu_context = {"learn_execution": {"id": "cpu", "device": "cpu", "epochs": 1}}
+    assert _evaluate_static(condition, tmp_path, cpu_context)[0]
+
+    manifest_path.write_text(json.dumps({
+        "profile": "extended", "split_counts": {"train": 240, "val": 12, "test": 12},
+    }), encoding="utf-8")
+    args_path.write_text(yaml.safe_dump({"epochs": 20, "device": 0}), encoding="utf-8")
+    cuda_context = {"learn_execution": {"id": "cuda", "device": "0", "epochs": 20}}
+    ok, detail = _evaluate_static(condition, tmp_path, cuda_context)
+    assert ok and "240 train-кадров" in detail, detail
+
+    args_path.write_text(yaml.safe_dump({"epochs": 1, "device": 0}), encoding="utf-8")
+    ok, detail = _evaluate_static(condition, tmp_path, cuda_context)
+    assert not ok and "epochs=1" in detail and "cuda" in detail
 
 
 def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:

@@ -2,19 +2,21 @@
 
 import csv
 import json
-import os
 import time
 from pathlib import Path
 
 import yaml
-from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from ultralytics import YOLO
+
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
+from smartrain.services.learn.demo_dataset import seed_demo_into_project
+from smartrain.services.learn.execution_profile import configure_learn_execution
 
 root = Path(__file__).resolve().parent
+execution = configure_learn_execution()
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
-device = (os.environ.get("SMART_TRAIN_LEARN_DEVICE") or "cpu").strip() or "cpu"
-print(f"learn.device={device}")
+device = execution["device"]
+print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
 # ИЗМЕНИТЬ: для переноса задайте SIZE_B = 128; первый вариант оставьте 64.
 SIZE_A = 64
 SIZE_B = 96
@@ -25,7 +27,7 @@ for name, imgsz in (("knob_a", SIZE_A), ("knob_b", SIZE_B)):
     model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
     model.train(
         data=str(ds / "data.yaml"),
-        epochs=1,
+        epochs=execution["epochs"],
         imgsz=imgsz,
         batch=1,
         device=device,

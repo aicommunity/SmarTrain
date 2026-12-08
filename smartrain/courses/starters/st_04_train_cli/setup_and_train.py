@@ -1,14 +1,15 @@
 """Подготовьте данные и обучите модель через CLI SmarTrain."""
 
+import argparse
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-import argparse
 
 from smartrain.core.runtime.workspace_paths import deploy_workspace
 from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
+from smartrain.services.learn.execution_profile import configure_learn_execution
 
 
 def run_st(root: Path, argv: list[str]) -> None:
@@ -36,17 +37,19 @@ parser = argparse.ArgumentParser()
 # ИЗМЕНИТЬ: для переноса задайте 96 вместо базового значения 64.
 parser.add_argument("--img-size", type=int, default=64)
 args = parser.parse_args()
+execution = configure_learn_execution()
 os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
 deploy_workspace(str(root))
 # Подготовьте данные и их индекс до запуска команды train.
 seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
 run_st(root, ["scan"])
 
-device = (os.environ.get("SMART_TRAIN_LEARN_DEVICE") or "cpu").strip() or "cpu"
+device = execution["device"]
+print(f"LEARN_PROFILE={execution['id']} TRAIN_IMAGES={execution['train_images']} EPOCHS={execution['epochs']} DEVICE={device}", flush=True)
 print(f"LEARN_IMG_SIZE={args.img_size}", flush=True)
 run_st(root, [
     "train", "--data", "learn_demo", "--model", "yolo11n.pt",
-    "--img-size", str(args.img_size), "--epochs", "1", "--device", device, "-y",
+    "--img-size", str(args.img_size), "--epochs", str(execution["epochs"]), "--device", device, "-y",
 ])
 if not successful_training_run(root):
     raise RuntimeError("CLI train did not create a successful run with best.pt")

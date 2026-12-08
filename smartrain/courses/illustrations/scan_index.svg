@@ -23,7 +23,7 @@
   <text x="452" y="96" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">&quot;learn_demo&quot;: {</text>
   <text x="452" y="124" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;classes&quot;: {&quot;helmet&quot;: 0, &quot;vest&quot;: 1},</text>
   <text x="452" y="152" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;structure&quot;: &quot;split&quot;,</text>
-  <text x="452" y="180" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;elements_count&quot;: 12,</text>
+  <text x="452" y="180" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;elements_count&quot;: 36,</text>
   <text x="452" y="208" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;data_path&quot;: &quot;datasets/learn_demo&quot;,</text>
   <text x="452" y="236" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;source_ref&quot;: &quot;raw_data/learn_demo&quot;,</text>
   <text x="452" y="264" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;dataset_hash&quot;: &quot;42ea9ac1&quot;,</text>

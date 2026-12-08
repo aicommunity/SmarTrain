@@ -4,11 +4,11 @@ import argparse
 import hashlib
 import json
 import math
-import os
 from pathlib import Path
 
-from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
+from smartrain.services.learn.demo_dataset import seed_demo_into_project
+from smartrain.services.learn.execution_profile import configure_learn_execution
 
 
 def finite_number(value, name: str) -> float:
@@ -22,18 +22,19 @@ parser = argparse.ArgumentParser()
 # ИЗМЕНИТЬ: размер изображения для оценки можно сравнить с размером обучения.
 parser.add_argument("--imgsz", type=int, default=64)
 args = parser.parse_args()
+execution = configure_learn_execution()
 root = Path(__file__).resolve().parent
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
-device = (os.environ.get("SMART_TRAIN_LEARN_DEVICE") or "cpu").strip() or "cpu"
-print(f"learn.device={device}")
+device = execution["device"]
+print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
 from ultralytics import YOLO
 
 # A check copy starts without previous run outputs; prepare its own checkpoint when needed.
 if not weights.is_file():
     model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
     model.train(
-        data=str(ds / "data.yaml"), epochs=1, imgsz=64, batch=1, device=device,
+        data=str(ds / "data.yaml"), epochs=execution["epochs"], imgsz=64, batch=1, device=device,
         project=str(root / "runs" / "detect"), name="learn_train", exist_ok=True, verbose=False,
     )
 if not weights.is_file():

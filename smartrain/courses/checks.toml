@@ -19,7 +19,7 @@ questions = [
 
 [[checks]]
 id = "ml_01b_training_practice"
-version = 2
+version = 3
 kind = "quiz"
 success = "Основы обучения нейросети усвоены."
 questions = [
@@ -138,13 +138,13 @@ questions = [
 
 [[checks]]
 id = "st_02_scan_self"
-version = 2
+version = 3
 kind = "quiz"
 success = "Самопроверка: индекс наборов."
 questions = [
     {id = "paths", prompt = "В записи ключа learn_demo указаны source_ref=\"raw_data/learn_demo\" и data_path=\"datasets/learn_demo\". Что означает эта пара?", options = [{id = "a", text = "Это две копии одного файла datasets_info.json.", why = "Поля ссылаются на каталоги набора, не на файл индекса."}, {id = "b", text = "Первый путь — источник, второй — подготовленная рабочая копия."}, {id = "c", text = "data_path ведёт в raw_data, а source_ref — в datasets.", why = "Назначение полей перепутано: raw_data — источник."}, {id = "d", text = "Оба поля — подписи классов.", why = "Классы перечислены отдельно в поле classes."}], correct = "b", explanation = "source_ref указывает на источник, а data_path — на рабочую копию, которую использует pipeline."},
     {id = "class_ids", prompt = "В индексе classes содержит {\"helmet\":0,\"vest\":1}. Какой класс закодирован строкой разметки, начинающейся с ID 1?", options = [{id = "a", text = "helmet, потому что ID начинается с нуля.", why = "Нулевой ID у helmet, единичный — у vest."}, {id = "b", text = "Нельзя определить по индексной записи.", why = "Соответствие ID и имён явно хранится в classes."}, {id = "c", text = "vest."}, {id = "d", text = "Это номер кадра, а не класс.", why = "В YOLO-строке первое значение — class_id."}], correct = "c", explanation = "ID берутся из соответствия classes/names; значение 1 обозначает vest."},
-    {id = "frame_count", prompt = "У учебного scan elements_count=12, и в исходнике по четыре кадра в train, val и test. Что означает 12?", options = [{id = "a", text = "Всего 12 кадров; в этой фикстуре по четыре в каждом split."}, {id = "b", text = "12 классов: по четыре класса на split.", why = "Количество классов хранится отдельно в classes."}, {id = "c", text = "12 эпох обучения.", why = "Scan выполняется до обучения и не задаёт эпохи."}, {id = "d", text = "12 исходных и ещё 12 скопированных кадров, всего 24.", why = "elements_count описывает число элементов набора, а не две копии."}], correct = "a", explanation = "Это общее количество найденных кадров по всем трём split: 4+4+4=12."},
+    {id = "frame_count", prompt = "В коротком профиле scan показывает elements_count=36. Манифест генератора содержит по 12 кадров в train, val и test. Что означает 36?", options = [{id = "a", text = "Всего 36 кадров, равномерно распределённых между тремя split."}, {id = "b", text = "36 классов: по 12 классов на split.", why = "Число и имена классов хранятся отдельно в classes."}, {id = "c", text = "36 эпох обучения.", why = "Scan учитывает кадры и не запускает обучение."}, {id = "d", text = "12 исходных кадров, трижды посчитанных при копировании.", why = "elements_count относится к набору, а не суммирует исходник и копию."}], correct = "a", explanation = "Короткий профиль содержит 12 train + 12 val + 12 test = 36 различных кадров."},
     {id = "repeat_scan", prompt = "Неизменённый learn_demo уже есть в индексе. Что обычно покажет сводка после повторного scan?", options = [{id = "a", text = "Удалит ключ и потребует добавить его вручную.", why = "Повторный scan не удаляет найденный набор."}, {id = "b", text = "Добавит learn_demo ещё раз под тем же ключом.", why = "Индекс использует ключи и не создаёт дубликат при каждом запуске."}, {id = "c", text = "Перепишет классы случайным порядком.", why = "Порядок берётся из описания набора."}, {id = "d", text = "Сохранит ключ в final; added и removed обычно будут пустыми."}], correct = "d", explanation = "Ключ останется в final; если состав не изменился, added и removed будут пустыми."},
 ]
 
@@ -207,7 +207,7 @@ success = "Самопроверка: план эксперимента."
 questions = [
   { id = "one_change", prompt = "Почему два запуска должны отличаться только одним параметром?", options = [{ id = "a", text = "Чтобы разницу в результате можно было связать с этим параметром." }, { id = "b", text = "Чтобы обучение шло быстрее.", why = "Скорость здесь ни при чём." }, { id = "c", text = "Потому что Ultralytics не позволяет менять несколько параметров.", why = "Позволяет, но тогда выводы теряют смысл." }, { id = "d", text = "Чтобы сэкономить место на диске.", why = "Место на диске не связано с планом эксперимента." }], correct = "a", explanation = "Иначе наблюдаемую разницу нельзя приписать ни одному из изменений." },
   { id = "imgsz_cost", prompt = "imgsz увеличили с 320 до 640. Как примерно изменится объём вычислений на кадр?", options = [{ id = "a", text = "Не изменится.", why = "Каждый слой обрабатывает больше пикселей." }, { id = "b", text = "Вырастет примерно в 2 раза.", why = "Сторона выросла вдвое, а площадь — вчетверо." }, { id = "c", text = "Вырастет примерно в 4 раза." }, { id = "d", text = "Уменьшится.", why = "Больший вход требует больше вычислений." }], correct = "c", explanation = "Число пикселей растёт как квадрат стороны: 2² = 4." },
-  { id = "conclusion", prompt = "Обе модели после одной эпохи на 12 синтетических кадрах показали mAP50 около 0. Что можно заключить о качестве?", options = [{ id = "a", text = "imgsz не влияет на качество.", why = "Эксперимент слишком мал, чтобы это проверить." }, { id = "b", text = "Ничего определённого: данных и эпох недостаточно для вывода о качестве." }, { id = "c", text = "Модель с большим imgsz хуже.", why = "Различие около нуля — не основание для вывода." }, { id = "d", text = "Обе модели неисправны.", why = "Низкие метрики после одной эпохи на синтетике ожидаемы." }], correct = "b", explanation = "При таком бюджете разница в качестве — шум. Корректный вывод — данных недостаточно." },
+  { id = "conclusion", prompt = "В коротком CPU-профиле обе модели обучались по одной эпохе на 12 синтетических train-кадрах и показали mAP50 около 0. Что можно заключить?", options = [{ id = "a", text = "imgsz не влияет на качество.", why = "Эксперимент слишком мал, чтобы это проверить." }, { id = "b", text = "Ничего определённого: данных и эпох недостаточно для вывода о качестве." }, { id = "c", text = "Модель с большим imgsz хуже.", why = "Различие около нуля — не основание для вывода." }, { id = "d", text = "Обе модели неисправны.", why = "Низкие метрики после короткого обучения на синтетике ожидаемы." }], correct = "b", explanation = "При таком бюджете разница в качестве — шум. Корректный вывод — данных недостаточно." },
 ]
 
 [[checks]]
@@ -230,7 +230,7 @@ success = "nc=2 после правки классов."
 
 [[checks]]
 id = "ult_02_train_practice"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -240,12 +240,13 @@ conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/learn_train/weights/best.pt" },
   { kind = "stdout_contains", expected = "TRAIN_IMGSZ=64" },
   { kind = "yaml_path_equals", path = "runs/detect/learn_train/args.yaml", yaml_path = "imgsz", expected = 64 },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
 ]
 success = "Обучение завершено, best.pt найден."
 
 [[checks]]
 id = "ult_02_train_transfer"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -255,12 +256,13 @@ conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/learn_train/weights/best.pt" },
   { kind = "stdout_contains", expected = "TRAIN_IMGSZ=96" },
   { kind = "yaml_path_equals", path = "runs/detect/learn_train/args.yaml", yaml_path = "imgsz", expected = 96 },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
 ]
 success = "Повторное обучение с другим imgsz прошло."
 
 [[checks]]
 id = "ult_03_val_practice"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
@@ -272,12 +274,13 @@ conditions = [
   { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50", minimum = 0.0, maximum = 1.0 },
   { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50_95", minimum = 0.0, maximum = 1.0 },
   { kind = "json_list_length_gte", path = "runs/detect/learn_val/validation_report.json", json_path = "per_class", minimum = 2 },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
 ]
 success = "Валидация сформировала четыре конечные метрики и результаты по классам."
 
 [[checks]]
 id = "ult_03_val_transfer"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
@@ -289,32 +292,39 @@ conditions = [
   { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50", minimum = 0.0, maximum = 1.0 },
   { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50_95", minimum = 0.0, maximum = 1.0 },
   { kind = "json_list_length_gte", path = "runs/detect/learn_val/validation_report.json", json_path = "per_class", minimum = 2 },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
 ]
 success = "Валидация с изменённым imgsz сформировала четыре конечные метрики и результаты по классам."
 
 [[checks]]
 id = "ult_04_predict_practice"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
 expect_files = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"]
-conditions = [{ kind = "prediction_comparison", script = "predict.py", expected_selected_conf = 0.25 }]
+conditions = [
+  { kind = "prediction_comparison", script = "predict.py", expected_selected_conf = 0.25 },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
+]
 success = "Два predict-прогона на test-кадрах сохранены и сопоставлены."
 
 [[checks]]
 id = "ult_04_predict_transfer"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
 expect_files = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"]
-conditions = [{ kind = "prediction_comparison", script = "predict.py", expected_selected_conf = 0.01 }]
+conditions = [
+  { kind = "prediction_comparison", script = "predict.py", expected_selected_conf = 0.01 },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
+]
 success = "Predict с изменённым conf сравнил те же test-кадры и checkpoint."
 
 [[checks]]
 id = "ult_05_export_practice"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
@@ -322,12 +332,13 @@ expect_files = ["runs/detect/learn_train/weights/best.onnx", "runs/detect/learn_
 conditions = [
   { kind = "onnx_model_valid", path = "runs/detect/learn_train/weights/best.onnx" },
   { kind = "onnx_parity_report", script = "export.py", imgsz = 64, weights = "runs/detect/learn_train/weights/best.pt", onnx = "runs/detect/learn_train/weights/best.onnx", images = "dataset/test/images", report = "runs/detect/learn_export/parity_report.json", minimum_frames = 1 },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
 ]
 success = "Статический ONNX создан и численно сверен с checkpoint на test-кадрах."
 
 [[checks]]
 id = "ult_05_export_transfer"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
@@ -335,6 +346,7 @@ expect_files = ["runs/detect/learn_train/weights/best.onnx", "runs/detect/learn_
 conditions = [
   { kind = "onnx_model_valid", path = "runs/detect/learn_train/weights/best.onnx" },
   { kind = "onnx_parity_report", script = "export.py", imgsz = 96, weights = "runs/detect/learn_train/weights/best.pt", onnx = "runs/detect/learn_train/weights/best.onnx", images = "dataset/test/images", report = "runs/detect/learn_export/parity_report.json", minimum_frames = 1 },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
 ]
 success = "Статический ONNX с imgsz=96 создан и сверен на test-кадрах."
 
@@ -408,7 +420,7 @@ success = "Набор пересобран только с классом vest; 
 
 [[checks]]
 id = "st_04_train_cli_practice"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
@@ -418,12 +430,13 @@ conditions = [
   { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
   { kind = "training_run_image_size", expected = 64 },
   { kind = "stdout_contains", expected = "LEARN_IMG_SIZE=64" },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "raw_data/learn_demo/dataset_manifest.json", args_glob = "runs/**/train-ultralytics/args.yaml", minimum_args_files = 1 },
 ]
 success = "CLI train создал metadata."
 
 [[checks]]
 id = "st_04_train_cli_transfer"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
@@ -433,32 +446,39 @@ conditions = [
   { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
   { kind = "training_run_image_size", expected = 96 },
   { kind = "stdout_contains", expected = "LEARN_IMG_SIZE=96" },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "raw_data/learn_demo/dataset_manifest.json", args_glob = "runs/**/train-ultralytics/args.yaml", minimum_args_files = 1 },
 ]
 success = "CLI обучение завершилось и сохранило metadata."
 
 [[checks]]
 id = "st_05_analyze_practice"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
 expect_files = ["analytics/runs_summary.csv", "analytics/comparison_runs.json"]
-conditions = [{ kind = "analysis_comparison_contract", require_answer = false }]
+conditions = [
+  { kind = "analysis_comparison_contract", require_answer = false },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "raw_data/learn_demo/dataset_manifest.json", run_paths_file = "analytics/comparison_runs.json", minimum_args_files = 2 },
+]
 success = "analyze создал артефакты."
 
 [[checks]]
 id = "st_05_analyze_transfer"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
 expect_files = ["analytics/runs_summary.csv", "analytics/comparison_runs.json"]
-conditions = [{ kind = "analysis_comparison_contract", require_answer = true }]
+conditions = [
+  { kind = "analysis_comparison_contract", require_answer = true },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "raw_data/learn_demo/dataset_manifest.json", run_paths_file = "analytics/comparison_runs.json", minimum_args_files = 2 },
+]
 success = "Analyze сформировал таблицу результатов."
 
 [[checks]]
 id = "st_06_test_registry_practice"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
@@ -469,12 +489,13 @@ conditions = [
   { kind = "csv_has_data", pattern = "runs/**/tests/test_metrics*.csv" },
   { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
   { kind = "stdout_contains", expected = "TEST_OK" },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "raw_data/learn_demo/dataset_manifest.json", run_id_file = "tested_run.json", minimum_args_files = 1 },
 ]
 success = "test/registry шаг выполнен."
 
 [[checks]]
 id = "st_06_test_registry_transfer"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
@@ -484,6 +505,7 @@ conditions = [
   { kind = "registry_promotion_contract", script = "setup_and_test.py", selection = "registry_selection.json" },
   { kind = "torch_checkpoint_valid", pattern = "runs/**/*.pt" },
   { kind = "stdout_contains", expected = "REGISTRY_PROMOTION_OK" },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "raw_data/learn_demo/dataset_manifest.json", run_id_file = "tested_run.json", minimum_args_files = 1 },
 ]
 success = "Тест модели создал метрики."
 
@@ -515,7 +537,7 @@ success = "oversample увеличил число примеров vest в train
 
 [[checks]]
 id = "lab_02_knobs_practice"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -523,7 +545,8 @@ expect_files = ["runs/detect/knob_a/weights/best.pt", "runs/detect/knob_b/weight
 conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_a/weights/best.pt" },
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_b/weights/best.pt" },
-  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 96], report = "runs/detect/knob_comparison.json", expected_epochs = 1, expected_batch = 1 },
+  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 96], report = "runs/detect/knob_comparison.json", expected_epochs_by_profile = { cpu = 1, cuda = 20 }, expected_batch = 1 },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_glob = "runs/detect/knob_*/args.yaml", minimum_args_files = 2 },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_a imgsz=64 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 первого запуска." },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_b imgsz=96 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 второго запуска." },
 ]
@@ -531,7 +554,7 @@ success = "Новые прогоны 64/96 созданы; параметры, C
 
 [[checks]]
 id = "lab_02_knobs_transfer"
-version = 2
+version = 3
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -540,7 +563,8 @@ expect_files = ["runs/detect/knob_a/weights/best.pt", "runs/detect/knob_b/weight
 conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_a/weights/best.pt" },
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_b/weights/best.pt" },
-  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 128], report = "runs/detect/knob_comparison.json", expected_epochs = 1, expected_batch = 1 },
+  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 128], report = "runs/detect/knob_comparison.json", expected_epochs_by_profile = { cpu = 1, cuda = 20 }, expected_batch = 1 },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_glob = "runs/detect/knob_*/args.yaml", minimum_args_files = 2 },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_a imgsz=64 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 первого запуска." },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_b imgsz=128 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 второго запуска." },
 ]
@@ -548,7 +572,7 @@ success = "Новые прогоны 64/128 созданы; прочие усл�
 
 [[checks]]
 id = "project_capstone_review"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "train_capstone.py"
 timeout_sec = 900
@@ -557,5 +581,8 @@ expect_files = ["runs/detect/capstone/weights/best.pt"]
 readme = "README.md"
 min_readme_chars = 250
 readme_sections = ["Цель проекта", "Данные и разметка", "Параметры обучения", "Результаты", "Ограничения"]
-conditions = [{ kind = "torch_checkpoint_valid", path = "runs/detect/capstone/weights/best.pt" }]
+conditions = [
+  { kind = "torch_checkpoint_valid", path = "runs/detect/capstone/weights/best.pt" },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/capstone/args.yaml" },
+]
 success = "Capstone: README осмысленно заполнен, обучение завершено, best.pt сохранён."

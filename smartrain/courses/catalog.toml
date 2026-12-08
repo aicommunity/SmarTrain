@@ -49,7 +49,7 @@ task = "ml_01b_training_practice"
 skills = ["nn_training"]
 operator_intro = "Разберите, что происходит при обучении и как понять по графикам, что оно идёт нормально."
 engineer_intro = "Свяжите loss, градиентный спуск, learning rate, батчи, эпохи и выбор best.pt по val."
-version = 2
+version = 3
 project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Ответьте на вопросы по теории обучения.", result_location = "Результат и пояснения появятся под вопросами." }
 
 [[units]]
@@ -108,18 +108,18 @@ id = "ult_02_train"
 title = "Первое обучение Ultralytics"
 category = "ultralytics"
 duration_minutes = 30
-objective = "Запустить model.train на одну эпоху и получить веса."
+objective = "Запустить model.train на автоматически выбранном коротком CPU или расширенном CUDA профиле и получить веса."
 tracks = ["operator", "engineer"]
 source = "ultralytics/ult_02_train.md"
 starter = "starters/ult_02_train"
 task = "ult_02_train_practice"
 transfer_task = "ult_02_train_transfer"
-transfer_prompt = "Повторите обучение с imgsz=96 (или оставьте 64 на CPU) и снова получите best.pt."
+transfer_prompt = "Повторите обучение с imgsz=96 и снова получите best.pt."
 skills = ["ult_train"]
 operator_intro = "Запустите готовый train.py и дождитесь весов."
 engineer_intro = "Проследите параметры вызова train: data, epochs, imgsz, device."
 self_check = "ult_02_train_self"
-version = 3
+version = 4
 project = { interaction = "code", default_file = "train.py", editable_files = ["train.py"], run = { kind = "python", target = "train.py" }, artifact_patterns = ["runs/detect/learn_train/weights/best.pt", "runs/detect/learn_train/results.csv", "runs/detect/learn_train/args.yaml"], first_step = "Посмотрите параметры и запустите однократное обучение.", result_location = "Вывод появится в журнале; веса и метрики — во вкладках файлов и метрик.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
@@ -138,7 +138,7 @@ skills = ["ult_val"]
 operator_intro = "Прогоните валидацию на только что обученных весах."
 engineer_intro = "Снимите map50 (или 0.0) из объекта results."
 self_check = "ult_03_val_self"
-version = 3
+version = 5
 project = { interaction = "code", default_file = "val.py", editable_files = ["val.py"], run = { kind = "python", target = "val.py" }, artifact_patterns = ["runs/detect/**/*.csv", "runs/detect/learn_val/validation_report.json"], first_step = "Запустите оценивание модели и разберите выведенную метрику.", result_location = "Метрика и таблицы появятся во вкладке «Метрики».", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
@@ -157,7 +157,7 @@ skills = ["ult_predict"]
 operator_intro = "Запустите predict.py на картинках датасета."
 engineer_intro = "Настройте conf и project/name для сохранения."
 self_check = "ult_04_predict_self"
-version = 3
+version = 5
 project = { interaction = "code", default_file = "predict.py", editable_files = ["predict.py"], run = { kind = "python", target = "predict.py" }, artifact_patterns = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"], first_step = "Выберите conf и запустите predict на test-изображениях.", result_location = "Два набора изображений и prediction_report.json появятся среди результатов.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
@@ -176,7 +176,7 @@ skills = ["ult_export"]
 operator_intro = "Получите .onnx из best.pt."
 engineer_intro = "Вызовите model.export(format='onnx')."
 self_check = "ult_05_export_self"
-version = 3
+version = 4
 project = { interaction = "code", default_file = "export.py", editable_files = ["export.py"], run = { kind = "python", target = "export.py" }, artifact_patterns = ["runs/detect/**/*.onnx", "runs/detect/learn_export/parity_report.json"], first_step = "Запустите экспорт и дождитесь сверки сырых выходов модели.", result_location = "ONNX и parity_report.json появятся среди результатов запуска.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
@@ -209,13 +209,13 @@ source = "smartrain/st_02_scan.md"
 starter = "starters/st_02_scan"
 task = "st_02_scan_practice"
 transfer_task = "st_02_scan_transfer"
-transfer_prompt = "Повторите scan и сверьте в datasets_info.json число кадров, классы и путь к рабочей копии learn_demo."
+transfer_prompt = "Измените DATASET_NAME на learn_transfer и повторите scan. Сверьте число кадров, классы и оба пути для нового ключа."
 skills = ["st_scan"]
 operator_intro = "Добавьте демо-датасет и выполните scan в рабочем пространстве урока."
 engineer_intro = "Свяжите структуру raw_data с записью в каталоге датасетов."
 self_check = "st_02_scan_self"
-version = 4
-project = { interaction = "code", default_file = "setup_and_scan.py", editable_files = ["setup_and_scan.py"], run = { kind = "python", target = "setup_and_scan.py" }, artifact_patterns = ["datasets/datasets_info.json", "datasets/class_names.json", "datasets/datasets_scan_summary.json", "datasets/**/dataset_passport.json"], first_step = "Запустите подготовку выбранного набора и scan каталога.", result_location = "Индекс, сводка scan и паспорт появятся в файлах проекта.", input_patterns = ["raw_data/**"], check_clean_paths = ["datasets"] }
+version = 5
+project = { interaction = "code", default_file = "setup_and_scan.py", editable_files = ["setup_and_scan.py"], run = { kind = "python", target = "setup_and_scan.py" }, artifact_patterns = ["datasets/datasets_info.json", "datasets/class_names.json", "datasets/datasets_scan_summary.json", "datasets/**/dataset_passport.json", "raw_data/**/dataset_manifest.json"], first_step = "Запустите подготовку выбранного набора и scan каталога.", result_location = "Индекс, сводка scan, паспорт и манифест генератора появятся в файлах проекта.", input_patterns = ["raw_data/**"], check_clean_paths = ["datasets"] }
 
 [[units]]
 id = "st_03_merge"
@@ -252,7 +252,7 @@ skills = ["st_train"]
 operator_intro = "Запустите короткое обучение (train -y) на демо-датасете."
 engineer_intro = "Сравните с нативным Ultralytics train."
 self_check = "st_04_train_cli_self"
-version = 4
+version = 5
 project = { interaction = "code", default_file = "setup_and_train.py", editable_files = ["setup_and_train.py"], run = { kind = "python", target = "setup_and_train.py" }, artifact_patterns = ["runs/**/training_metadata.json", "runs/**/train-ultralytics/args.yaml", "runs/**/train-ultralytics/results.csv", "runs/**/models/*.pt", "runs/**/tests/test_metrics.csv"], first_step = "Запустите короткое обучение через CLI SmarTrain.", result_location = "Журнал покажет команду; args.yaml и results.csv подтвердят параметры и ход обучения, а metadata, веса и тестовые метрики — итог запуска.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets", "runs"] }
 
 [[units]]
@@ -271,7 +271,7 @@ skills = ["st_analyze"]
 operator_intro = "Запустите analyze по последнему запуску."
 engineer_intro = "Свяжите артефакты runs/ с отчётом."
 self_check = "st_05_analyze_self"
-version = 3
+version = 4
 project = { interaction = "code", default_file = "setup_and_analyze.py", editable_files = ["setup_and_analyze.py", "analysis_answer.json"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/runs_summary.csv", "analytics/comparison_runs.json", "analysis_answer.json"], first_step = "Скрипт подготовит два реальных коротких запуска с imgsz=64 и 96, затем обновит таблицу analyze.", result_location = "Сводная таблица и карта сравнимых запусков появятся в analytics/; ответ заполните в analysis_answer.json.", input_patterns = ["raw_data/learn_demo/**", "runs/**"], check_clean_paths = ["datasets", "analytics"] }
 
 [[units]]
@@ -290,5 +290,5 @@ skills = ["st_test"]
 operator_intro = "smartrain test --formats pt на учебном run."
 engineer_intro = "Отделите test backend от train."
 self_check = "st_06_test_registry_self"
-version = 3
+version = 4
 project = { interaction = "code", default_file = "setup_and_test.py", editable_files = ["setup_and_test.py"], run = { kind = "python", target = "setup_and_test.py" }, artifact_patterns = ["runs/**/tests/test_metrics*.csv", "runs/**/training_metadata.json", "models/**/model_manifest.json", "registry_selection.json", "tested_run.json"], first_step = "Скрипт подготовит или найдёт успешный run и выполнит test для его checkpoint.", result_location = "Тестовые метрики появятся внутри run; перенос дополнительно создаст models/ и model_manifest.json.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets", "runs", "models", "registry_selection.json", "tested_run.json"] }
