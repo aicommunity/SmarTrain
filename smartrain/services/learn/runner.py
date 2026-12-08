@@ -18,7 +18,12 @@ from smartrain.services.learn import LEARN_CHECK_ENV
 from smartrain.services.learn.safe_paths import is_link_or_junction
 
 
-def copy_project(src: Path, destination: Path | None = None) -> Path:
+def copy_project(
+    src: Path,
+    destination: Path | None = None,
+    *,
+    clean_paths: list[str] | tuple[str, ...] = (),
+) -> Path:
     if is_link_or_junction(Path(src)):
         raise ValueError(f"project root is a symbolic link or junction: {src}")
     src = Path(src).resolve()
@@ -36,9 +41,27 @@ def copy_project(src: Path, destination: Path | None = None) -> Path:
         "*.pyc",
         ".smartrain-learn",
         ".git",
+        # Attempts are siblings of the active project's files in older progress layouts.
+        # They must not be copied into another attempt's verification snapshot.
+        "attempts",
     )
     shutil.copytree(src, dst / "project", ignore=ignore, dirs_exist_ok=True)
-    return dst / "project"
+    project = dst / "project"
+    for relative in clean_paths:
+        normalized = str(relative).replace("\\", "/")
+        parts = normalized.split("/")
+        if (not normalized or normalized.startswith("/") or ":" in parts[0]
+                or any(part in {"", ".", ".."} for part in parts)):
+            raise ValueError(f"unsafe generated path in learn manifest: {relative}")
+        target = project.joinpath(*parts)
+        resolved = target.resolve(strict=False)
+        if project.resolve() not in resolved.parents and resolved != project.resolve():
+            raise ValueError(f"generated path escapes the verification project: {relative}")
+        if target.is_dir():
+            shutil.rmtree(target)
+        elif target.exists():
+            target.unlink()
+    return project
 
 
 def run_command(

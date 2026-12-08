@@ -432,6 +432,7 @@ def check_task(
     record_workdir: bool = False,
     answers: dict[str, Any] | None = None,
     workdir: Path | str | None = None,
+    clean_paths: list[str] | tuple[str, ...] = (),
     cancel_event: Event | None = None,
 ) -> dict[str, Any]:
     checks = load_checks()
@@ -475,7 +476,8 @@ def check_task(
     work: Path | None = None
     report: dict[str, Any] = {"stdout": "", "stderr": "", "exit_code": None}
     try:
-        work = copy_project(project, Path(workdir) if workdir is not None else None)
+        work = copy_project(project, Path(workdir) if workdir is not None else None,
+                            clean_paths=clean_paths)
         _rebase_project_paths(project, work)
         env_extra = {
             "SMART_TRAIN_LEARN_DEVICE": resolved,

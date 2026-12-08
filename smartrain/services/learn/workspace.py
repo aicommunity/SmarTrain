@@ -818,7 +818,9 @@ class LearningWorkspace:
         job_id = uuid.uuid4().hex
         result_dir = self.state_dir / "results" / job_id
         result = check_task(task_id, folder, device=device, answers=answers,
-                            workdir=result_dir, record_workdir=True, cancel_event=cancel_event)
+                            workdir=result_dir, record_workdir=True,
+                            clean_paths=unit.get("project", {}).get("check_clean_paths", []),
+                            cancel_event=cancel_event)
         after = self._source_fingerprint(folder, unit)
         stale = before != after or (
             expected_input_fingerprint is not None and before != expected_input_fingerprint

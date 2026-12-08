@@ -7,8 +7,29 @@ import time
 import pytest
 
 from smartrain.services.learn.run_session import RunSession
+from smartrain.services.learn.runner import copy_project
 
 pytestmark = pytest.mark.learn
+
+
+def test_check_copy_cleans_only_declared_outputs_and_skips_other_attempts(tmp_path) -> None:
+    source = tmp_path / "attempt-1"
+    (source / "runs" / "detect" / "old").mkdir(parents=True)
+    (source / "attempts" / "attempt-2").mkdir(parents=True)
+    (source / "datasets" / "input").mkdir(parents=True)
+    (source / "train.py").write_text("print('train')", encoding="utf-8")
+    (source / "runs" / "detect" / "old" / "best.pt").write_bytes(b"old checkpoint")
+    (source / "attempts" / "attempt-2" / "train.py").write_text("other attempt", encoding="utf-8")
+    (source / "datasets" / "input" / "frame.jpg").write_bytes(b"input")
+
+    checked = copy_project(source, tmp_path / "check", clean_paths=["runs"])
+
+    assert (checked / "train.py").is_file()
+    assert (checked / "datasets" / "input" / "frame.jpg").is_file()
+    assert not (checked / "runs").exists()
+    assert not (checked / "attempts").exists()
+    assert (source / "runs" / "detect" / "old" / "best.pt").read_bytes() == b"old checkpoint"
+    assert (source / "attempts" / "attempt-2" / "train.py").is_file()
 
 
 def wait_for_exit(session: RunSession, timeout: float = 8.0) -> dict:
