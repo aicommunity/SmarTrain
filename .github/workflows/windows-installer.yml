@@ -53,6 +53,13 @@ jobs:
             -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe `
             -ScratchDirectory $scratch
 
+      - name: GPU probe and CUDA profile policy
+        shell: powershell
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'smartrain-installer-policy\gpu-probe-report.json'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/tests/gpu_probe_policy_smoke.ps1 `
+            -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe -ReportPath $report
+
       - name: Upload Windows installer smoke reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -33,6 +33,15 @@ namespace SmarTrain.Setup
         [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "nvmlSystemGetDriverVersion")]
         static extern int GetDriverVersion(StringBuilder version, uint length);
 
+        [DllImport("nvcuda.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "cuInit")]
+        static extern int CudaInit(uint flags);
+        [DllImport("nvcuda.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "cuDeviceGetCount")]
+        static extern int CudaGetDeviceCount(out int count);
+        [DllImport("nvcuda.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "cuDeviceGet")]
+        static extern int CudaGetDevice(out int device, int ordinal);
+        [DllImport("nvcuda.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "cuDeviceComputeCapability")]
+        static extern int CudaGetCapability(out int major, out int minor, int device);
+
         public static int RunProbeProcess()
         {
             try
@@ -148,6 +157,54 @@ namespace SmarTrain.Setup
             catch (Exception e) { diagnostics.Add("NVML: " + e.Message); }
             finally { if (nvmlReady) try { Shutdown(); } catch { } }
 
+            // NVML enumerates the NVIDIA hardware, but it does not prove that the CUDA
+            // Driver API used by PyTorch can initialize. Query the driver directly before
+            // recommending the CUDA profile.
+            var cudaDevices = new List<object>();
+            var cudaCapabilities = new List<Tuple<int, int>>();
+            bool cudaDriverInitialized = false;
+            int cudaDeviceCount = 0;
+            try
+            {
+                int initRc = CudaInit(0);
+                if (initRc != 0) diagnostics.Add("CUDA Driver API не инициализировался (cuInit, код " + initRc + ").");
+                else
+                {
+                    cudaDriverInitialized = true;
+                    int count;
+                    int countRc = CudaGetDeviceCount(out count);
+                    if (countRc != 0) diagnostics.Add("CUDA Driver API не вернул число устройств (cuDeviceGetCount, код " + countRc + ").");
+                    else
+                    {
+                        cudaDeviceCount = Math.Max(0, count);
+                        for (int ordinal = 0; ordinal < cudaDeviceCount; ordinal++)
+                        {
+                            int device;
+                            if (CudaGetDevice(out device, ordinal) != 0)
+                            {
+                                diagnostics.Add("CUDA Driver API не открыл устройство " + ordinal + ".");
+                                continue;
+                            }
+                            int major, minor;
+                            if (CudaGetCapability(out major, out minor, device) != 0)
+                            {
+                                diagnostics.Add("CUDA Driver API не сообщил compute capability устройства " + ordinal + ".");
+                                continue;
+                            }
+                            cudaDevices.Add(new Dictionary<string, object>
+                            {
+                                { "ordinal", ordinal }, { "compute_capability", major + "." + minor },
+                                { "cuda_capable", major > 7 || major == 7 && minor >= 5 },
+                            });
+                            cudaCapabilities.Add(Tuple.Create(major, minor));
+                        }
+                    }
+                }
+            }
+            catch (DllNotFoundException e) { diagnostics.Add("CUDA Driver API не найден (nvcuda.dll): " + e.Message); }
+            catch (EntryPointNotFoundException e) { diagnostics.Add("CUDA Driver API не предоставляет нужные функции: " + e.Message); }
+            catch (Exception e) { diagnostics.Add("CUDA Driver API: " + e.Message); }
+
             if (!string.IsNullOrEmpty(driver))
             {
                 // nvidia-smi is optional diagnostics; NVML remains the source of compute capability.
@@ -158,20 +215,35 @@ namespace SmarTrain.Setup
 
             Version parsed;
             bool driverOk = Version.TryParse(driver, out parsed) && parsed >= new Version(570, 65);
-            bool capable = nvidia.OfType<Dictionary<string, object>>().Any(x => x.ContainsKey("cuda_capable") && Convert.ToBoolean(x["cuda_capable"]));
-            bool supported = nvidia.Count > 0 && driverOk && capable;
+            bool capable = cudaCapabilities.Any(x => x.Item1 > 7 || x.Item1 == 7 && x.Item2 >= 5);
+            bool supported = IsCudaSupported(nvidia.Count, driver, cudaDriverInitialized, cudaDeviceCount, cudaCapabilities);
             string reason = supported ? "Обнаружена NVIDIA с compute capability ≥ 7.5 и драйвером " + driver + "."
                 : nvidia.Count == 0 ? (adapters.Any(x => Convert.ToBoolean(((Dictionary<string, object>)x)["nvidia"]))
                     ? "NVIDIA найдена, но NVML не предоставил сведения об устройстве; рекомендуется CPU."
                     : "Совместимая NVIDIA GPU не найдена; AMD и Intel используют CPU.")
                 : !driverOk ? "Драйвер NVIDIA " + (driver.Length == 0 ? "не определён" : driver) + "; CUDA требует не ниже 570.65."
-                : "Compute capability NVIDIA ниже 7.5 или не определена; рекомендуется CPU.";
+                : !cudaDriverInitialized ? "CUDA Driver API не инициализировался; рекомендуется CPU."
+                : cudaDeviceCount == 0 ? "CUDA Driver API не обнаружил устройство; рекомендуется CPU."
+                : !capable ? "Compute capability NVIDIA ниже 7.5 или не определена; рекомендуется CPU."
+                : "NVML не подтвердил NVIDIA GPU; рекомендуется CPU.";
             return new Dictionary<string, object>
             {
                 { "cuda_supported", supported }, { "recommended_profile", supported ? "cuda" : "cpu" },
                 { "driver_version", driver }, { "summary", reason }, { "adapters", adapters },
-                { "nvidia_devices", nvidia }, { "diagnostics", diagnostics.ToArray() },
+                { "nvidia_devices", nvidia }, { "cuda_driver_initialized", cudaDriverInitialized },
+                { "cuda_device_count", cudaDeviceCount }, { "cuda_devices", cudaDevices },
+                { "diagnostics", diagnostics.ToArray() },
             };
+        }
+
+        internal static bool IsCudaSupported(int nvidiaDeviceCount, string driverVersion,
+            bool cudaDriverInitialized, int cudaDeviceCount, IEnumerable<Tuple<int, int>> capabilities)
+        {
+            Version parsed;
+            return nvidiaDeviceCount > 0 && Version.TryParse(driverVersion, out parsed) &&
+                parsed >= new Version(570, 65) && cudaDriverInitialized && cudaDeviceCount > 0 &&
+                capabilities != null && capabilities.Any(x => x != null &&
+                    (x.Item1 > 7 || x.Item1 == 7 && x.Item2 >= 5));
         }
     }
 }
