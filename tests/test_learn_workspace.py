@@ -74,7 +74,7 @@ def test_check_stays_bound_to_the_attempt_phase_and_inputs_from_start(tmp_path) 
     result = workspace.run_check(
         "ml_01_neural_networks_practice", track="operator", unit_id="ml_01_neural_networks",
         attempt_id=original_id, phase="practice", expected_input_fingerprint=fingerprint,
-        answers={"training": "a", "inference": "a"},
+        answers={"training": "a", "inference": "a", "confidence": "b"},
     )
 
     progress = workspace.load_progress()

@@ -87,7 +87,7 @@ def test_http_catalog_and_auth(tmp_path) -> None:
             body=json.dumps({
                 "id": "ml_01_neural_networks", "track": "engineer",
                 "task_id": "ml_01_neural_networks_practice",
-                "answers": {"training": "a", "inference": "a"},
+                "answers": {"training": "a", "inference": "a", "confidence": "b"},
             }),
             headers={"Host": "127.0.0.1", "Origin": "http://127.0.0.1",
                      "X-ST-Token": service.token, "Content-Type": "application/json"},
