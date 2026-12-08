@@ -20,6 +20,14 @@ namespace SmarTrain.Setup
     /// </summary>
     internal sealed class WizardForm : Form
     {
+        const int PageWelcomeIndex = 0;
+        const int PageAnalysisIndex = 1;
+        const int PageActionIndex = 2;
+        const int PageModeIndex = 3;
+        const int PageFoldersIndex = 4;
+        const int PageInstallIndex = 5;
+        const int PageDoneIndex = 6;
+
         readonly Session s;
         readonly float scale;
         readonly Label header, subHeader;
@@ -31,6 +39,7 @@ namespace SmarTrain.Setup
         bool busy;
 
         RadioButton rbOwn, rbExisting;
+        RadioButton rbActionInstall, rbActionRepair, rbActionModify, rbActionUninstall;
         ComboBox cbPython;
         TextBox tbDir, tbUser;
         CheckBox chkAllUsers, chkDesktopMain, chkDesktopLearn, chkLaunch;
@@ -94,7 +103,7 @@ namespace SmarTrain.Setup
             Controls.Add(line);
             Controls.Add(top);
             FormClosing += OnClosing;
-            Shown += (o, e) => Show(s.Options.Passive ? 4 : 0);
+            Shown += (o, e) => Show(s.Options.Passive ? PageInstallIndex : PageWelcomeIndex);
         }
 
         void OnClosing(object sender, FormClosingEventArgs e)
@@ -153,18 +162,19 @@ namespace SmarTrain.Setup
         {
             page = p;
             body.Controls.Clear();
-            back.Enabled = p > 0 && p < 4;
+            back.Enabled = p > 0 && p < PageInstallIndex;
             next.Enabled = true;
             next.Text = "Далее >";
             cancel.Enabled = true;
             switch (p)
             {
-                case 0: PageWelcome(); break;
-                case 1: PageAnalysis(); break;
-                case 2: PageMode(); break;
-                case 3: PageFolders(); break;
-                case 4: PageInstall(); break;
-                case 5: PageDone(); break;
+                case PageWelcomeIndex: PageWelcome(); break;
+                case PageAnalysisIndex: PageAnalysis(); break;
+                case PageActionIndex: PageAction(); break;
+                case PageModeIndex: PageMode(); break;
+                case PageFoldersIndex: PageFolders(); break;
+                case PageInstallIndex: PageInstall(); break;
+                case PageDoneIndex: PageDone(); break;
             }
         }
 
@@ -172,9 +182,27 @@ namespace SmarTrain.Setup
         {
             switch (page)
             {
-                case 0: Show(1); break;
-                case 1: Show(2); break;
-                case 2:
+                case PageWelcomeIndex: Show(PageAnalysisIndex); break;
+                case PageAnalysisIndex: Show(PageActionIndex); break;
+                case PageActionIndex:
+                    if (s.Report.Existing == null && s.Options.ActionSpecified && s.Options.Action != "install")
+                    {
+                        ExitCode = ExitCodes.Error;
+                        ShowError("Действие «" + s.Options.Action + "» требует существующей установки SmarTrain.");
+                        return;
+                    }
+                    s.Options.Action = rbActionRepair.Checked ? "repair" : rbActionModify.Checked ? "modify"
+                        : rbActionUninstall.Checked ? "uninstall" : "install";
+                    s.Options.ActionSpecified = true;
+                    if (s.Options.Action == "uninstall")
+                    {
+                        ExitCode = s.RunUninstallInteractive();
+                        Close();
+                        return;
+                    }
+                    Show(PageModeIndex);
+                    break;
+                case PageModeIndex:
                     if (rbExisting.Checked && cbPython.SelectedItem == null) return;
                     if (s.Options.Action == "repair" && s.Report.Existing != null &&
                         string.Equals(s.Report.Existing.ComputeProfile, "cuda", StringComparison.OrdinalIgnoreCase) &&
@@ -189,14 +217,14 @@ namespace SmarTrain.Setup
                         MessageBox.Show(this, s.Report.CudaReason, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
-                    Show(3);
+                    Show(PageFoldersIndex);
                     break;
-                case 3:
+                case PageFoldersIndex:
                     if (!BuildPlan()) return;
                     if (s.NeedsElevation(plan)) { Elevate(); return; }
-                    Show(4);
+                    Show(PageInstallIndex);
                     break;
-                case 5:
+                case PageDoneIndex:
                     if (chkLaunch != null && chkLaunch.Checked && s.Installed != null)
                         TryStart(s.Installed.LauncherExe, "learn");
                     Close();
@@ -265,6 +293,41 @@ namespace SmarTrain.Setup
                 fill();
                 next.Enabled = true;
             }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        void PageAction()
+        {
+            bool found = s.Report != null && s.Report.Existing != null;
+            SetHeader("Действие", found
+                ? "Выберите, что сделать с установленной SmarTrain"
+                : "Установка ещё не найдена на этом компьютере");
+            int top = 0;
+            rbActionInstall = AddActionOption(found ? "Обновить SmarTrain" : "Установить SmarTrain",
+                found ? "Подготовить и проверить новую версию, затем переключить запуск на неё."
+                    : "Установить программу, CLI, выбранный профиль Python, Learn и документацию.",
+                top, true, s.Options.Action == "install", out top);
+            rbActionRepair = AddActionOption("Восстановить текущую установку",
+                "Переустановить выбранный профиль и сохранить текущие параметры и пользовательские папки.",
+                top, found, s.Options.Action == "repair", out top);
+            rbActionModify = AddActionOption("Изменить параметры установки",
+                "Выбрать другой профиль CPU/CUDA или режим Python; Workspace и Learn сохранятся.",
+                top, found, s.Options.Action == "modify", out top);
+            rbActionUninstall = AddActionOption("Удалить SmarTrain",
+                "Удалить программу и её ярлыки. Workspace, Learn, прогресс и результаты останутся.",
+                top, found, s.Options.Action == "uninstall", out top);
+            if (!found && !(s.Options.ActionSpecified && s.Options.Action != "install"))
+                Para("Существующей установки нет, поэтому доступны только установка и настройка нового профиля.", top + D(2), 0, Color.DimGray);
+            next.Text = "Продолжить";
+        }
+
+        RadioButton AddActionOption(string title, string detail, int top, bool enabled, bool selected, out int nextTop)
+        {
+            var radio = Place(new RadioButton { Text = title, AutoSize = true, Enabled = enabled, Checked = selected }, 0, top);
+            var note = Place(new Label { ForeColor = Color.DimGray }, 20, radio.Bottom + D(2));
+            note.Width = BodyWidth - D(20);
+            SetText(note, detail);
+            nextTop = note.Bottom + D(8);
+            return radio;
         }
 
         /// <summary>Короткий понятный итог проверки (подробности — под кнопкой).</summary>
@@ -366,7 +429,7 @@ namespace SmarTrain.Setup
 
         void PageFolders()
         {
-            SetHeader("Папки и ярлыки", "Куда поставить программу и где хранить ваши программы");
+            SetHeader("Папки и ярлыки", "Куда установить программу и где хранить данные пользователей");
             bool allUsers = s.Options.AllUsersSpecified ? s.Options.AllUsers :
                 s.Report.Existing != null ? s.Report.Existing.AllUsers : s.Options.AllUsers;
             string defDir = s.Options.Dir ?? (s.Report.Existing != null ? s.Report.ExistingDir : InstallPlan.DefaultProgramDir(allUsers));
@@ -379,7 +442,7 @@ namespace SmarTrain.Setup
             bDir.Height = tbDir.Height + D(2);
             bDir.Top = tbDir.Top - D(1);
             bDir.Click += (o, e) => Browse(tbDir);
-            var l2 = Below(Para("Ваши программы, примеры и уроки (остаются при удалении SmarTrain):", 0), tbDir, 14);
+            var l2 = Below(Para("Корневая папка данных пользователя (Workspace и Learn сохраняются при удалении):", 0), tbDir, 14);
             string defaultUserRoot = !string.IsNullOrWhiteSpace(s.Options.UserDir) ? s.Options.UserDir
                 : s.Report.Existing != null && !string.IsNullOrWhiteSpace(s.Report.Existing.UserDir)
                     ? s.Report.Existing.UserDir : InstallRecord.DefaultUserDir();
@@ -547,7 +610,7 @@ namespace SmarTrain.Setup
                     return;
                 }
                 ExitCode = ExitCodes.Ok;
-                Show(5);
+                Show(PageDoneIndex);
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
@@ -561,7 +624,7 @@ namespace SmarTrain.Setup
             next.Text = "Закрыть";
             next.Enabled = true;
             back.Enabled = false;
-            page = 5;
+            page = PageDoneIndex;
             chkLaunch = null;
         }
 
@@ -579,16 +642,16 @@ namespace SmarTrain.Setup
             {
                 s.Options.Compute = "cuda";
                 plan = null;
-                Show(4);
+                Show(PageInstallIndex);
             };
             cpu.Click += (sender, args) =>
             {
                 s.Options.Compute = "cpu";
                 if (plan != null) plan.ComputeProfile = "cpu";
-                Show(4);
+                Show(PageInstallIndex);
             };
             close.Click += (sender, args) => { ExitCode = ExitCodes.CudaFailed; Close(); };
-            page = 5;
+            page = PageDoneIndex;
             next.Enabled = back.Enabled = false;
             cancel.Enabled = false;
         }
@@ -602,7 +665,7 @@ namespace SmarTrain.Setup
             var shorter = Place(new Button { Text = "Выбрать короткий путь" }, 0, top, 180, 34);
             var enable = Place(new Button { Text = "Включить поддержку (UAC)" }, 190, top, 210, 34);
             var close = Place(new Button { Text = "Закрыть" }, 410, top, 100, 34);
-            shorter.Click += (sender, args) => Show(3);
+            shorter.Click += (sender, args) => Show(PageFoldersIndex);
             enable.Click += (sender, args) =>
             {
                 try
@@ -621,7 +684,7 @@ namespace SmarTrain.Setup
                 }
             };
             close.Click += (sender, args) => { ExitCode = ExitCodes.Error; Close(); };
-            page = 5;
+            page = PageDoneIndex;
             next.Enabled = back.Enabled = false;
             cancel.Enabled = false;
         }
@@ -657,9 +720,9 @@ namespace SmarTrain.Setup
                 {
                     s.Options.Source = d.SourceDirectory;
                     plan = null;
-                    Show(4);
+                    Show(PageInstallIndex);
                 }
-                else if (page == 4)
+                else if (page == PageInstallIndex)
                 {
                     ExitCode = ExitCodes.DownloadFailed;
                     ShowError(reason);

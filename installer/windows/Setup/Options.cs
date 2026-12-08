@@ -28,6 +28,7 @@ namespace SmarTrain.Setup
         public bool Quiet;
         public bool Passive;
         public string Action = "install";
+        public bool ActionSpecified;
         public string Mode;              // null — выбрать в мастере (в тихом режиме — own)
         public string Python;
         public string Compute = "auto";
@@ -68,7 +69,8 @@ namespace SmarTrain.Setup
                     case "/quiet": case "/q": case "/s": o.Quiet = true; break;
                     case "/passive": o.Passive = true; break;
                     case "/action":
-                        if (value == "install" || value == "repair" || value == "modify" || value == "uninstall") o.Action = value;
+                        if (value == "install" || value == "repair" || value == "modify" || value == "uninstall")
+                        { o.Action = value; o.ActionSpecified = true; }
                         else o.Errors.Add("/action: нужно install, repair, modify или uninstall");
                         break;
                     case "/mode":
