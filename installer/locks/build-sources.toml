@@ -1,0 +1,9 @@
+# Exact pure-Python sources which do not publish a wheel for current CPython.
+# These are converted to wheels on the build host; target machines install only wheels.
+schema_version = 1
+
+[odfpy]
+version = "1.4.1"
+filename = "odfpy-1.4.1.tar.gz"
+metadata_url = "https://pypi.org/pypi/odfpy/1.4.1/json"
+sha256 = "db766a6e59c5103212f3cc92ec8dd50a0f3a02790233ed0b52148b70d3c438ec"

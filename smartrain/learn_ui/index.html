@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="st-token" content="__ST_TOKEN__">
+  <title>SmarTrain Learn</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div><p class="eyebrow">SMART TRAIN LEARN</p><h1>Практикум по компьютерному зрению</h1></div>
+    <fieldset class="track-picker"><legend>Учебный маршрут</legend><div class="track-options">
+      <label class="track-option"><input type="radio" name="track" value="operator"><span><strong>Оператор</strong><small>Рабочий процесс и CLI SmarTrain</small></span></label>
+      <label class="track-option"><input type="radio" name="track" value="engineer"><span><strong>Инженер</strong><small>Python, Ultralytics и устройство пайплайна</small></span></label>
+    </div></fieldset>
+  </header>
+  <div class="layout">
+    <aside class="sidebar"><h2>Программа <span id="progress-count" class="progress-count"></span></h2><nav id="units" class="unit-list"></nav></aside>
+    <main id="main">
+      <section id="lesson" aria-labelledby="unit-title">
+        <div class="lesson-heading"><div><p id="unit-meta" class="eyebrow"></p><h2 id="unit-title">Выберите урок</h2><p id="unit-intro" class="intro"></p></div><span id="phase-badge" class="badge">—</span></div>
+        <article id="markdown" class="markdown"></article>
+        <section class="task-card"><div><p class="eyebrow">ТЕКУЩЕЕ ЗАДАНИЕ</p><h3 id="task-title">Практика</h3></div><p id="assignment" class="assignment"></p><div id="quiz" class="quiz" hidden></div><div id="quiz-actions" class="quiz-actions" hidden><button id="btn-check-quiz" type="button">Проверить ответы</button></div></section>
+        <details id="hints-card" class="hints-card"><summary>Подсказки <span id="hint-count"></span></summary><ol id="hints-list"></ol><button id="btn-hint" type="button">Показать следующую подсказку</button></details>
+        <section id="workbench" class="workbench">
+          <div class="workbench-head"><div><p class="eyebrow">РАБОЧИЙ ПРОЕКТ</p><h3 id="workbench-title">Редактор</h3><p id="first-step" class="muted"></p></div><span id="save-state" class="save-state">Не сохранено</span></div>
+          <p id="project-path" class="path-label"></p>
+          <div class="file-row"><label for="file-select">Файл проекта</label><select id="file-select"></select><button id="btn-open-folder" type="button" class="secondary">Открыть папку проекта</button><button id="btn-open-editor" type="button" class="secondary">Открыть файл в редакторе</button></div>
+          <div class="editor-shell"><pre id="line-numbers" aria-hidden="true">1</pre><textarea id="editor" aria-label="Редактор учебного файла" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
+          <div class="actions"><button id="btn-save" type="button" class="secondary">Сохранить</button><button id="btn-run" type="button">Запустить</button><button id="btn-check" type="button">Проверить задание</button><button id="btn-new-attempt" type="button" class="secondary">Новая попытка</button><button id="btn-stop" type="button" class="danger">Остановить</button></div>
+          <div id="conflict-panel" class="conflict-panel" hidden><strong>Файл изменился на диске</strong><p id="conflict-message"></p><button id="btn-load-disk" type="button" class="secondary">Загрузить версию с диска</button><button id="btn-branch-draft" type="button">Сохранить черновик новой попыткой</button></div>
+        </section>
+        <section class="results-card"><div class="results-head"><div><p class="eyebrow">ВЫПОЛНЕНИЕ И АРТЕФАКТЫ</p><h3>Результаты</h3><p id="result-location" class="muted"></p></div><span id="job-state" class="badge">Нет задания</span></div>
+          <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+          <div class="result-tabs" role="tablist"><button data-result-tab="output" class="active" role="tab">Вывод</button><button data-result-tab="files" role="tab">Файлы</button><button data-result-tab="images" role="tab">Изображения</button><button data-result-tab="metrics" role="tab">Метрики</button></div>
+          <div id="result-output" class="result-pane"><p id="job-context" class="muted"></p><p id="job-meta" class="job-meta"></p><pre id="log" class="log" aria-live="polite"></pre><form id="stdin-form" class="stdin-row" hidden><input id="stdin-value" aria-label="Ввод программе"><button type="submit">Отправить</button></form></div>
+          <div id="result-files" class="result-pane" hidden><ul id="file-list" class="artifact-list"></ul><div id="file-preview"></div></div>
+          <div id="result-images" class="result-pane" hidden><div id="image-list" class="image-grid"></div></div>
+          <div id="result-metrics" class="result-pane" hidden><div id="metric-preview"></div></div>
+        </section>
+        <p id="diagnostics" class="diagnostics">Сервис: <span id="service-id">загрузка…</span></p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

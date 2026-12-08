@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" role="img" aria-labelledby="title desc">
+  <title id="title">Сквозной учебный пайплайн</title><desc id="desc">Капстоун проходит от подготовки датасета через обучение и оценку к зафиксированному артефакту и README.</desc>
+  <rect width="960" height="300" rx="20" fill="#f7faf8"/><text x="36" y="46" fill="#19382e" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700">Капстоун: воспроизводимый путь от данных до решения</text>
+  <g font-family="Segoe UI,Arial,sans-serif" text-anchor="middle" fill="#19382e">
+    <rect x="26" y="112" width="155" height="96" rx="14" fill="#fff" stroke="#8eaaa0" stroke-width="2"/><text x="103" y="150" font-size="17" font-weight="700">данные</text><text x="103" y="179" font-size="14">layout + labels</text>
+    <path d="M184 160h23" stroke="#328265" stroke-width="4"/><path d="m207 150 18 10-18 10" fill="#328265"/>
+    <rect x="230" y="112" width="155" height="96" rx="14" fill="#e5f4ee" stroke="#328265" stroke-width="2"/><text x="307" y="150" font-size="17" font-weight="700">подготовка</text><text x="307" y="179" font-size="14">scan / merge</text>
+    <path d="M388 160h23" stroke="#328265" stroke-width="4"/><path d="m411 150 18 10-18 10" fill="#328265"/>
+    <rect x="434" y="112" width="155" height="96" rx="14" fill="#fff" stroke="#8eaaa0" stroke-width="2"/><text x="511" y="150" font-size="17" font-weight="700">обучение</text><text x="511" y="179" font-size="14">config + device</text>
+    <path d="M592 160h23" stroke="#328265" stroke-width="4"/><path d="m615 150 18 10-18 10" fill="#328265"/>
+    <rect x="638" y="112" width="135" height="96" rx="14" fill="#fff" stroke="#8eaaa0" stroke-width="2"/><text x="705" y="150" font-size="17" font-weight="700">проверка</text><text x="705" y="179" font-size="14">metrics / test</text>
+    <path d="M776 160h23" stroke="#328265" stroke-width="4"/><path d="m799 150 18 10-18 10" fill="#328265"/>
+    <rect x="822" y="112" width="112" height="96" rx="14" fill="#e9effb" stroke="#718bbd" stroke-width="2"/><text x="878" y="150" font-size="17" font-weight="700">отчёт</text><text x="878" y="179" font-size="14">README</text>
+  </g>
+  <text x="480" y="258" fill="#596966" font-family="Segoe UI,Arial,sans-serif" font-size="16" text-anchor="middle">Запишите входные данные, параметры, результат и ограничения модели</text>
+</svg>

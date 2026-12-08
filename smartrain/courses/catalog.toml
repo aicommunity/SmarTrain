@@ -1,0 +1,272 @@
+schema_version = 1
+
+[skill_names]
+nn_foundations = "Neural network foundations"
+cv_tasks = "Computer vision tasks"
+yolo_basics = "YOLO and Ultralytics basics"
+ult_dataset = "YOLO dataset layout"
+ult_train = "Ultralytics train"
+ult_val = "Ultralytics val"
+ult_predict = "Ultralytics predict"
+ult_export = "Ultralytics export"
+st_workspace = "SmarTrain workspace"
+st_scan = "Dataset scan"
+st_merge = "Dataset merge"
+st_train = "SmarTrain train"
+st_analyze = "Run analyze"
+st_test = "Model test/registry"
+lab_prep = "Dataset prep tools"
+lab_knobs = "Training knobs"
+project = "Capstone project"
+
+[[units]]
+id = "ml_01_neural_networks"
+title = "Нейросети и техническое зрение"
+category = "foundations"
+duration_minutes = 20
+objective = "Понять путь от изображения до предсказания и различать обучение и применение модели."
+tracks = ["operator", "engineer"]
+source = "foundations/ml_01_neural_networks.md"
+starter = "starters/ml_01_neural_networks_quiz"
+task = "ml_01_neural_networks_practice"
+transfer_task = "ml_01_neural_networks_transfer"
+transfer_prompt = "Ответьте на вопрос, почему высокая оценка нейросети не гарантирует правильный ответ."
+skills = ["nn_foundations"]
+operator_intro = "Разберите на бытовом примере, что модель получает на вход и что возвращает."
+engineer_intro = "Свяжите изображение, тензор, параметры модели и вектор выходных оценок."
+version = 2
+project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Ответьте на вопросы по теории.", result_location = "Результат и пояснение появятся под вопросами." }
+
+[[units]]
+id = "ml_02_vision_tasks"
+title = "Три задачи компьютерного зрения"
+category = "foundations"
+duration_minutes = 20
+objective = "Выбирать классификацию, детекцию или сегментацию по требуемому результату."
+tracks = ["operator", "engineer"]
+source = "foundations/ml_02_vision_tasks.md"
+starter = "starters/ml_02_vision_tasks_quiz"
+task = "ml_02_vision_tasks_practice"
+transfer_task = "ml_02_vision_tasks_transfer"
+transfer_prompt = "Выберите задачу для измерения точного пиксельного контура объекта."
+skills = ["cv_tasks"]
+operator_intro = "Сопоставьте вопрос пользователя с типом результата, который должна показать модель."
+engineer_intro = "Сравните структуру предсказаний и требования к разметке для трёх задач."
+version = 2
+project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Выберите вид компьютерной задачи по требуемому результату.", result_location = "Результат и объяснение появятся под вопросами." }
+
+[[units]]
+id = "yolo_01_overview"
+title = "YOLO и Ultralytics: обзор"
+category = "foundations"
+duration_minutes = 20
+objective = "Понять роль YOLO и библиотеки Ultralytics перед практикой с датасетом и API."
+tracks = ["operator", "engineer"]
+source = "foundations/yolo_01_overview.md"
+starter = "starters/yolo_01_overview_quiz"
+task = "yolo_01_overview_practice"
+transfer_task = "yolo_01_overview_transfer"
+transfer_prompt = "Выберите этап для поиска объектов на новых изображениях и отличите его от проверки метрик."
+skills = ["yolo_basics"]
+operator_intro = "Разберите понятный путь от готовой модели к результату на изображении."
+engineer_intro = "Свяжите объект обнаружения, веса, интерфейс Ultralytics и этапы работы с моделью."
+version = 2
+project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Проверьте понимание YOLO и этапов Ultralytics.", result_location = "Результат и объяснение появятся под вопросами." }
+
+[[units]]
+id = "ult_01_dataset"
+title = "Анатомия YOLO-датасета"
+category = "ultralytics"
+duration_minutes = 15
+objective = "Исправить data.yaml и убедиться, что layout train/val/test валиден."
+tracks = ["operator", "engineer"]
+source = "ultralytics/ult_01_dataset.md"
+starter = "starters/ult_01_dataset"
+task = "ult_01_dataset_practice"
+transfer_task = "ult_01_dataset_transfer"
+transfer_prompt = "Переименуйте классы в data.yaml в helmet/vest и сохраните валидный датасет."
+skills = ["ult_dataset"]
+operator_intro = "Почините пути в data.yaml у готового мини-датасета."
+engineer_intro = "Разберитесь, как Ultralytics читает path/train/val/names."
+version = 2
+project = { interaction = "code", default_file = "dataset/data.yaml", editable_files = ["dataset/data.yaml"], run = { kind = "python", target = "fix.py" }, artifact_patterns = ["dataset/data.yaml"], first_step = "Исправьте пути и имена классов в dataset/data.yaml.", result_location = "Сообщение валидатора появится в выводе; YAML останется в проекте." }
+
+[[units]]
+id = "ult_02_train"
+title = "Первое обучение Ultralytics"
+category = "ultralytics"
+duration_minutes = 25
+objective = "Запустить model.train на 1 epoch и получить веса."
+tracks = ["operator", "engineer"]
+source = "ultralytics/ult_02_train.md"
+starter = "starters/ult_02_train"
+task = "ult_02_train_practice"
+transfer_task = "ult_02_train_transfer"
+transfer_prompt = "Повторите обучение с imgsz=96 (или оставьте 64 на CPU) и снова получите best.pt."
+skills = ["ult_train"]
+operator_intro = "Запустите готовый train.py и дождитесь весов."
+engineer_intro = "Проследите kwargs train: data, epochs, imgsz, device."
+version = 2
+project = { interaction = "code", default_file = "train.py", editable_files = ["train.py"], run = { kind = "python", target = "train.py" }, artifact_patterns = ["runs/detect/learn_train/weights/best.pt", "runs/detect/learn_train/results.csv"], first_step = "Посмотрите параметры и запустите однократное обучение.", result_location = "Вывод появится в журнале; веса и метрики — во вкладках файлов и метрик." }
+
+[[units]]
+id = "ult_03_val"
+title = "Валидация и метрики"
+category = "ultralytics"
+duration_minutes = 20
+objective = "Вызвать model.val и напечатать метрику."
+tracks = ["operator", "engineer"]
+source = "ultralytics/ult_03_val.md"
+starter = "starters/ult_03_val"
+task = "ult_03_val_practice"
+transfer_task = "ult_03_val_transfer"
+transfer_prompt = "Выведите строку VAL_MAP=... с числом из results."
+skills = ["ult_val"]
+operator_intro = "Прогоните валидацию на только что обученных весах."
+engineer_intro = "Снимите map50 (или 0.0) из объекта results."
+version = 2
+project = { interaction = "code", default_file = "val.py", editable_files = ["val.py"], run = { kind = "python", target = "val.py" }, artifact_patterns = ["runs/detect/**/*.csv"], first_step = "Запустите оценивание модели и разберите выведенную метрику.", result_location = "Метрика и таблицы появятся во вкладке «Метрики»." }
+
+[[units]]
+id = "ult_04_predict"
+title = "Predict на изображениях"
+category = "ultralytics"
+duration_minutes = 15
+objective = "Сделать predict и сохранить визуализации."
+tracks = ["operator", "engineer"]
+source = "ultralytics/ult_04_predict.md"
+starter = "starters/ult_04_predict"
+task = "ult_04_predict_practice"
+transfer_task = "ult_04_predict_transfer"
+transfer_prompt = "Повторите predict с conf=0.01."
+skills = ["ult_predict"]
+operator_intro = "Запустите predict.py на картинках датасета."
+engineer_intro = "Настройте conf и project/name для сохранения."
+version = 2
+project = { interaction = "code", default_file = "predict.py", editable_files = ["predict.py"], run = { kind = "python", target = "predict.py" }, artifact_patterns = ["runs/detect/learn_predict/**/*.jpg"], first_step = "Выберите conf и запустите predict на учебных изображениях.", result_location = "Изображения с рамками появятся во вкладке «Изображения»." }
+
+[[units]]
+id = "ult_05_export"
+title = "Export в ONNX"
+category = "ultralytics"
+duration_minutes = 15
+objective = "Экспортировать веса в ONNX."
+tracks = ["operator", "engineer"]
+source = "ultralytics/ult_05_export.md"
+starter = "starters/ult_05_export"
+task = "ult_05_export_practice"
+transfer_task = "ult_05_export_transfer"
+transfer_prompt = "Убедитесь, что файл .onnx существует после export."
+skills = ["ult_export"]
+operator_intro = "Получите .onnx из best.pt."
+engineer_intro = "Вызовите model.export(format='onnx')."
+version = 2
+project = { interaction = "code", default_file = "export.py", editable_files = ["export.py"], run = { kind = "python", target = "export.py" }, artifact_patterns = ["runs/detect/**/*.onnx"], first_step = "Запустите экспорт обученных весов.", result_location = "ONNX и журнал экспорта появятся среди результатов запуска." }
+
+[[units]]
+id = "st_01_workspace"
+title = "Workspace SmarTrain"
+category = "smartrain"
+duration_minutes = 10
+objective = "Создать layout deploy в учебном проекте."
+tracks = ["operator", "engineer"]
+source = "smartrain/st_01_workspace.md"
+starter = "starters/st_01_workspace"
+task = "st_01_workspace_practice"
+transfer_task = "st_01_workspace_transfer"
+transfer_prompt = "Проверьте, что raw_data и datasets существуют."
+skills = ["st_workspace"]
+operator_intro = "Выполните smartrain deploy в папке юнита."
+engineer_intro = "Изучите контракт директорий workspace."
+version = 2
+project = { interaction = "code", default_file = "README.md", editable_files = ["README.md"], run = { kind = "cli", args = ["deploy", "."] }, artifact_patterns = ["raw_data", "datasets", "runs"], first_step = "Ознакомьтесь со структурой и создайте layout учебного workspace.", result_location = "Каталоги появятся в файловом списке проекта." }
+
+[[units]]
+id = "st_02_scan"
+title = "scan и datasets_info"
+category = "smartrain"
+duration_minutes = 15
+objective = "Посеять demo и проиндексировать scan."
+tracks = ["operator", "engineer"]
+source = "smartrain/st_02_scan.md"
+starter = "starters/st_02_scan"
+task = "st_02_scan_practice"
+transfer_task = "st_02_scan_transfer"
+transfer_prompt = "Убедитесь, что в datasets_info.json есть ключ датасета."
+skills = ["st_scan"]
+operator_intro = "seed-demo + scan в workspace юнита."
+engineer_intro = "Свяжите raw_data layout с записью каталога."
+version = 2
+project = { interaction = "code", default_file = "setup_and_scan.py", editable_files = ["setup_and_scan.py"], run = { kind = "python", target = "setup_and_scan.py" }, artifact_patterns = ["datasets/datasets_info.json", "datasets/class_names.json"], first_step = "Запустите подготовку demo и scan каталога.", result_location = "Каталог датасетов появится в файлах проекта." }
+
+[[units]]
+id = "st_03_merge"
+title = "merge датасетов"
+category = "smartrain"
+duration_minutes = 20
+objective = "Собрать merged dataset с фильтром классов."
+tracks = ["operator", "engineer"]
+source = "smartrain/st_03_merge.md"
+starter = "starters/st_03_merge"
+task = "st_03_merge_practice"
+transfer_task = "st_03_merge_transfer"
+transfer_prompt = "Проверьте, что merged data.yaml существует."
+skills = ["st_merge"]
+operator_intro = "Смержите demo-датасет в datasets/."
+engineer_intro = "Проследите class filter при merge."
+version = 2
+project = { interaction = "code", default_file = "setup_and_merge.py", editable_files = ["setup_and_merge.py"], run = { kind = "python", target = "setup_and_merge.py" }, artifact_patterns = ["datasets/**/data.yaml"], first_step = "Проследите, как скрипт собирает merged dataset.", result_location = "data.yaml результата merge появится в файлах проекта." }
+
+[[units]]
+id = "st_04_train_cli"
+title = "smartrain train"
+category = "smartrain"
+duration_minutes = 30
+objective = "Короткий train через CLI и training_metadata.json."
+tracks = ["operator", "engineer"]
+source = "smartrain/st_04_train_cli.md"
+starter = "starters/st_04_train_cli"
+task = "st_04_train_cli_practice"
+transfer_task = "st_04_train_cli_transfer"
+transfer_prompt = "Найдите training_metadata.json в runs/."
+skills = ["st_train"]
+operator_intro = "Запустите короткий train -y на demo."
+engineer_intro = "Сравните с нативным Ultralytics train."
+version = 2
+project = { interaction = "code", default_file = "setup_and_train.py", editable_files = ["setup_and_train.py"], run = { kind = "python", target = "setup_and_train.py" }, artifact_patterns = ["runs/**/training_metadata.json"], first_step = "Запустите короткое обучение через CLI SmarTrain.", result_location = "Журнал покажет команды; training_metadata.json появится в runs/." }
+
+[[units]]
+id = "st_05_analyze"
+title = "analyze прогона"
+category = "smartrain"
+duration_minutes = 20
+objective = "Построить краткий analyze-отчёт."
+tracks = ["operator", "engineer"]
+source = "smartrain/st_05_analyze.md"
+starter = "starters/st_05_analyze"
+task = "st_05_analyze_practice"
+transfer_task = "st_05_analyze_transfer"
+transfer_prompt = "Проверьте появление файлов в analytics/ или отчёта analyze."
+skills = ["st_analyze"]
+operator_intro = "Запустите analyze по последнему run."
+engineer_intro = "Свяжите артефакты runs/ с отчётом."
+version = 2
+project = { interaction = "code", default_file = "setup_and_analyze.py", editable_files = ["setup_and_analyze.py"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/**/*"], first_step = "Запустите analyze и просмотрите сформированный отчёт.", result_location = "Отчёт и таблицы появятся в списке файлов и метрик." }
+
+[[units]]
+id = "st_06_test_registry"
+title = "test и registry"
+category = "smartrain"
+duration_minutes = 20
+objective = "Протестировать pt-веса и зафиксировать в registry при возможности."
+tracks = ["operator", "engineer"]
+source = "smartrain/st_06_test_registry.md"
+starter = "starters/st_06_test_registry"
+task = "st_06_test_registry_practice"
+transfer_task = "st_06_test_registry_transfer"
+transfer_prompt = "Подтвердите наличие test-артефактов или registry записи."
+skills = ["st_test"]
+operator_intro = "smartrain test --formats pt на учебном run."
+engineer_intro = "Отделите test backend от train."
+version = 2
+project = { interaction = "code", default_file = "setup_and_test.py", editable_files = ["setup_and_test.py"], run = { kind = "python", target = "setup_and_test.py" }, artifact_patterns = ["runs/**/tests/test_metrics*.csv", "runs/**/training_metadata.json"], first_step = "Запустите проверку модели и сопоставьте её результат с run.", result_location = "Журнал test и таблица метрик появятся среди результатов." }

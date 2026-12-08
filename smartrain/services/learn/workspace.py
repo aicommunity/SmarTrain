@@ -1,0 +1,769 @@
+"""Learning workspace: projects, progress, unit views."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from smartrain.services.learn import DEFAULT_LEARN_ROOT_NAME, LEARN_ROOT_ENV, TRACKS
+from smartrain.services.learn.activity import ActivityJournal, make_event
+from smartrain.services.learn.catalog import load_catalog, load_checks
+from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, check_task
+from smartrain.services.learn.progress import ProgressError, default_progress, load_progress, save_progress
+from smartrain.services.learn.resources import course_resource, course_resource_path
+from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+
+
+class LearningError(RuntimeError):
+    pass
+
+
+class LearningConflict(LearningError):
+    def __init__(self, path: str, expected: str, current: str, content: str) -> None:
+        super().__init__(f"Файл {path} изменился на диске. Выберите: загрузить его или сохранить черновик новой попыткой.")
+        self.path = path
+        self.expected_sha256 = expected
+        self.current_sha256 = current
+        self.disk_content = content
+
+
+_HINT_RE = re.compile(r"(?ms)^##\s+Подсказки\s*\n(.*?)(?=^##\s+|\Z)")
+_ASSIGN_RE = re.compile(r"(?ms)^##\s+(?:Задание|Практика)\s*\n(.*?)(?=^##\s+|\Z)")
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _safe_relative(value: str) -> Path:
+    normalized = value.replace("\\", "/")
+    path = Path(normalized)
+    if not normalized or path.is_absolute() or path.drive or any(part in {"", ".", ".."} for part in normalized.split("/")):
+        raise LearningError("Недопустимый путь файла проекта")
+    return path
+
+
+def resolve_learn_root(explicit: str | Path | None = None) -> Path:
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    env = (os.environ.get(LEARN_ROOT_ENV) or "").strip()
+    if env:
+        return Path(env).expanduser().resolve()
+    return (Path.cwd() / DEFAULT_LEARN_ROOT_NAME).resolve()
+
+
+def _split_hints(source: str) -> list[str]:
+    m = _HINT_RE.search(source)
+    if not m:
+        return []
+    hints: list[str] = []
+    for line in m.group(1).splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        s = re.sub(r"^\d+[\.)]\s*", "", s)
+        s = re.sub(r"^[-*]\s*", "", s)
+        if s:
+            hints.append(s)
+    return hints[:3]
+
+
+def _assignment_prompt(source: str) -> str:
+    m = _ASSIGN_RE.search(source)
+    if not m:
+        return ""
+    return m.group(1).strip()
+
+
+def _copy_starter(starter_rel: str, dest: Path) -> None:
+    src = course_resource_path(starter_rel)
+    if src.is_file():
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest / src.name)
+        return
+    if src.is_dir():
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(src, dest)
+        if starter_rel.replace("\\", "/").endswith("starters/ult_01_dataset"):
+            from smartrain.services.learn.demo_dataset import write_yolo_split_dataset
+
+            write_yolo_split_dataset(dest, name="dataset")
+            (dest / "dataset" / "data.yaml").write_text(
+                "path: REPLACE_ME\ntrain: train/images\nval: broken/images\ntest: test/images\n"
+                "nc: 2\nnames:\n  - class_0\n  - class_1\n", encoding="utf-8"
+            )
+        return
+    raise LearningError(f"starter not found: {starter_rel}")
+
+
+class LearningWorkspace:
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root).expanduser().resolve()
+        self.state_dir = self.root / ".smartrain-learn"
+        self.progress_path = self.state_dir / "progress.json"
+        self.lock = threading.RLock()
+        self._catalog_data, self.units = load_catalog()
+        self.checks = load_checks()
+        self.activity_journal = ActivityJournal(self.state_dir / "activity.jsonl")
+        self.activity_session_id = secrets.token_urlsafe(12)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        self._ensure_progress()
+
+    def _ensure_progress(self) -> None:
+        if self.progress_path.exists():
+            # A damaged progress file is a recoverable error, not permission to erase history.
+            try:
+                load_progress(self.progress_path)
+            except ProgressError as exc:
+                raise LearningError(str(exc)) from exc
+            return
+        save_progress(self.progress_path, default_progress("operator"), backup=False)
+
+    def load_progress(self) -> dict[str, Any]:
+        try:
+            return load_progress(self.progress_path)
+        except ProgressError as exc:
+            raise LearningError(str(exc)) from exc
+
+    def save_progress(self, data: dict[str, Any], *, backup: bool = True) -> None:
+        save_progress(self.progress_path, data, backup=backup)
+
+    def get_unit(self, ident: str) -> dict[str, Any]:
+        if ident not in self.units:
+            raise LearningError(f"unknown unit {ident}")
+        return self.units[ident]
+
+    def project_dir(self, ident: str, track: str | None = None,
+                    attempt_id: str | None = None) -> Path:
+        data = self.load_progress()
+        track = track or data["track"]
+        key = f"{track}:{ident}"
+        active_id = attempt_id or (data.get("active_attempts") or {}).get(key)
+        for attempt in (data.get("attempts") or {}).get(key, []):
+            if attempt.get("id") == active_id:
+                candidate = Path(attempt.get("path", ""))
+                folder = candidate if candidate.is_absolute() else self.root / candidate
+                resolved = folder.resolve(strict=False)
+                if self.root == resolved or self.root in resolved.parents:
+                    return resolved
+                raise LearningError("Папка активной попытки находится вне рабочего пространства")
+        if attempt_id is not None:
+            raise LearningError("Попытка не зарегистрирована для этого урока")
+        return self.root / "work" / track / ident
+
+    def project_manifest(self, ident: str) -> dict[str, Any]:
+        unit = self.get_unit(ident)
+        manifest = unit.get("project")
+        if not isinstance(manifest, dict):
+            raise LearningError(f"У урока {ident} нет манифеста проекта")
+        return manifest
+
+    def _project_file(self, folder: Path, rel: str, *, must_exist: bool = False) -> Path:
+        relative = _safe_relative(rel)
+        path = folder / relative
+        resolved_root = folder.resolve()
+        resolved = path.resolve(strict=False)
+        if resolved != resolved_root and resolved_root not in resolved.parents:
+            raise LearningError("Путь выходит за пределы проекта")
+        if has_link_component(self.root, path):
+            raise LearningError("Символические ссылки и junction в файлах урока запрещены")
+        if must_exist and not path.is_file():
+            raise LearningError(f"Файл проекта не найден: {rel}")
+        return path
+
+    def project_files(self, ident: str, track: str | None = None) -> list[dict[str, Any]]:
+        folder = self.create_project(ident, track)
+        manifest = self.project_manifest(ident)
+        files: list[dict[str, Any]] = []
+        for rel in manifest.get("editable_files", []):
+            path = self._project_file(folder, rel)
+            files.append({"path": rel, "exists": path.is_file(), "editable": True,
+                          "size": path.stat().st_size if path.is_file() else 0})
+        for rel in manifest.get("artifact_patterns", []):
+            try:
+                matches = folder.glob(str(rel))
+                for path in matches:
+                    if path.is_file() and not is_link_or_junction(path):
+                        relative = path.relative_to(folder).as_posix()
+                        try:
+                            self._project_file(folder, relative, must_exist=True)
+                        except LearningError:
+                            continue
+                        if relative not in {item["path"] for item in files}:
+                            files.append({"path": relative, "exists": True, "editable": False,
+                                          "size": path.stat().st_size})
+            except (OSError, ValueError):
+                continue
+        return files
+
+    def run_argv(self, ident: str, track: str | None = None) -> list[str]:
+        folder = self.create_project(ident, track)
+        spec = self.project_manifest(ident).get("run") or {}
+        kind = spec.get("kind")
+        if kind == "python":
+            script = self._project_file(folder, str(spec.get("target") or ""), must_exist=True)
+            return [sys.executable, str(script)]
+        if kind == "cli":
+            return [sys.executable, "-m", "smartrain", *(str(arg) for arg in spec.get("args") or [])]
+        raise LearningError("Для этого урока запуск не предусмотрен")
+
+    def create_project(self, ident: str, track: str | None = None) -> Path:
+        unit = self.get_unit(ident)
+        data = self.load_progress()
+        track = track or data["track"]
+        if track not in unit["tracks"]:
+            raise LearningError(f"unit {ident} not in track {track}")
+        folder = self.project_dir(ident, track)
+        if not folder.exists():
+            _copy_starter(unit["starter"], folder)
+            # Write lesson.md beside project
+            lesson = _HINT_RE.sub("", course_resource(unit["source"])).strip()
+            (folder / "lesson.md").write_text(lesson, encoding="utf-8")
+        with self.lock:
+            data = self.load_progress()
+            data["track"] = track
+            state = data["tracks"][track]
+            state["current_unit"] = ident
+            if ident not in state["viewed"]:
+                state["viewed"].append(ident)
+            key = f"{track}:{ident}"
+            data.setdefault("projects", {})[key] = {"path": str(folder)}
+            attempts = data.setdefault("attempts", {}).setdefault(key, [])
+            if not attempts:
+                attempt_id = f"{key}:attempt-1"
+                attempts.append({"id": attempt_id, "path": str(folder), "created_at": time.time()})
+                data.setdefault("active_attempts", {})[key] = attempt_id
+            else:
+                active = data.setdefault("active_attempts", {}).get(key)
+                if not any(item.get("id") == active for item in attempts):
+                    data["active_attempts"][key] = attempts[-1]["id"]
+            self.save_progress(data)
+        return folder
+
+    def new_attempt(self, ident: str, track: str | None = None, rel: str | None = None,
+                    content: str | None = None) -> dict[str, Any]:
+        unit = self.get_unit(ident)
+        if content is not None and rel not in self.project_manifest(ident).get("editable_files", []):
+            raise LearningError("Нельзя ответвить черновик в этот файл")
+        data = self.load_progress()
+        track = track or data["track"]
+        if track not in unit["tracks"]:
+            raise LearningError(f"unit {ident} not in track {track}")
+        previous = self.create_project(ident, track)
+        key = f"{track}:{ident}"
+        attempts = (self.load_progress().get("attempts") or {}).get(key, [])
+        number = len(attempts) + 1
+        new_id = f"{key}:attempt-{number}"
+        folder = self.root / "work" / track / ident / "attempts" / f"attempt-{number:02d}"
+        _copy_starter(unit["starter"], folder)
+        learner_lesson = _HINT_RE.sub("", course_resource(unit["source"])).strip()
+        (folder / "lesson.md").write_text(learner_lesson, encoding="utf-8")
+        branch = content is not None
+        if branch:
+            # A conflict branch carries only editable source files, never training outputs.
+            for editable in self.project_manifest(ident).get("editable_files", []):
+                source_file = self._project_file(previous, editable)
+                target_file = self._project_file(folder, editable)
+                if source_file.is_file() and source_file != target_file:
+                    target_file.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source_file, target_file)
+            branch_file = self._project_file(folder, str(rel))
+            branch_file.parent.mkdir(parents=True, exist_ok=True)
+            branch_file.write_bytes(str(content).encode("utf-8"))
+        with self.lock:
+            data = self.load_progress()
+            data.setdefault("attempts", {}).setdefault(key, []).append(
+                {"id": new_id, "path": str(folder), "created_at": time.time(),
+                 "branched_from": attempts[-1].get("id") if branch and attempts else None}
+            )
+            data.setdefault("active_attempts", {})[key] = new_id
+            data.setdefault("projects", {})[key] = {"path": str(folder)}
+            data["tracks"][track]["current_unit"] = ident
+            self.save_progress(data)
+        code = self.read_code(ident, track)
+        return {"attempt_id": new_id, "path": str(folder), "branched": branch,
+                "code": code, "unit": self.unit_view(ident, track)}
+
+    def set_track(self, track: str) -> dict[str, Any]:
+        if track not in TRACKS:
+            raise LearningError("track must be operator or engineer")
+        with self.lock:
+            data = self.load_progress()
+            data["track"] = track
+            self.save_progress(data)
+            self._activity("route_changed", track=track)
+            return self.load_progress()
+
+    def list_units(self, track: str | None = None) -> list[dict[str, Any]]:
+        data = self.load_progress()
+        track = track or data["track"]
+        if track not in TRACKS:
+            raise LearningError("track must be operator or engineer")
+        state = data["tracks"][track]
+        completed = set(state["completed"])
+        mastered = set(state["mastered"])
+        verified = data.get("verified_files") or {}
+        result = []
+        for unit in self.units.values():
+            if track not in unit["tracks"]:
+                continue
+            key = f"{track}:{unit['id']}"
+            verification = verified.get(key) or {}
+            has_history = unit["id"] in completed or unit["id"] in mastered
+            needs_recheck = has_history and (
+                not verification
+                or verification.get("unit_version") != unit.get("version", 1)
+                or verification.get("input_fingerprint") != self._source_fingerprint(self.project_dir(unit["id"], track), unit)
+                or verification.get("attempt_id") != (data.get("active_attempts") or {}).get(key)
+            )
+            result.append(
+                {
+                    "id": unit["id"],
+                    "title": unit["title"],
+                    "category": unit["category"],
+                    "duration_minutes": unit.get("duration_minutes"),
+                    "completed": unit["id"] in completed,
+                    "mastered": unit["id"] in mastered,
+                    "needs_recheck": needs_recheck,
+                    "intro": unit.get(f"{track}_intro") or "",
+                }
+            )
+        return result
+
+    def next_unit(self, track: str | None = None) -> dict[str, Any] | None:
+        for unit in self.list_units(track):
+            if not unit["mastered"]:
+                return unit
+        return None
+
+    def unit_view(self, ident: str, track: str | None = None) -> dict[str, Any]:
+        unit = self.get_unit(ident)
+        data = self.load_progress()
+        track = track or data["track"]
+        if track not in unit["tracks"]:
+            raise LearningError(f"unit {ident} not in track {track}")
+        state = data["tracks"][track]
+        source = course_resource(unit["source"])
+        hints = unit.get("hints") or _split_hints(source)
+        lesson_markdown = _HINT_RE.sub("", source).strip()
+        used = int((state.get("hints_used") or {}).get(ident) or 0)
+        manifest = self.project_manifest(ident)
+        verification = (data.get("verified_files") or {}).get(f"{track}:{ident}") or {}
+        folder = self.project_dir(ident, track)
+        key = f"{track}:{ident}"
+        active_attempt_id = (data.get("active_attempts") or {}).get(key)
+        has_history = ident in state["completed"] or ident in state["mastered"]
+        needs_recheck = has_history and (
+            not verification
+            or verification.get("unit_version") != unit.get("version", 1)
+            or verification.get("input_fingerprint") != self._source_fingerprint(folder, unit)
+            or verification.get("attempt_id") != active_attempt_id
+        )
+        verification_context_valid = (
+            bool(verification)
+            and verification.get("unit_version") == unit.get("version", 1)
+            and verification.get("attempt_id") == active_attempt_id
+        )
+        in_transfer = (
+            bool(unit.get("transfer_task"))
+            and verification_context_valid
+            and verification.get("phase") in {"practice", "transfer"}
+        )
+        if unit.get("check_level") == "transfer":
+            in_transfer = True
+        task_id = unit.get("transfer_task") if in_transfer else unit.get("task")
+        if unit.get("check_level") == "transfer":
+            task_id = unit.get("task")
+        quiz_questions = []
+        check = self.checks.get(task_id or "", {})
+        if manifest.get("interaction") == "quiz" and check.get("kind") == "quiz":
+            quiz_questions = [
+                {"id": q.get("id"), "prompt": q.get("prompt"),
+                 "options": [{"id": option.get("id"), "text": option.get("text")}
+                             for option in q.get("options") or []]}
+                for q in check.get("questions") or []
+            ]
+        return {
+            "id": ident,
+            "title": unit["title"],
+            "category": unit["category"],
+            "track": track,
+            "intro": unit.get(f"{track}_intro") or "",
+            "objective": unit.get("objective"),
+            "markdown": lesson_markdown,
+            "assignment": _assignment_prompt(source),
+            "hints_total": len(hints),
+            "hints_revealed": used,
+            "hints": hints[:used],
+            "task_id": task_id,
+            "phase": "transfer" if in_transfer else "practice",
+            "in_transfer": in_transfer,
+            "transfer_prompt": unit.get("transfer_prompt"),
+            "completed": ident in state["completed"],
+            "mastered": ident in state["mastered"],
+            "needs_recheck": needs_recheck,
+            "interaction": manifest.get("interaction", "code"),
+            "project": manifest,
+            "default_file": manifest.get("default_file", ""),
+            "first_step": manifest.get("first_step", ""),
+            "result_location": manifest.get("result_location", ""),
+            "quiz_questions": quiz_questions,
+            "project_dir": str(folder),
+        }
+
+    def reveal_hint(self, ident: str | None = None, track: str | None = None) -> dict[str, Any]:
+        data = self.load_progress()
+        track = track or data["track"]
+        if track not in TRACKS:
+            raise LearningError("track must be operator or engineer")
+        state = data["tracks"][track]
+        ident = ident or state.get("current_unit")
+        if not ident:
+            raise LearningError("no current unit")
+        self.unit_view(ident, track)
+        source = course_resource(self.get_unit(ident)["source"])
+        hints = self.get_unit(ident).get("hints") or _split_hints(source)
+        with self.lock:
+            data = self.load_progress()
+            used = int((data["tracks"][track].get("hints_used") or {}).get(ident) or 0)
+            if used >= len(hints):
+                return {"hint": None, "hints_revealed": used, "hints_total": len(hints), "done": True}
+            used += 1
+            data["tracks"][track].setdefault("hints_used", {})[ident] = used
+            self.save_progress(data)
+            self._activity("hint_used", track=track, unit_id=ident, hint_index=used)
+            return {"hint": hints[used - 1], "hints": hints[:used], "hints_revealed": used,
+                    "hints_total": len(hints), "done": used >= len(hints)}
+
+    def read_code(self, ident: str, track: str | None = None, rel: str | None = None) -> dict[str, Any]:
+        self.get_unit(ident)
+        folder = self.create_project(ident, track)
+        manifest = self.project_manifest(ident)
+        if manifest.get("interaction") != "code":
+            return {"path": "", "relative_path": "", "content": "", "sha256": "",
+                    "editable": False, "files": []}
+        selected = rel or str(manifest.get("default_file") or "")
+        if selected not in manifest.get("editable_files", []):
+            raise LearningError(f"Файл {selected!r} не разрешён для редактирования в уроке {ident}")
+        path = self._project_file(folder, selected)
+        if not path.is_file():
+            raise LearningError(f"Файл редактора не найден: {selected}")
+        payload = path.read_bytes()
+        try:
+            content = payload.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise LearningError(f"Файл {selected} не является текстом UTF-8") from exc
+        return {"path": str(path), "relative_path": selected, "content": content,
+                "sha256": _sha256(payload), "editable": True,
+                "files": self.project_files(ident, track)}
+
+    def save_code(self, ident: str, content: str, sha256: str, track: str | None = None,
+                  rel: str | None = None) -> dict[str, Any]:
+        info = self.read_code(ident, track, rel)
+        if not info.get("editable"):
+            raise LearningError("В этом уроке нет редактируемых файлов")
+        path = Path(info["path"])
+        expected = str(sha256 or "")
+        current_bytes = path.read_bytes()
+        current_hash = _sha256(current_bytes)
+        if current_hash != expected:
+            try:
+                disk_content = current_bytes.decode("utf-8")
+            except UnicodeDecodeError:
+                disk_content = ""
+            raise LearningConflict(str(info["relative_path"]), expected, current_hash, disk_content)
+        encoded = content.encode("utf-8")
+        temp_name: str | None = None
+        with self.lock:
+            # Recheck while holding the workspace lock before atomically replacing.
+            current_bytes = path.read_bytes()
+            current_hash = _sha256(current_bytes)
+            if current_hash != expected:
+                raise LearningConflict(str(info["relative_path"]), expected, current_hash,
+                                       current_bytes.decode("utf-8", errors="replace"))
+            try:
+                with tempfile.NamedTemporaryFile("wb", dir=path.parent, prefix=f".{path.name}.",
+                                                 suffix=".tmp", delete=False) as handle:
+                    temp_name = handle.name
+                    handle.write(encoded)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(temp_name, path)
+                temp_name = None
+            finally:
+                if temp_name:
+                    try:
+                        Path(temp_name).unlink()
+                    except OSError:
+                        pass
+        new_hash = _sha256(encoded)
+        return {"path": str(path), "relative_path": info["relative_path"], "sha256": new_hash,
+                "editable": True}
+
+    def open_project_folder(self, ident: str, track: str | None = None) -> dict[str, Any]:
+        folder = self.create_project(ident, track)
+        if os.name == "nt":
+            try:
+                os.startfile(str(folder))  # type: ignore[attr-defined]
+            except OSError as exc:
+                raise LearningError(f"Не удалось открыть папку проекта: {exc}") from exc
+        else:
+            if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or sys.platform == "darwin"):
+                raise LearningError("Нет графического сеанса для файлового менеджера; продолжайте работу в браузерном редакторе.")
+            opener = "open" if sys.platform == "darwin" else "xdg-open"
+            try:
+                subprocess.Popen([opener, str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError as exc:
+                raise LearningError(f"Не удалось открыть папку проекта: {exc}") from exc
+        return {"path": str(folder), "opened": True}
+
+    def open_external_file(self, ident: str, track: str | None = None, rel: str | None = None) -> dict[str, Any]:
+        info = self.read_code(ident, track, rel)
+        if not info.get("editable"):
+            raise LearningError("Для этого урока нет файла внешнего редактора")
+        editor = "auto"
+        argv: list[str] | None = None
+        settings = self.state_dir / "learning.toml"
+        if settings.is_file():
+            try:
+                if sys.version_info >= (3, 11):
+                    import tomllib
+                else:
+                    import tomli as tomllib  # type: ignore
+                config = tomllib.loads(settings.read_text(encoding="utf-8"))
+                editor = config.get("editor", "auto")
+                custom = config.get("editor_argv")
+                if isinstance(custom, list) and all(isinstance(item, str) for item in custom):
+                    argv = [item.replace("{file}", info["path"]) for item in custom]
+            except (OSError, ValueError):
+                raise LearningError(f"Не удалось прочитать настройки редактора: {settings}")
+        if editor == "idle":
+            candidates = [[sys.executable, "-m", "idlelib", info["path"]]]
+        elif argv:
+            candidates = [argv]
+        else:
+            candidates = []
+            if editor == "auto" and shutil.which("code"):
+                candidates.append(["code", "--reuse-window", info["path"]])
+            if Path(info["path"]).suffix.lower() == ".py":
+                candidates.append([sys.executable, "-m", "idlelib", info["path"]])
+        if os.name != "nt" and sys.platform != "darwin" and not (
+            os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+        ):
+            raise LearningError(f"Нет графического сеанса для внешнего редактора. Файл доступен в браузере: {info['path']}")
+        for command in candidates:
+            try:
+                subprocess.Popen(command, cwd=str(Path(info["path"]).parent),
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return {"path": info["path"], "opened": True, "editor": command[0]}
+            except OSError:
+                continue
+        raise LearningError(f"Не найден внешний редактор. Настройте {settings} (editor = \"auto\" | \"idle\" или editor_argv = [\"редактор\", \"{{file}}\"]). Файл: {info['path']}")
+
+    def run_check(
+        self,
+        task_id: str | None = None,
+        *,
+        device: str | None = None,
+        track: str | None = None,
+        unit_id: str | None = None,
+        attempt_id: str | None = None,
+        phase: str | None = None,
+        expected_input_fingerprint: str | None = None,
+        answers: dict[str, Any] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        data = self.load_progress()
+        track = track or data["track"]
+        if track not in TRACKS:
+            raise LearningError("track must be operator or engineer")
+        state = data["tracks"][track]
+        ident = unit_id or state.get("current_unit")
+        if not ident:
+            raise LearningError("no current unit; run start first")
+        unit = self.get_unit(ident)
+        view = self.unit_view(ident, track)
+        phase = phase or str(view["phase"])
+        if phase not in {"practice", "transfer"}:
+            raise LearningError("Неизвестный этап проверки")
+        expected_task = unit.get("task") if phase == "practice" else (
+            unit.get("transfer_task") or unit.get("task")
+        )
+        if unit.get("check_level") == "transfer":
+            expected_task = unit.get("task")
+        task_id = task_id or expected_task
+        if not task_id:
+            raise LearningError("unit has no task")
+        if task_id != expected_task:
+            raise LearningError("Проверка не соответствует этапу урока")
+        if attempt_id is None:
+            folder = self.create_project(ident, track)
+            progress_at_start = self.load_progress()
+            attempt_id = (progress_at_start.get("active_attempts") or {}).get(f"{track}:{ident}")
+        else:
+            folder = self.project_dir(ident, track, attempt_id)
+            if not folder.is_dir():
+                raise LearningError("Папка попытки больше недоступна")
+        before = self._source_fingerprint(folder, unit)
+        job_id = uuid.uuid4().hex
+        result_dir = self.state_dir / "results" / job_id
+        result = check_task(task_id, folder, device=device, answers=answers,
+                            workdir=result_dir, record_workdir=True, cancel_event=cancel_event)
+        after = self._source_fingerprint(folder, unit)
+        stale = before != after or (
+            expected_input_fingerprint is not None and before != expected_input_fingerprint
+        )
+        result.update({"job_id": job_id, "unit_id": ident, "track": track, "phase": phase,
+                       "attempt_id": attempt_id,
+                       "stale": stale, "input_fingerprint": before,
+                       "result_path": result.get("workdir") or str(result_dir)})
+        if stale:
+            result["ok"] = False
+            result["detail"] = "Исходники изменились во время проверки. Результат сохранён для старой версии; повторите проверку."
+        try:
+            result_dir.mkdir(parents=True, exist_ok=True)
+            (result_dir / "job.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            pass
+        level = "transfer" if phase == "transfer" or unit.get("check_level") == "transfer" else "practice"
+        with self.lock:
+            data = self.load_progress()
+            state = data["tracks"][track]
+            data["last_device"] = result.get("device")
+            if result.get("status") == STATUS_OK and not stale:
+                key = f"{track}:{ident}"
+                data.setdefault("verified_files", {})[key] = {
+                    "task_id": task_id,
+                    "unit_version": unit.get("version", 1),
+                    "input_fingerprint": before,
+                    "result_id": job_id,
+                    "phase": phase,
+                    "attempt_id": attempt_id,
+                    "verified_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                }
+                skills = list(unit.get("skills") or [])
+                if level == "practice":
+                    if ident not in state["completed"]:
+                        state["completed"].append(ident)
+                    for skill in skills:
+                        if skill not in state["practiced_skills"]:
+                            state["practiced_skills"].append(skill)
+                    if not unit.get("transfer_task") and unit.get("check_level") != "transfer":
+                        if ident not in state["mastered"]:
+                            state["mastered"].append(ident)
+                        for skill in skills:
+                            if skill not in state["mastered_skills"]:
+                                state["mastered_skills"].append(skill)
+                if level == "transfer" or (
+                    level == "practice" and unit.get("check_level") == "transfer" and result.get("status") == STATUS_OK
+                ):
+                    if ident not in state["completed"]:
+                        state["completed"].append(ident)
+                    if ident not in state["mastered"]:
+                        state["mastered"].append(ident)
+                    for skill in skills:
+                        if skill not in state["mastered_skills"]:
+                            state["mastered_skills"].append(skill)
+                        if skill not in state["practiced_skills"]:
+                            state["practiced_skills"].append(skill)
+                self.save_progress(data)
+            elif result.get("status") == STATUS_SKIPPED:
+                data["last_device"] = result.get("device")
+                self.save_progress(data)
+            self._activity(
+                "check_result",
+                track=track,
+                unit_id=ident,
+                task_id=task_id,
+                level=level,
+                passed=bool(result.get("ok")),
+            )
+        result["level"] = level
+        return result
+
+    def _source_fingerprint(self, folder: Path, unit: dict[str, Any]) -> str:
+        digest = hashlib.sha256()
+        manifest = unit.get("project") or {}
+        for rel in sorted(manifest.get("editable_files") or []):
+            path = self._project_file(folder, str(rel))
+            digest.update(str(rel).encode("utf-8"))
+            try:
+                digest.update(path.read_bytes())
+            except OSError:
+                digest.update(b"<missing>")
+        return digest.hexdigest()
+
+    def status(self) -> dict[str, Any]:
+        data = self.load_progress()
+        state = data["tracks"][data["track"]]
+        nxt = self.next_unit(data["track"])
+        return {
+            "root": str(self.root),
+            "track": data["track"],
+            "completed": len(state["completed"]),
+            "mastered": len(state["mastered"]),
+            "total": len([u for u in self.units.values() if data["track"] in u["tracks"]]),
+            "current_unit": state.get("current_unit"),
+            "next_unit": nxt,
+            "last_device": data.get("last_device"),
+        }
+
+    def doctor(self) -> dict[str, Any]:
+        from smartrain.services.learn.device_policy import doctor_device_report
+
+        ultra = None
+        try:
+            import ultralytics
+
+            ultra = getattr(ultralytics, "__version__", "unknown")
+        except Exception as exc:  # noqa: BLE001
+            ultra = f"error: {exc}"
+        onnx_version = None
+        try:
+            import onnx
+
+            onnx_version = getattr(onnx, "__version__", "unknown")
+        except Exception:
+            pass
+        problems = []
+        from smartrain.services.learn.catalog import validate_catalog_integrity
+
+        problems.extend(validate_catalog_integrity())
+        return {
+            "python": sys_version(),
+            "smartrain_learn_root": str(self.root),
+            "ultralytics": ultra,
+            "optional_dependencies": {"onnx": {"available": onnx_version is not None, "version": onnx_version}},
+            "device": doctor_device_report(),
+            "catalog_problems": problems,
+            "ok": not problems,
+        }
+
+    def _activity(self, event: str, **fields: Any) -> None:
+        data = self.load_progress()
+        if not data.get("activity_enabled"):
+            return
+        try:
+            self.activity_journal.append(make_event(event, self.activity_session_id, **fields))
+        except ValueError:
+            return
+
+
+def sys_version() -> str:
+    import sys
+
+    return sys.version.replace("\n", " ")

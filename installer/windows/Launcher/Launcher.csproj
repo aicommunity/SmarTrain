@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" />
+  <PropertyGroup>
+    <ProjectGuid>{6C1B0E0A-6B7C-4C2E-9E43-2B3F1D7A0A01}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>SmarTrain.Setup</RootNamespace>
+    <AssemblyName>launcher</AssemblyName>
+    <ApplicationManifest>$(ShareDir)app.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('$(IconFile)')">$(IconFile)</ApplicationIcon>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="AssemblyInfo.cs" />
+    <Compile Include="$(ShareDir)LongPathPolicy.cs" Link="Shared\LongPathPolicy.cs" />
+    <Compile Include="$(ShareDir)InstallRecord.cs" Link="Shared\InstallRecord.cs" />
+    <Compile Include="$(ShareDir)Proc.cs" Link="Shared\Proc.cs" />
+    <Compile Include="$(ShareDir)UserData.cs" Link="Shared\UserData.cs" />
+    <Compile Include="$(ShareDir)Uninstaller.cs" Link="Shared\Uninstaller.cs" />
+    <Compile Include="$(ShareDir)LearnTrayControl.cs" Link="Shared\LearnTrayControl.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

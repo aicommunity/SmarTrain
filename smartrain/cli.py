@@ -134,6 +134,24 @@ def cmd_quickstart() -> None:
     _print_en_quick_start()
 
 
+@app.command(
+    "learn",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+)
+def cmd_learn(ctx: typer.Context) -> None:
+    """Offline learning course: Ultralytics basics and SmarTrain workflows."""
+    from smartrain.workflows.learn import learn_cli
+
+    _forward_argparse_command(
+        ctx,
+        module="smartrain.workflows.learn.learn_cli",
+        build_parser=learn_cli.build_arg_parser,
+        prog="smartrain learn",
+        prepend_args=[],
+        empty_args_mode="invoke",
+    )
+
+
 @app.command("info")
 def cmd_info(
     provider: Annotated[
@@ -908,7 +926,7 @@ deps_app = plain_sub_typer(
 
 @deps_app.command("sync-torch")
 def cmd_deps_sync_torch() -> None:
-    """Apply default torch policy: prefer CUDA 12.8, keep existing CUDA 13.x."""
+    """Apply default torch policy unless the current Python is pinned by a managed SmarTrain runtime."""
     from smartrain.external_providers.installer import sync_torch_cuda_policy_current_env
 
     action, message = sync_torch_cuda_policy_current_env()
@@ -1621,7 +1639,20 @@ def main() -> None:
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except Exception:
             pass
-    app()
+    launcher_ready = "--launcher-ready" in sys.argv
+    original_stdout = sys.stdout
+    if launcher_ready:
+        # Commands routed through the top-level workspace coordinator can print startup diagnostics.
+        # Keep the launcher's stdout reserved for the single readiness protocol line.
+        sys.stdout = sys.stderr
+    try:
+        from smartrain.core.training.managed_model_resolver import configure_managed_runtime
+
+        configure_managed_runtime()
+        app()
+    finally:
+        if launcher_ready:
+            sys.stdout = original_stdout
 
 
 if __name__ == "__main__":

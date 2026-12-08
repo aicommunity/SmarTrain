@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "smartrain"
-version = "0.0.7"
+version = "0.0.8"
 description = "YOLO datasets, training queue, runs analytics — workspace-first CLI"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,6 +24,19 @@ dependencies = [
     "fpdf2>=2.7.0",
     "odfpy>=1.4.0",
     "pypandoc-binary>=1.14.0",
+    "tomli>=2.0.0; python_version < '3.11'",
+]
+
+[tool.setuptools.package-data]
+smartrain = [
+    "courses/*.toml",
+    "courses/**/*.toml",
+    "courses/**/*.md",
+    "courses/**/*.py",
+    "courses/**/*.svg",
+    "courses/**/*.yaml",
+    "learn_ui/*",
+    "THIRD_PARTY_NOTICES.md",
 ]
 
 [project.scripts]
@@ -32,8 +45,11 @@ smartrain = "smartrain.cli:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["smartrain*"]
+exclude = ["smartrain.courses.starters.*.__pycache__"]
 
 [project.optional-dependencies]
+ui-test = ["playwright>=1.45"]
+learn-export = ["onnx>=1.12.0"]
 dev = [
     "pytest>=7.4.0",
     "pytest-cov>=5.0.0",
@@ -53,6 +69,12 @@ export = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+    "learn: SmarTrain learn course unit/integration tests",
+    "learn_ui: browser smoke tests for the SmarTrain Learn workflow",
+    "learn_slow: learn checks that may train a tiny model",
+    "learn_gpu: learn checks that require CUDA",
+]
 filterwarnings = [
     "ignore:Error fetching version info:UserWarning:albumentations\\.check_version",
     "ignore:ShiftScaleRotate is a special case of Affine transform\\. Please use Affine transform instead\\.:UserWarning:albumentations\\.core\\.validation",

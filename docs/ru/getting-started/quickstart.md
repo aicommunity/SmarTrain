@@ -6,6 +6,8 @@
 
 Команды `smartrain` или `smartrain --help` показывают сгруппированный справочник. Это руководство также доступно как `smartrain quickstart`.
 
+Чтобы пройти интерактивный офлайн-курс (Ultralytics API + CLI SmarTrain): `smartrain learn` — см. [first-run](../learn/first-run.md).
+
 Автодополнение после установки:
 
 - авто: best-effort настройка выполняется при первом запуске `smartrain`;

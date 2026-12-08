@@ -1,0 +1,188 @@
+import json
+import zipfile
+
+import pytest
+import yaml
+
+from smartrain.services.learn.checking import STATUS_OK, check_task
+from smartrain.services.learn.demo_dataset import write_yolo_split_dataset
+
+pytestmark = pytest.mark.learn
+
+
+def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:
+    ds = write_yolo_split_dataset(tmp_path, name="dataset")
+    # reuse check ids by writing matching layout and calling low-level evaluate via dedicated tiny checks
+    # Use project_review / dataset_valid through temporary monkeypatched catalog is heavy;
+    # instead assert demo dataset validity helpers via check kinds that read paths from checks.toml
+    project = tmp_path / "proj"
+    project.mkdir()
+    # Move dataset into project
+    import shutil
+
+    shutil.copytree(ds, project / "dataset")
+    yaml_path = project / "dataset" / "data.yaml"
+    config = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
+    config["path"] = str((project / "dataset").resolve())
+    yaml_path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
+    result = check_task("ult_01_dataset_transfer", project)
+    assert result["status"] == STATUS_OK
+
+
+def test_dataset_config_without_optional_path_uses_yaml_directory(tmp_path) -> None:
+    from smartrain.services.learn import checking as ch
+
+    project = tmp_path / "project"
+    dataset = project / "datasets" / "prepared"
+    for split in ("train", "val", "test"):
+        images = dataset / split / "images"
+        labels = dataset / split / "labels"
+        images.mkdir(parents=True)
+        labels.mkdir(parents=True)
+        (images / f"{split}.jpg").write_bytes(b"image")
+        (labels / f"{split}.txt").write_text("0 0.5 0.5 0.5 0.5\n", encoding="utf-8")
+    (dataset / "data.yaml").write_text(
+        "train: train/images\nval: val/images\ntest: test/images\nnc: 1\nnames: [object]\n",
+        encoding="utf-8",
+    )
+
+    ok, detail = ch._dataset_config_valid(project, {"path": "datasets/prepared/data.yaml"})
+
+    assert ok is True
+    assert "3 image/label pairs" in detail
+
+
+def test_capstone_readme_requires_filled_sections(tmp_path) -> None:
+    from smartrain.services.learn.checking import _validate_readme
+
+    project = tmp_path / "project"
+    project.mkdir()
+    check = {
+        "readme": "README.md", "min_readme_chars": 250,
+        "readme_sections": ["Цель проекта", "Данные и разметка", "Параметры обучения", "Результаты", "Ограничения"],
+    }
+    (project / "README.md").write_text("## Цель проекта\n[Заполните этот раздел]\n", encoding="utf-8")
+    assert _validate_readme(project, check)[0] is False
+    paragraphs = {
+        "Цель проекта": "Исследую поиск дефектов на изображениях упаковки для первичной сортировки оператором.",
+        "Данные и разметка": "В наборе три раздельные части train, val и test; два класса размечены рамками YOLO.",
+        "Параметры обучения": "Использовалась модель yolo11n, imgsz 64, одна эпоха и CPU для воспроизводимого smoke.",
+        "Результаты": "Checkpoint сохранён в runs/detect/capstone/weights/best.pt; метрики относятся только к demo.",
+        "Ограничения": "Синтетический набор не отражает реальное производство; нужны новые данные и отдельные испытания.",
+    }
+    content = "\n\n".join(f"## {title}\n{body}" for title, body in paragraphs.items())
+    (project / "README.md").write_text(content, encoding="utf-8")
+    assert _validate_readme(project, check)[0] is True
+
+
+def test_stdout_contains_kind(tmp_path) -> None:
+    project = tmp_path / "p"
+    project.mkdir()
+    (project / "main.py").write_text("print('hello-learn')\n", encoding="utf-8")
+    # inject a synthetic check by writing expected using an existing stdout check script name
+    # Use function_returns via a custom local evaluation: call dataset_valid through ult path
+    from smartrain.services.learn import checking as ch
+
+    ok, detail = ch._evaluate_static(
+        {"kind": "stdout_contains", "expected": "hello"},
+        project,
+        {"stdout": "hello-learn"},
+    )
+    assert ok is True
+
+
+def test_torch_checkpoint_check_requires_a_real_serialized_checkpoint(tmp_path) -> None:
+    from smartrain.services.learn import checking as ch
+
+    project = tmp_path / "project"
+    weights = project / "runs" / "detect" / "weights" / "best.pt"
+    weights.parent.mkdir(parents=True)
+    weights.write_bytes(b"not a model" * 256)
+    check = {"kind": "torch_checkpoint_valid", "pattern": "runs/**/best.pt"}
+    assert ch._evaluate_static(check, project, {})[0] is False
+
+    with zipfile.ZipFile(weights, "w") as archive:
+        archive.writestr("best/data.pkl", b"pytorch-checkpoint")
+        archive.writestr("best/data/0", b"tensor" * 512)
+    assert ch._evaluate_static(check, project, {})[0] is True
+
+
+def test_check_copy_rebases_internal_absolute_dataset_paths_and_rejects_external(tmp_path) -> None:
+    from smartrain.services.learn.checking import _rebase_project_paths
+
+    source = tmp_path / "source"
+    copy = tmp_path / "result" / "project"
+    dataset = source / "dataset"
+    dataset.mkdir(parents=True)
+    (dataset / "train" / "images").mkdir(parents=True)
+    copy.mkdir(parents=True)
+    (copy / "dataset").mkdir()
+    source_yaml = dataset / "data.yaml"
+    yaml_content = {
+        "path": str(dataset.resolve()),
+        "train": str((dataset / "train" / "images").resolve()),
+        "val": "val/images",
+    }
+    source_yaml.write_text(yaml.safe_dump(yaml_content), encoding="utf-8")
+    copy_yaml = copy / "dataset" / "data.yaml"
+    copy_yaml.write_text(source_yaml.read_text(encoding="utf-8"), encoding="utf-8")
+    _rebase_project_paths(source, copy)
+    rebased = yaml.safe_load(copy_yaml.read_text(encoding="utf-8"))
+    assert rebased["path"] == (copy / "dataset").resolve().as_posix()
+    assert rebased["train"] == (copy / "dataset" / "train" / "images").resolve().as_posix()
+    assert rebased["val"] == "val/images"
+
+    copy_yaml.write_text(yaml.safe_dump({"path": str(tmp_path / "outside")}), encoding="utf-8")
+    with pytest.raises(ValueError, match="за пределы проекта"):
+        _rebase_project_paths(source, copy)
+
+
+def test_json_path_exists(tmp_path) -> None:
+    project = tmp_path / "p"
+    project.mkdir()
+    info = {"learn_demo": {"classes": {"helmet": 0}}}
+    path = project / "raw_data" / "datasets_info.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(info), encoding="utf-8")
+    from smartrain.services.learn import checking as ch
+
+    ok, _ = ch._evaluate_static(
+        {"kind": "json_path_exists", "path": "raw_data/datasets_info.json", "json_path": "learn_demo"},
+        project,
+        {},
+    )
+    assert ok is True
+
+
+def test_stdout_marker_does_not_pass_when_process_exits_nonzero(tmp_path, monkeypatch) -> None:
+    from smartrain.services.learn import checking as ch
+
+    project = tmp_path / "project"
+    project.mkdir()
+    script = project / "bad.py"
+    script.write_text("print('PASS')\nraise SystemExit(7)\n", encoding="utf-8")
+    check = {"synthetic_stdout": {"kind": "stdout_contains", "script": "bad.py",
+                                  "expected": "PASS", "timeout_sec": 2}}
+    monkeypatch.setattr(ch, "load_checks", lambda: check)
+    result = ch.check_task("synthetic_stdout", project, device="cpu")
+    assert result["ok"] is False
+    assert result["exit_code"] == 7
+
+
+@pytest.mark.parametrize("source", [
+    "raise SystemExit(17)\ndef target(): return 1\n",
+    "import time\ndef target(): time.sleep(30)\n",
+])
+def test_function_checks_are_isolated_and_time_limited(tmp_path, monkeypatch, source) -> None:
+    from smartrain.services.learn import checking as ch
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "student.py").write_text(source, encoding="utf-8")
+    check = {"synthetic_function": {"kind": "function_returns", "script": "student.py",
+                                    "function": "target", "args": [], "expected": 1,
+                                    "timeout_sec": 1}}
+    monkeypatch.setattr(ch, "load_checks", lambda: check)
+    result = ch.check_task("synthetic_function", project, device="cpu")
+    assert result["ok"] is False
+    assert project.joinpath("student.py").read_text(encoding="utf-8") == source

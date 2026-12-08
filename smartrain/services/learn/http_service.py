@@ -1,0 +1,406 @@
+"""Local offline learning helper (stdlib HTTP)."""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import secrets
+import sys
+import threading
+import time
+import uuid
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, TextIO
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from smartrain.services.learn.jobs import JobManager
+from smartrain.services.learn.resources import course_asset_bytes, ui_resource
+from smartrain.services.learn.run_session import RunSession
+from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+from smartrain.services.learn.workspace import LearningConflict, LearningError, LearningWorkspace
+
+
+class LearningService:
+    def __init__(self, workspace: LearningWorkspace) -> None:
+        self.workspace = workspace
+        self.token = secrets.token_urlsafe(32)
+        self.run_session = RunSession(workspace.state_dir / "inspector.json")
+        self.jobs = JobManager(workspace, self.run_session)
+        self.instance_id = uuid.uuid4().hex[:12]
+        self.ui_version = "learn-ui-2"
+        self.httpd: ThreadingHTTPServer | None = None
+
+    def _job_root(self, job_id: str) -> Path:
+        job = self.jobs.get(job_id)
+        result = job.get("result") or {}
+        value = result.get("result_path") or job.get("project_path")
+        if not value:
+            raise LearningError("У задания нет файловых результатов")
+        candidate = Path(value)
+        if has_link_component(self.workspace.root, candidate):
+            raise LearningError("Папка результата содержит символическую ссылку или junction")
+        root = candidate.resolve()
+        allowed_roots = [self.workspace.state_dir / "results", self.workspace.root / "work"]
+        if not any(root == parent.resolve() or parent.resolve() in root.parents for parent in allowed_roots):
+            raise LearningError("Папка результата находится вне рабочего пространства")
+        if not root.is_dir():
+            raise LearningError("Папка результата больше недоступна")
+        return root
+
+    def _result_files(self, job_id: str) -> dict[str, Any]:
+        root = self._job_root(job_id)
+        entries = []
+        for current, dirs, names in os.walk(root, followlinks=False):
+            base = Path(current)
+            dirs[:] = [name for name in dirs if not is_link_or_junction(base / name)]
+            for name in names:
+                path = base / name
+                if len(entries) >= 2000:
+                    break
+                if is_link_or_junction(path) or not path.is_file():
+                    continue
+                rel = path.relative_to(root).as_posix()
+                suffix = path.suffix.lower()
+                kind = "image" if suffix in {".png", ".jpg", ".jpeg", ".webp"} else (
+                    "table" if suffix == ".csv" else "model" if suffix in {".pt", ".onnx"} else "file")
+                entries.append({"path": rel, "size": path.stat().st_size, "kind": kind})
+            if len(entries) >= 2000:
+                break
+        return {"job_id": job_id, "unit_id": self.jobs.get(job_id).get("unit_id"),
+                "track": self.jobs.get(job_id).get("track"), "files": entries,
+                "truncated": len(entries) >= 2000}
+
+    def _result_file(self, job_id: str, relative: str):
+        from smartrain.services.learn.workspace import _safe_relative
+
+        root = self._job_root(job_id)
+        rel = _safe_relative(relative)
+        path = root / rel
+        resolved = path.resolve(strict=False)
+        if (root.resolve() not in resolved.parents or has_link_component(self.workspace.root, path)
+                or not path.is_file()):
+            raise LearningError("Файл результата не найден или недоступен")
+        cursor = root
+        for part in rel.parts:
+            cursor = cursor / part
+            if is_link_or_junction(cursor):
+                raise LearningError("Символические ссылки и junction в результатах запрещены")
+        suffix = path.suffix.lower()
+        size = path.stat().st_size
+        if suffix in {".pt", ".onnx"}:
+            return {"path": relative, "size": size, "preview": False,
+                    "message": "Бинарная модель. Её можно открыть или скачать из папки проекта."}
+        if suffix in {".png", ".jpg", ".jpeg", ".webp"}:
+            if size > 15 * 1024 * 1024:
+                raise LearningError("Изображение слишком велико для предпросмотра (лимит 15 МиБ)")
+            ctype = mimetypes.guess_type(path.name)[0]
+            if ctype not in {"image/png", "image/jpeg", "image/webp"}:
+                raise LearningError("Формат изображения не поддерживается")
+            return ctype, path.read_bytes()
+        if suffix in {".html", ".htm", ".svg"}:
+            return {"path": relative, "size": size, "preview": False,
+                    "message": "Активная HTML/SVG-разметка не отображается в учебном интерфейсе."}
+        if suffix in {".csv", ".json", ".yaml", ".yml", ".txt", ".md", ".py", ".log"}:
+            if size > 512 * 1024:
+                payload = path.read_bytes()[:512 * 1024].decode("utf-8", errors="replace")
+                return {"path": relative, "text": payload, "truncated": True, "size": size}
+            payload = path.read_text(encoding="utf-8", errors="replace")
+            if suffix == ".csv":
+                lines = payload.splitlines()
+                truncated = len(lines) > 201
+                return {"path": relative, "text": "\n".join(lines[:201]), "truncated": truncated,
+                        "rows_shown": max(0, min(len(lines) - 1, 200)), "size": size}
+            return {"path": relative, "text": payload, "truncated": False, "size": size}
+        return {"path": relative, "size": size, "preview": False,
+                "message": "Для этого типа файла предпросмотр недоступен."}
+        self.expected_host = "127.0.0.1"
+        self.origin = "http://127.0.0.1"
+
+    def handler(self):
+        service = self
+
+        class Handler(BaseHTTPRequestHandler):
+            server_version = "SmarTrainLearning/1"
+            sys_version = ""
+
+            def log_message(self, fmt: str, *args: Any) -> None:
+                return
+
+            def _host_ok(self) -> bool:
+                host = (self.headers.get("Host") or "").split(":")[0]
+                return host in {self.server.expected_host, "localhost"}  # type: ignore[attr-defined]
+
+            def _auth_ok(self, origin_required: bool = False) -> bool:
+                if not self._host_ok() or self.headers.get("X-ST-Token") != service.token:
+                    return False
+                origin = self.headers.get("Origin")
+                if origin_required and origin:
+                    request_host = (self.headers.get("Host") or "").casefold()
+                    try:
+                        if urlsplit(origin).netloc.casefold() != request_host:
+                            return False
+                    except ValueError:
+                        return False
+                return True
+
+            def _send(self, status: int, content_type: str, body: str | bytes) -> None:
+                raw = body.encode("utf-8") if isinstance(body, str) else body
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'self'; connect-src 'self'; style-src 'self'; "
+                    "script-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'",
+                )
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def _json(self, status: int, data: dict[str, Any]) -> None:
+                self._send(status, "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False))
+
+            def _read_json(self) -> dict[str, Any]:
+                length = int(self.headers.get("Content-Length") or 0)
+                if length <= 0 or length > 2_000_000:
+                    return {}
+                raw = self.rfile.read(length)
+                try:
+                    data = json.loads(raw.decode("utf-8"))
+                except json.JSONDecodeError:
+                    return {}
+                return data if isinstance(data, dict) else {}
+
+            def do_GET(self) -> None:  # noqa: N802
+                if not self._host_ok():
+                    self._send(403, "text/plain; charset=utf-8", "Forbidden")
+                    return
+                path = urlsplit(self.path).path
+                if path == "/":
+                    page = ui_resource("index.html").replace("__ST_TOKEN__", service.token)
+                    self._send(200, "text/html; charset=utf-8", page)
+                    return
+                if path in ("/app.js", "/styles.css"):
+                    name = path[1:]
+                    ctype = "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8"
+                    self._send(200, ctype, ui_resource(name))
+                    return
+                if path.startswith("/course-assets/"):
+                    relative = unquote(path[len("/course-assets/") :])
+                    try:
+                        payload = course_asset_bytes(relative)
+                    except (FileNotFoundError, ValueError):
+                        self._send(404, "text/plain; charset=utf-8", "Not found")
+                        return
+                    ctype = mimetypes.guess_type(relative)[0] or "application/octet-stream"
+                    self._send(200, ctype, payload)
+                    return
+                if not path.startswith("/api/") or not self._auth_ok():
+                    self._json(403, {"error": "API forbidden"})
+                    return
+                query = parse_qs(urlsplit(self.path).query)
+                try:
+                    if path == "/api/catalog":
+                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
+                        self._json(200, {"track": track, "units": service.workspace.list_units(track)})
+                    elif path == "/api/progress":
+                        progress = service.workspace.load_progress()
+                        progress["workspace_path"] = str(service.workspace.root)
+                        progress["skill_names"] = service.workspace._catalog_data.get("skill_names", {})
+                        self._json(200, progress)
+                    elif path == "/api/unit":
+                        ident = query.get("id", [""])[0]
+                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
+                        self._json(200, service.workspace.unit_view(ident, track))
+                    elif path == "/api/code":
+                        ident = query.get("id", [""])[0]
+                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
+                        rel = query.get("path", [None])[0]
+                        self._json(200, service.workspace.read_code(ident, track, rel))
+                    elif path == "/api/project/files":
+                        ident = query.get("id", [""])[0]
+                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
+                        self._json(200, {"files": service.workspace.project_files(ident, track)})
+                    elif path.startswith("/api/jobs/"):
+                        job_id = path.rsplit("/", 1)[-1]
+                        self._json(200, service.jobs.get(job_id))
+                    elif path.startswith("/api/results/") and path.endswith("/files"):
+                        job_id = path.split("/")[3]
+                        self._json(200, service._result_files(job_id))
+                    elif path.startswith("/api/results/") and path.endswith("/file"):
+                        job_id = path.split("/")[3]
+                        rel = query.get("path", [""])[0]
+                        result_file = service._result_file(job_id, rel)
+                        if isinstance(result_file, dict):
+                            self._json(200, result_file)
+                        else:
+                            ctype, payload = result_file
+                            self._send(200, ctype, payload)
+                    elif path == "/api/run/status":
+                        current = service.jobs.latest(kind="run")
+                        if current is None:
+                            self._json(200, service.run_session.status())
+                        else:
+                            state = current.get("state")
+                            self._json(200, {
+                                "running": state in {"queued", "running"},
+                                "outcome": "running" if state in {"queued", "running"} else state,
+                                "script": current.get("result", {}).get("script"),
+                                "exit_code": current.get("exit_code"),
+                                "log": current.get("log", ""),
+                                "log_truncated": current.get("log_truncated", False),
+                                "job_id": current.get("job_id"),
+                                "started_at": current.get("started_at"),
+                                "ts": time.time(),
+                            })
+                    elif path == "/api/status":
+                        status = service.workspace.status()
+                        status.update({"instance_id": service.instance_id, "ui_version": service.ui_version})
+                        self._json(200, status)
+                    else:
+                        self._json(404, {"error": "not found"})
+                except LearningError as exc:
+                    self._json(400, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._json(500, {"error": str(exc)})
+
+            def do_POST(self) -> None:  # noqa: N802
+                if not self._host_ok() or not self._auth_ok(origin_required=True):
+                    self._json(403, {"error": "API forbidden"})
+                    return
+                path = urlsplit(self.path).path
+                body = self._read_json()
+                try:
+                    if path == "/api/session/shutdown":
+                        self._json(202, {"status": "shutting_down", "instance_id": service.instance_id})
+                        # BaseHTTPRequestHandler must finish its response before shutdown starts.
+                        threading.Thread(target=service.shutdown_server, name="learn-shutdown", daemon=True).start()
+                        return
+                    if path == "/api/code/save":
+                        result = service.workspace.save_code(
+                            body.get("id", ""),
+                            body.get("content", ""),
+                            body.get("expected_sha256", body.get("sha256", "")),
+                            body.get("track"),
+                            body.get("path"),
+                        )
+                        self._json(200, result)
+                    elif path == "/api/workspace":
+                        ident = body.get("id", "")
+                        folder = service.workspace.create_project(ident, body.get("track"))
+                        self._json(200, {"path": str(folder), "unit": service.workspace.unit_view(ident, body.get("track"))})
+                    elif path == "/api/project/open":
+                        self._json(200, service.workspace.open_project_folder(body.get("id", ""), body.get("track")))
+                    elif path == "/api/new-attempt":
+                        self._json(200, service.workspace.new_attempt(body.get("id", ""), body.get("track"),
+                                                                      body.get("path"), body.get("content")))
+                    elif path == "/api/jobs":
+                        try:
+                            result = service.jobs.start(body.get("kind", "run"), body.get("id", ""),
+                                                        body.get("track") or service.workspace.load_progress()["track"],
+                                                        task_id=body.get("task_id"), device=body.get("device"),
+                                                        answers=body.get("answers"))
+                            self._json(202, result)
+                        except LearningError as exc:
+                            self._json(409, {"error": str(exc)})
+                    elif path.startswith("/api/jobs/") and path.endswith("/cancel"):
+                        job_id = path.split("/")[3]
+                        self._json(200, service.jobs.cancel(job_id))
+                    elif path.startswith("/api/jobs/") and path.endswith("/input"):
+                        job_id = path.split("/")[3]
+                        self._json(200, service.jobs.input(job_id, str(body.get("value", ""))))
+                    elif path == "/api/check":
+                        unit_id = body.get("id")
+                        track = body.get("track") or service.workspace.load_progress()["track"]
+                        job = service.jobs.start("check", unit_id or "", track,
+                                                 task_id=body.get("task_id"), device=body.get("device"),
+                                                 answers=body.get("answers"))
+                        while job.get("state") in {"queued", "running"}:
+                            time.sleep(0.05)
+                            job = service.jobs.get(job["job_id"])
+                        result = job.get("result") or {
+                            "ok": False, "status": 2, "detail": job.get("detail", "Проверка завершилась без результата."),
+                            "unit_id": job.get("unit_id"), "track": job.get("track"),
+                            "attempt_id": job.get("attempt_id"), "phase": job.get("phase"),
+                        }
+                        self._json(200, result)
+                    elif path == "/api/hint":
+                        self._json(200, service.workspace.reveal_hint(body.get("id"), body.get("track")))
+                    elif path == "/api/track":
+                        self._json(200, service.workspace.set_track(body.get("track", "operator")))
+                    elif path == "/api/run":
+                        job = service.jobs.start("run", body.get("id", ""),
+                                                 body.get("track") or service.workspace.load_progress()["track"])
+                        self._json(202, job)
+                    elif path == "/api/stop":
+                        self._json(200, service.jobs.cancel_active())
+                    elif path == "/api/open":
+                        self._json(200, service.workspace.open_external_file(body.get("id", ""),
+                                                                              body.get("track"), body.get("path")))
+                    else:
+                        self._json(404, {"error": "not found"})
+                except LearningConflict as exc:
+                    self._json(409, {"error": str(exc), "path": exc.path,
+                                     "expected_sha256": exc.expected_sha256,
+                                     "current_sha256": exc.current_sha256,
+                                     "disk_content": exc.disk_content})
+                except LearningError as exc:
+                    self._json(400, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._json(500, {"error": str(exc)})
+
+        return Handler
+
+    def shutdown_server(self) -> None:
+        """Cancel the active execution and stop serve_forever from a worker thread."""
+        try:
+            self.jobs.cancel_active()
+        finally:
+            server = self.httpd
+            if server is not None:
+                server.shutdown()
+
+
+def start_learning_ui(
+    workspace: LearningWorkspace,
+    *,
+    port: int = 8765,
+    open_browser: bool = True,
+    bind: str = "127.0.0.1",
+    launcher_ready: bool = False,
+    readiness_stream: TextIO | None = None,
+) -> None:
+    service = LearningService(workspace)
+    handler = service.handler()
+    httpd = ThreadingHTTPServer((bind, port), handler)
+    service.httpd = httpd
+    httpd.daemon_threads = True
+    _, actual_port = httpd.server_address[:2]
+    httpd.expected_host = bind  # type: ignore[attr-defined]
+    httpd.origin = f"http://{bind}"  # type: ignore[attr-defined]
+    url = f"http://{bind}:{actual_port}/"
+    if launcher_ready:
+        payload = {"protocol": 1, "url": url, "token": service.token,
+                   "instance_id": service.instance_id, "pid": os.getpid()}
+        print("SMARTRAIN_LEARN_READY\t" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+              file=readiness_stream or sys.__stdout__, flush=True)
+    else:
+        print(f"SmarTrain learn UI: {url}")
+        print("Stop with Ctrl+C")
+    if open_browser:
+        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        if not launcher_ready:
+            print("\nStopped.")
+    finally:
+        try:
+            service.jobs.cancel_active()
+        except Exception as exc:  # noqa: BLE001
+            print(f"Не удалось корректно остановить задание: {exc}", file=sys.stderr)
+        httpd.server_close()

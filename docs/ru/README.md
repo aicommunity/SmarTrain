@@ -4,12 +4,34 @@
 
 CLI-набор для подготовки YOLO-датасетов, обучения моделей, исполнения очередей и анализа прогонов.
 
+## Установка на Windows
+
+Для Windows 10 22H2 и Windows 11 x64 доступен установщик [в последнем выпуске GitHub](https://github.com/aicommunity/SmarTrain/releases/latest).
+В комплект входят CLI, локальный курс Learn и документация в HTML/PDF.
+
+- **Full** устанавливает систему без сети и предлагает выбрать CPU или поддерживаемый профиль NVIDIA CUDA. Чтобы получить установщик и все его части в одну папку, выполните `gh release download --repo aicommunity/SmarTrain --dir SmarTrain-full`, затем запустите `SmarTrainSetup-<версия>-x64-full.exe`. Одного EXE недостаточно: рядом должны лежать файлы частей комплекта.
+- **Lite** во время установки загружает только выбранный профиль и может использовать проверенный кэш или локальную папку Full.
+- Можно установить переносимый CPython 3.13 либо создать изолированное окружение с уже установленным CPython 3.13. CUDA требует совместимой видеокарты NVIDIA и драйвера; установщик не ставит видеодрайвер или CUDA Toolkit. На AMD и Intel доступен CPU.
+- В меню «Пуск» создаются ярлыки SmarTrain, обучения и документации. Рабочая папка и Learn хранятся в `Документы\SmarTrain` текущего пользователя и сохраняются при обновлении и удалении программы.
+
+Памятка по курсу: [первый запуск Learn](learn/first-run.md).
+
+## Установка из PyPI в Linux
+
+Комплектный установщик предназначен только для Windows. В Linux используйте Python-пакет:
+
+```bash
+python3 -m pip install smartrain
+smartrain --help
+smartrain learn ui
+```
+
 ## Быстрый старт
 
 Требования: Python `3.10+`.
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/aicommunity/SmarTrain.git
 cd smart-train
 pip install -e .
 ```
@@ -28,6 +50,7 @@ smartrain train --data 2026-01-01_12-00-00-merged -y
 - Единая точка входа: `smartrain` (модуль `smartrain.cli`).
 - Модель единого рабочего каталога: `raw_data/`, `datasets/`, `runs/`, `analytics/`, `models/`, `inference/`, `tmp/`.
 - Поддержка конвейера: `scan -> merge -> train -> analyze`.
+- Офлайн-курс Learn: 17 уроков, маршруты «Оператор» и «Инженер», теория с иллюстрациями, локальный браузерный редактор и проверки.
 - Отдельные инструменты: `queue`, `registry`, `dataset` (`report`, `rename`, `convert`), `model`, `normalize-data-yaml`, `migrate`, `migrate-models`, `clearml-upload`, `plot`, `sahi`, `heatmap`, `orient`, `rotate`, `vis`, `deps`.
 
 ## Принцип работы

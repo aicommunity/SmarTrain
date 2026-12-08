@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import json
+import re
+import threading
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from smartrain.services.learn.http_service import LearningService
+from smartrain.services.learn.workspace import LearningWorkspace
+
+pytestmark = pytest.mark.learn_ui
+
+
+def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
+    playwright_api = pytest.importorskip("playwright.sync_api", reason="install the ui-test extra")
+    PlaywrightError = playwright_api.Error
+    expect = playwright_api.expect
+    sync_playwright = playwright_api.sync_playwright
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server.expected_host = "127.0.0.1"
+    server.origin = "http://127.0.0.1"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    errors: list[str] = []
+    try:
+        with sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch(headless=True)
+            except PlaywrightError as exc:
+                pytest.skip(f"Playwright browser is not installed: {exc}")
+            page = browser.new_page(viewport={"width": 1440, "height": 1000})
+            page.set_default_timeout(10000)
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(f"http://127.0.0.1:{server.server_address[1]}/", wait_until="networkidle")
+
+            page.locator('[data-id="ml_01_neural_networks"]').click()
+            page.locator('input[name="training"][value="a"]').check()
+            page.locator('input[name="inference"][value="a"]').check()
+            page.locator("#btn-check-quiz").click()
+            expect(page.locator("#job-state")).to_contain_text("passed", timeout=10000)
+            expect(page.locator("#phase-badge")).to_have_text("Новый вариант", timeout=10000)
+            page.locator('input[name="confidence"][value="b"]').check()
+            page.locator("#btn-check-quiz").click()
+            expect(page.locator("#job-state")).to_contain_text("passed", timeout=10000)
+
+            page.locator('[data-id="ult_01_dataset"]').click()
+            expect(page.locator("#workbench")).to_be_visible()
+            expect(page.locator("#file-select")).to_have_value("dataset/data.yaml")
+            source = page.locator("#editor").input_value()
+            corrected = source.replace("REPLACE_ME", ".").replace("broken/images", "val/images")
+            page.locator("#editor").fill(corrected)
+            with page.expect_response(lambda response: response.url.endswith("/api/jobs") and response.request.method == "POST") as run_response:
+                page.locator("#btn-run").click()
+            assert run_response.value.status == 202, run_response.value.text()
+            expect(page.locator("#log")).to_contain_text("DATASET_OK", timeout=10000)
+            page.locator("#btn-check").click()
+            expect(page.locator("#job-state")).to_contain_text("passed", timeout=10000)
+            expect(page.locator("#phase-badge")).to_have_text("Новый вариант", timeout=10000)
+            page.locator('[data-result-tab="files"]').click()
+            expect(page.locator("#file-list")).to_contain_text("dataset/data.yaml", timeout=10000)
+            image_row = page.locator("#file-list li").filter(has_text="dataset/train/images").first
+            image_row.locator("button").click()
+            expect(page.locator("#image-list img")).to_have_count(1, timeout=10000)
+
+            page.locator('[data-id="ml_01_neural_networks"]').click()
+            page.locator("#hints-card summary").click()
+            page.locator("#btn-hint").click()
+            expect(page.locator("#hint-count")).to_have_text("1 / 3")
+            page.reload(wait_until="networkidle")
+            page.locator('[data-id="ml_01_neural_networks"]').click()
+            page.locator("#hints-card summary").click()
+            expect(page.locator("#hint-count")).to_have_text("1 / 3")
+
+            page.locator('[data-id="ult_01_dataset"]').click()
+            expect(page.locator("#workbench")).to_be_visible()
+            page.locator("#editor").fill(page.locator("#editor").input_value() + "\n# browser draft")
+            expect(page.locator("#save-state")).to_have_text("Есть изменения")
+            disk_path = workspace.project_dir("ult_01_dataset", "operator") / "dataset" / "data.yaml"
+            disk_path.write_text(disk_path.read_text(encoding="utf-8") + "# external edit\n", encoding="utf-8")
+            with page.expect_response("**/api/code/save") as save_response:
+                page.locator("#btn-save").click()
+            assert save_response.value.status == 409, save_response.value.text()
+            expect(page.locator("#conflict-panel")).to_be_visible()
+            page.locator("#btn-branch-draft").click()
+            expect(page.locator("#editor")).to_have_value(re.compile("browser draft"))
+            page.locator("#editor").focus()
+            page.keyboard.press("Control+End")
+            page.keyboard.press("Tab")
+            expect(page.locator("#editor")).to_have_value(re.compile(r"    $"))
+            page.keyboard.press("Control+s")
+            expect(page.locator("#save-state")).to_have_text("Сохранено")
+
+            for width in (390, 960, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                page.wait_for_timeout(100)
+                document_width = page.locator("html").evaluate("element => element.scrollWidth")
+                assert document_width <= width + 1
+            assert not errors, "browser errors: " + "; ".join(errors)
+            artifact_dir = Path(__file__).resolve().parents[1] / "verification-artifacts" / "learn-browser-smoke"
+            artifact_dir.mkdir(parents=True, exist_ok=True)
+            screenshot_path = artifact_dir / "learner-workbench.png"
+            page.screenshot(path=str(screenshot_path), full_page=True)
+            (artifact_dir / "summary.json").write_text(json.dumps({
+                "status": "passed",
+                "scenarios": ["quiz", "dataset edit/run/check", "hints reload", "save conflict branch", "keyboard", "responsive widths"],
+                "viewport_widths": [390, 960, 1440],
+                "page_errors": errors,
+                "screenshot": screenshot_path.name,
+            }, ensure_ascii=False, indent=2), encoding="utf-8")
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    Версия из последнего тега git перед каждой сборкой (аналог add_custom_target(... ALL) в CMake):
+    installer/build/version.py пишет obj\...\Version.g.cs с константами и атрибутами сборки.
+  -->
+  <Target Name="GenerateVersion" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <VersionFile>$(IntermediateOutputPath)Version.g.cs</VersionFile>
+    </PropertyGroup>
+    <Exec Command="&quot;$(PythonExe)&quot; &quot;$(VersionScript)&quot; --cs &quot;$(VersionFile)&quot;"
+          EnvironmentVariables="PYTHONIOENCODING=utf-8" StandardOutputImportance="high" />
+    <ItemGroup>
+      <Compile Include="$(VersionFile)" />
+      <FileWrites Include="$(VersionFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,36 @@
+# Exact artifacts for the Windows x64 CPython 3.13 distribution. Every downloaded byte is hashed.
+[product]
+name = "SmarTrain"
+python_version = "3.13.18"
+python_abi = "cp313"
+architecture = "win-x64"
+
+[release]
+mirror_base = "https://github.com/aicommunity/SmarTrain/releases/download/{version}/"
+page = "https://github.com/aicommunity/SmarTrain/releases"
+full_installer = "SmarTrainSetup-{version}-x64-full.exe"
+lite_installer = "SmarTrainSetup-{version}-x64-lite.exe"
+part_limit_bytes = 536870912
+
+[python]
+version = "3.13.18"
+tag = "cp313"
+file = "cpython-3.13.18+20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
+sha256 = "f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10"
+size = 48616498
+
+[model_yolo11n]
+name = "yolo11n.pt"
+version = "ultralytics-assets-v8.3.0"
+file = "yolo11n.pt"
+url = "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt"
+sha256 = "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
+size = 5613764
+
+[vcredist]
+version = "14.44.35211.0"
+file = "vc_redist.x64.exe"
+url = "https://download.visualstudio.microsoft.com/download/pr/e9604e21-4b79-4096-a4b3-1b63d4b55b4d/CC0FF0EB1DC3F5188AE6300FAEF32BF5BEEBA4BDD6E8E445A9184072096B713B/VC_redist.x64.exe"
+sha256 = "cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b"
+size = 25635768

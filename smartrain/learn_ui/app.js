@@ -1,0 +1,493 @@
+(() => {
+"use strict";
+
+// Adapted UI workflow patterns from VirtualComputer; see THIRD_PARTY_NOTICES.md.
+
+  const token = document.querySelector('meta[name="st-token"]').content;
+  const $ = (id) => document.getElementById(id);
+  const unitsEl = $("units"), titleEl = $("unit-title"), introEl = $("unit-intro"), mdEl = $("markdown");
+  const assignmentEl = $("assignment"), quizEl = $("quiz"), editor = $("editor"), feedback = $("feedback");
+  const logEl = $("log"), trackInputs = Array.from(document.querySelectorAll('input[name="track"]'));
+  const lineNumbers = $("line-numbers");
+  let activeTrack = "operator", currentId = null, currentUnit = null, currentPath = "";
+  let editorBaseline = "", codeMeta = { sha256: "", editable: false, path: "" }, activeJob = null;
+  let loadSequence = 0, pollTimer = null, currentConflict = null, imageUrls = [];
+
+  async function api(path, opts = {}) {
+    const headers = Object.assign({ "X-ST-Token": token }, opts.headers || {});
+    if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+    const response = await fetch(path, Object.assign({}, opts, { headers }));
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(data.error || response.statusText || "Ошибка запроса");
+      error.status = response.status;
+      error.data = data;
+      throw error;
+    }
+    return data;
+  }
+
+  function setFeedback(text, isError = false) {
+    feedback.textContent = text || "";
+    feedback.className = `feedback${isError ? " error" : ""}`;
+  }
+
+  function setSaveState(value) {
+    const state = $("save-state");
+    state.textContent = value;
+    state.className = `save-state${value === "Есть изменения" ? " dirty" : value === "Сохранено" ? " saved" : ""}`;
+  }
+
+  function selectTrack(track) { trackInputs.forEach((input) => { input.checked = input.value === track; }); }
+  function routeProgress(progress, track = activeTrack) {
+    return (progress.tracks && progress.tracks[track]) || (track === progress.track ? progress : {});
+  }
+
+  const categoryNames = { foundations: "Основы", ultralytics: "Ultralytics YOLO", smartrain: "SmarTrain", lab: "Лабораторные", project: "Итоговый проект" };
+  async function refreshCatalog() {
+    const [data, progress] = await Promise.all([
+      api(`/api/catalog?track=${encodeURIComponent(activeTrack)}`), api("/api/progress"),
+    ]);
+    const route = routeProgress(progress);
+    const mastered = new Set(route.mastered || []), completed = new Set(route.completed || []);
+    $("progress-count").textContent = `${mastered.size} / ${data.units.length} освоено`;
+    unitsEl.replaceChildren();
+    const groups = new Map();
+    data.units.forEach((unit) => {
+      if (!groups.has(unit.category)) groups.set(unit.category, []);
+      groups.get(unit.category).push(unit);
+    });
+    groups.forEach((units, category) => {
+      const section = document.createElement("section"); section.className = "unit-group";
+      const heading = document.createElement("h3"); heading.textContent = categoryNames[category] || category; section.append(heading);
+      const list = document.createElement("div"); list.className = "unit-list";
+      units.forEach((unit) => {
+        const button = document.createElement("button"); button.type = "button"; button.dataset.id = unit.id;
+        if (unit.id === currentId) button.classList.add("active");
+        const status = unit.needs_recheck ? "Решение изменено после проверки" : mastered.has(unit.id) ? "Навык подтверждён" : completed.has(unit.id) ? "Практика пройдена" : "";
+        const title = document.createElement("strong"); title.textContent = unit.title;
+        const meta = document.createElement("span"); meta.className = "meta";
+        meta.textContent = [unit.id, status].filter(Boolean).join(" · "); button.append(title, meta);
+        button.addEventListener("click", () => navigateToUnit(unit.id).catch(showError)); list.append(button);
+      });
+      section.append(list); unitsEl.append(section);
+    });
+    return { units: data.units, progress };
+  }
+
+  function selectRouteSections(markdown, track) {
+    const routeName = track === "engineer" ? "инженера" : "оператора";
+    let activeRoute = null; const selected = [];
+    for (const line of String(markdown || "").split(/\r?\n/)) {
+      const heading = line.match(/^##\s+Маршрут\s+(оператора|инженера)\s*$/i);
+      if (heading) { activeRoute = heading[1].toLowerCase(); continue; }
+      if (/^##\s+/.test(line)) activeRoute = null;
+      if (!activeRoute || activeRoute === routeName) selected.push(line);
+    }
+    return selected.join("\n");
+  }
+
+  function appendInline(parent, source) {
+    const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\(([^)]+)\)/g;
+    let offset = 0, match;
+    while ((match = pattern.exec(source)) !== null) {
+      if (match.index > offset) parent.append(document.createTextNode(source.slice(offset, match.index)));
+      if (match[1]) { const node = document.createElement("code"); node.textContent = match[1]; parent.append(node); }
+      else if (match[2]) { const node = document.createElement("strong"); node.textContent = match[2]; parent.append(node); }
+      else if (match[3]) { const node = document.createElement("em"); node.textContent = match[3]; parent.append(node); }
+      else if (match[4]) {
+        const node = document.createElement("a"); node.textContent = match[4]; const href = match[5].trim();
+        if (/^(https?:\/\/|mailto:)/i.test(href)) { node.href = href; if (/^https?:\/\//i.test(href)) { node.target = "_blank"; node.rel = "noopener noreferrer"; } }
+        parent.append(node);
+      }
+      offset = pattern.lastIndex;
+    }
+    if (offset < source.length) parent.append(document.createTextNode(source.slice(offset)));
+  }
+
+  function assetUrl(relative) {
+    const parts = relative.replace(/\\/g, "/").split("/");
+    if (parts.some((part) => !part || part === "." || part === "..") || parts[0] !== "illustrations") return null;
+    return `/course-assets/${parts.map(encodeURIComponent).join("/")}`;
+  }
+  function isBlockStart(line) {
+    return /^#{1,3}\s+/.test(line) || /^```/.test(line) || /^\s*[-*+]\s+/.test(line) || /^\s*\d+[.)]\s+/.test(line) || /^!\[[^\]]*\]\([^)]+\)\s*$/.test(line);
+  }
+  function renderMarkdown(target, markdown) {
+    const lines = String(markdown || "").split(/\r?\n/); target.replaceChildren(); let index = 0;
+    while (index < lines.length) {
+      const line = lines[index]; if (!line.trim()) { index += 1; continue; }
+      const fence = line.match(/^```\s*([\w+-]*)/);
+      if (fence) {
+        index += 1; const content = [];
+        while (index < lines.length && !/^```\s*$/.test(lines[index])) content.push(lines[index++]);
+        if (index < lines.length) index += 1;
+        const pre = document.createElement("pre"), code = document.createElement("code");
+        if (fence[1]) code.dataset.language = fence[1]; code.textContent = content.join("\n"); pre.append(code); target.append(pre); continue;
+      }
+      const heading = line.match(/^(#{1,3})\s+(.+)$/);
+      if (heading) { const node = document.createElement(`h${heading[1].length}`); appendInline(node, heading[2]); target.append(node); index += 1; continue; }
+      const image = line.match(/^!\[([^\]]*)\]\(([^)]+)\)\s*$/);
+      if (image) {
+        const figure = document.createElement("figure"), img = document.createElement("img"), src = assetUrl(image[2].trim());
+        img.alt = image[1] || "Иллюстрация к уроку"; if (src) img.src = src;
+        figure.append(img); if (image[1]) { const caption = document.createElement("figcaption"); caption.textContent = image[1]; figure.append(caption); }
+        target.append(figure); index += 1; continue;
+      }
+      const first = line.match(/^\s*([-*+]|\d+[.)])\s+(.+)$/);
+      if (first) {
+        const ordered = /^\d/.test(first[1]), list = document.createElement(ordered ? "ol" : "ul");
+        while (index < lines.length) { const item = lines[index].match(/^\s*([-*+]|\d+[.)])\s+(.+)$/); if (!item || /^\d/.test(item[1]) !== ordered) break; const li = document.createElement("li"); appendInline(li, item[2]); list.append(li); index += 1; }
+        target.append(list); continue;
+      }
+      const p = document.createElement("p"), block = [];
+      while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index])) block.push(lines[index++]);
+      if (!block.length) block.push(lines[index++]); appendInline(p, block.join("\n")); target.append(p);
+    }
+  }
+
+  function renderHints(unit) {
+    const list = $("hints-list"); list.replaceChildren();
+    (unit.hints || []).forEach((hint) => { const li = document.createElement("li"); li.textContent = hint; list.append(li); });
+    $("hint-count").textContent = `${unit.hints_revealed} / ${unit.hints_total}`;
+    $("btn-hint").disabled = unit.hints_revealed >= unit.hints_total;
+    $("btn-hint").textContent = unit.hints_revealed >= unit.hints_total ? "Все подсказки показаны" : "Показать следующую подсказку";
+    $("hints-card").hidden = !unit.hints_total;
+  }
+
+  function renderQuiz(unit) {
+    quizEl.replaceChildren(); quizEl.hidden = unit.interaction !== "quiz";
+    if (unit.interaction !== "quiz") return;
+    (unit.quiz_questions || []).forEach((question, index) => {
+      const fieldset = document.createElement("fieldset"); fieldset.className = "quiz-question";
+      const legend = document.createElement("legend"); legend.textContent = `${index + 1}. ${question.prompt}`; fieldset.append(legend);
+      (question.options || []).forEach((option) => {
+        const label = document.createElement("label"); label.className = "quiz-option";
+        const input = document.createElement("input"); input.type = "radio"; input.name = question.id; input.value = option.id;
+        const text = document.createElement("span"); text.textContent = option.text; label.append(input, text); fieldset.append(label);
+      });
+      quizEl.append(fieldset);
+    });
+  }
+
+  function renderEditorLines() {
+    const count = Math.max(1, editor.value.split("\n").length);
+    lineNumbers.textContent = Array.from({ length: count }, (_, i) => String(i + 1)).join("\n");
+    lineNumbers.scrollTop = editor.scrollTop;
+  }
+  function isDirty() { return Boolean(codeMeta.editable && editor.value !== editorBaseline); }
+  function phaseLabel(unit, dirty = false) {
+    if (dirty || unit.needs_recheck) return "Нужна повторная проверка";
+    if (unit.mastered) return "Навык подтверждён";
+    if (unit.phase === "transfer") return "Новый вариант";
+    return unit.completed ? "Практика пройдена" : "Практика";
+  }
+  function updateDirty() {
+    setSaveState(isDirty() ? "Есть изменения" : codeMeta.editable ? "Сохранено" : "Без редактора");
+    if (currentUnit) $("phase-badge").textContent = phaseLabel(currentUnit, isDirty());
+  }
+
+  async function loadCode(path = null) {
+    const query = new URLSearchParams({ id: currentId, track: activeTrack }); if (path) query.set("path", path);
+    const code = await api(`/api/code?${query}`); codeMeta = code; currentPath = code.relative_path || "";
+    editor.value = code.content || ""; editorBaseline = editor.value; editor.readOnly = !code.editable;
+    $("project-path").textContent = code.path || currentUnit.project_dir || "";
+    const select = $("file-select"); select.replaceChildren();
+    (code.files || []).filter((item) => item.editable).forEach((item) => {
+      const option = document.createElement("option"); option.value = item.path; option.textContent = item.path;
+      option.selected = item.path === currentPath; select.append(option);
+    });
+    $("file-select").disabled = select.options.length < 2; renderEditorLines(); updateDirty();
+  }
+
+  async function openUnit(id, track = activeTrack) {
+    const sequence = ++loadSequence;
+    currentId = id; currentPath = ""; currentConflict = null; $("conflict-panel").hidden = true;
+    await api("/api/workspace", { method: "POST", body: JSON.stringify({ id, track }) });
+    const unit = await api(`/api/unit?id=${encodeURIComponent(id)}&track=${encodeURIComponent(track)}`);
+    if (sequence !== loadSequence) return;
+    currentUnit = unit;
+    titleEl.textContent = unit.title; introEl.textContent = unit.intro || unit.objective || "";
+    $("unit-meta").textContent = `${categoryNames[unit.category] || unit.category} · ${unit.duration_minutes || ""} мин.`;
+    $("phase-badge").textContent = phaseLabel(unit);
+    $("task-title").textContent = unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
+    renderMarkdown(mdEl, selectRouteSections(unit.markdown, track));
+    assignmentEl.textContent = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
+    renderHints(unit); renderQuiz(unit);
+    const quiz = unit.interaction === "quiz";
+    $("workbench").hidden = quiz;
+    $("quiz-actions").hidden = !quiz;
+    $("btn-run").hidden = quiz || unit.project.run.kind === "none";
+    $("btn-check").textContent = "Проверить задание";
+    $("btn-hint").hidden = quiz && !unit.hints_total;
+    $("first-step").textContent = unit.first_step || "";
+    $("result-location").textContent = unit.result_location || "";
+    if (quiz) { editor.value = ""; editorBaseline = ""; codeMeta = { editable: false, sha256: "", path: "" }; }
+    else await loadCode();
+    setFeedback(unit.phase === "transfer" ? "Практика пройдена. Подтвердите навык на новом варианте." : "Начните с текущего задания.");
+    await refreshCatalog();
+    titleEl.setAttribute("tabindex", "-1"); titleEl.focus({ preventScroll: true });
+    document.querySelector("#lesson").scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  async function saveCode({ allowConflict = false } = {}) {
+    if (!currentId || !codeMeta.editable || !isDirty()) return true;
+    setSaveState("Сохранение…");
+    try {
+      const saved = await api("/api/code/save", { method: "POST", body: JSON.stringify({
+        id: currentId, track: activeTrack, path: currentPath, content: editor.value, expected_sha256: codeMeta.sha256,
+      }) });
+      codeMeta = Object.assign({}, codeMeta, saved); editorBaseline = editor.value;
+      $("conflict-panel").hidden = true; currentConflict = null; updateDirty();
+      try {
+        currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
+        $("phase-badge").textContent = phaseLabel(currentUnit);
+        await refreshCatalog();
+      } catch (_) { /* The save is committed; status refresh can happen on the next action. */ }
+      return true;
+    } catch (error) {
+      if (error.status === 409) {
+        currentConflict = error.data; $("conflict-panel").hidden = false;
+        $("conflict-message").textContent = `На диске сохранена другая версия файла «${error.data.path}». Черновик в редакторе оставлен без изменений.`;
+        setSaveState("Конфликт сохранения");
+        if (allowConflict) return false;
+      }
+      throw error;
+    }
+  }
+
+  async function refreshCleanFile() {
+    if (!codeMeta.editable || isDirty()) return;
+    const latest = await api(`/api/code?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}&path=${encodeURIComponent(currentPath)}`);
+    if (latest.sha256 !== codeMeta.sha256) {
+      codeMeta = latest; editor.value = latest.content; editorBaseline = latest.content; renderEditorLines(); updateDirty();
+      setFeedback("Файл изменился извне. Перед действием загружена актуальная версия.");
+    }
+  }
+
+  async function prepareAction() {
+    if (!await saveCode({ allowConflict: true })) return false;
+    await refreshCleanFile();
+    return true;
+  }
+
+  async function navigateToUnit(id) {
+    if (id === currentId) return;
+    if (!await prepareAction()) return;
+    await openUnit(id, activeTrack);
+  }
+
+  async function switchTrack(nextTrack) {
+    if (nextTrack === activeTrack) return;
+    const previousTrack = activeTrack;
+    try {
+      if (!await prepareAction()) { selectTrack(previousTrack); return; }
+      const progress = await api("/api/track", { method: "POST", body: JSON.stringify({ track: nextTrack }) });
+      activeTrack = nextTrack; selectTrack(activeTrack);
+      const catalog = await refreshCatalog(), available = new Set(catalog.units.map((unit) => unit.id));
+      const savedCurrent = (routeProgress(progress, nextTrack) || {}).current_unit;
+      const target = currentId && available.has(currentId) ? currentId : savedCurrent && available.has(savedCurrent) ? savedCurrent : (catalog.units[0] && catalog.units[0].id);
+      if (target) await openUnit(target, nextTrack);
+    } catch (error) {
+      activeTrack = previousTrack; selectTrack(previousTrack); showError(error);
+    }
+  }
+
+  function quizAnswers() {
+    const answers = {};
+    quizEl.querySelectorAll("fieldset.quiz-question").forEach((fieldset) => {
+      const selected = fieldset.querySelector("input:checked");
+      if (selected) answers[selected.name] = selected.value;
+    });
+    return answers;
+  }
+
+  async function startJob(kind) {
+    if (!currentId) return;
+    if (!await prepareAction()) return;
+    setFeedback(kind === "check" ? "Проверка запущена…" : "Программа запускается…");
+    const body = { kind, id: currentId, track: activeTrack };
+    if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(); }
+    const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+    activeJob = job.job_id; localStorage.setItem("smartrain-learn-active-job", activeJob);
+    renderJob(job); showResultTab("output"); pollJob(activeJob);
+  }
+
+  function renderJob(job) {
+    $("job-state").textContent = `${job.state}${job.phase ? ` · ${job.phase}` : ""}`;
+    $("job-context").textContent = [job.unit_id, job.track, job.attempt_id, job.job_id].filter(Boolean).join(" · ");
+    const started = Number(job.started_at || job.created_at || 0), finished = Number(job.finished_at || Date.now() / 1000);
+    const seconds = started ? Math.max(0, Math.round(finished - started)) : null;
+    const exitCode = job.exit_code ?? (job.result && job.result.exit_code);
+    const device = (job.result && job.result.device) || job.device || "не задано";
+    $("job-meta").textContent = [
+      `${job.kind === "check" ? "Проверка" : "Команда"}: ${(job.command || []).join(" ") || "—"}`,
+      `Устройство: ${device}`,
+      seconds === null ? "Время: —" : `Время: ${seconds} с`,
+      exitCode === null || exitCode === undefined ? "Код завершения: —" : `Код завершения: ${exitCode}`,
+      job.log_truncated ? "Журнал сокращён" : "",
+    ].filter(Boolean).join(" · ");
+    logEl.textContent = job.log || (job.detail || "Ожидание вывода…");
+    $("stdin-form").hidden = !(job.kind === "run" && job.state === "running");
+    if (job.result && job.result.diagnostics) renderDiagnostics(job.result.diagnostics);
+  }
+
+  function renderDiagnostics(items) {
+    const old = quizEl.querySelectorAll(".quiz-feedback"); old.forEach((node) => node.remove());
+    items.forEach((item) => {
+      if (item.question_id) {
+        const question = quizEl.querySelector(`input[name="${CSS.escape(item.question_id)}"]`)?.closest("fieldset");
+        if (question) {
+          const note = document.createElement("p");
+          note.className = "quiz-feedback";
+          note.textContent = `${item.message || "Проверьте ответ."} Правильный вариант: ${item.expected_text || ""} ${item.explanation || ""}`;
+          question.append(note);
+        }
+      }
+    });
+  }
+
+  function pollJob(jobId) {
+    if (pollTimer) clearTimeout(pollTimer);
+    async function poll() {
+      try {
+        const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`); renderJob(job);
+        if (["queued", "running"].includes(job.state)) { pollTimer = setTimeout(poll, 400); return; }
+        pollTimer = null; localStorage.removeItem("smartrain-learn-active-job");
+        const result = job.result || {};
+        setFeedback(job.state === "passed" ? (result.success || result.detail || "Задание пройдено") : (job.detail || result.detail || `Итог: ${job.state}`), !["passed", "skipped"].includes(job.state));
+        if (job.kind === "check") {
+          await refreshCatalog();
+          if (job.state === "passed" && job.unit_id === currentId && job.track === activeTrack) await openUnit(currentId, activeTrack);
+        }
+        await refreshResultFiles(jobId);
+      } catch (error) {
+        $("job-state").textContent = "Переподключение";
+        setFeedback(`Сервис недоступен: ${error.message}. Если сервис перезапускался, обновите вкладку.`, true);
+        pollTimer = setTimeout(poll, 1500);
+      }
+    }
+    poll();
+  }
+
+  async function refreshResultFiles(jobId) {
+    try {
+      const data = await api(`/api/results/${encodeURIComponent(jobId)}/files`);
+      renderArtifactList(data.files || [], jobId);
+    } catch (_) {
+      $("file-list").replaceChildren(); $("image-list").replaceChildren(); $("metric-preview").textContent = "Для этого задания пока нет файловых результатов.";
+    }
+  }
+
+  function showResultTab(name) {
+    document.querySelectorAll("[data-result-tab]").forEach((button) => button.classList.toggle("active", button.dataset.resultTab === name));
+    document.querySelectorAll(".result-pane").forEach((pane) => { pane.hidden = pane.id !== `result-${name}`; });
+  }
+
+  function renderArtifactList(files, jobId) {
+    const list = $("file-list"), images = $("image-list"); list.replaceChildren(); images.replaceChildren(); $("file-preview").replaceChildren();
+    imageUrls.forEach((url) => URL.revokeObjectURL(url)); imageUrls = [];
+    const metrics = files.filter((item) => item.kind === "table" || /\.(json|ya?ml)$/i.test(item.path));
+    files.forEach((file) => {
+      const li = document.createElement("li"), name = document.createElement("span"); name.textContent = `${file.path} · ${formatSize(file.size)}`; li.append(name);
+      const button = document.createElement("button"); button.type = "button"; button.className = "secondary"; button.textContent = file.kind === "model" ? "Сведения" : "Открыть";
+      button.addEventListener("click", () => {
+        const tab = file.kind === "image" ? "images" : metrics.includes(file) ? "metrics" : "files";
+        showResultTab(tab); viewResultFile(jobId, file.path, file.kind).catch(showError);
+      }); li.append(button); list.append(li);
+    });
+    if (!files.length) { const li = document.createElement("li"); li.textContent = "Файлы появятся после запуска или проверки."; list.append(li); }
+    $("metric-preview").textContent = metrics.length ? "Выберите таблицу или файл метрик во вкладке «Файлы»." : "Метрики появятся после запуска соответствующего урока.";
+  }
+
+  function formatSize(size) { return size < 1024 ? `${size} Б` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} КиБ` : `${(size / 1024 / 1024).toFixed(1)} МиБ`; }
+  async function viewResultFile(jobId, relative, kind) {
+    const response = await fetch(`/api/results/${encodeURIComponent(jobId)}/file?path=${encodeURIComponent(relative)}`, { headers: { "X-ST-Token": token } });
+    const type = response.headers.get("Content-Type") || "";
+    if (!response.ok) { const error = await response.json().catch(() => ({})); throw new Error(error.error || "Не удалось прочитать файл"); }
+    if (type.startsWith("image/")) {
+      const blob = await response.blob(), url = URL.createObjectURL(blob); imageUrls.push(url);
+      const figure = document.createElement("figure"), img = document.createElement("img"), caption = document.createElement("figcaption");
+      img.src = url; img.alt = relative; caption.textContent = relative; figure.append(img, caption); $("image-list").append(figure); return;
+    }
+    const data = await response.json();
+      if (data.text !== undefined) {
+      if (kind === "table" || relative.toLowerCase().endsWith(".csv")) renderCsv($("metric-preview"), data.text, data.truncated);
+      else {
+        const pre = document.createElement("pre"); pre.className = "log"; pre.textContent = data.text + (data.truncated ? "\n…файл сокращён до 512 КиБ" : "");
+        const target = /\.(json|ya?ml)$/i.test(relative) ? $("metric-preview") : $("file-preview"); target.replaceChildren(pre);
+      }
+    } else {
+      const p = document.createElement("p"); p.textContent = `${relative}: ${data.message || "предпросмотр недоступен"} (${formatSize(data.size || 0)})`;
+      const target = kind === "model" ? $("metric-preview") : $("file-preview"); target.replaceChildren(p);
+    }
+  }
+
+  function parseCsvLine(line) {
+    const cells = []; let cell = "", quoted = false;
+    for (let i = 0; i < line.length; i += 1) { const ch = line[i]; if (ch === '"' && line[i + 1] === '"' && quoted) { cell += '"'; i += 1; } else if (ch === '"') quoted = !quoted; else if (ch === "," && !quoted) { cells.push(cell); cell = ""; } else cell += ch; }
+    cells.push(cell); return cells;
+  }
+  function renderCsv(target, source, truncated) {
+    const rows = source.split(/\r?\n/).filter(Boolean).map(parseCsvLine); target.replaceChildren();
+    const table = document.createElement("table"); table.className = "metric-table";
+    rows.forEach((row, rowIndex) => { const tr = document.createElement("tr"); row.forEach((value) => { const cell = document.createElement(rowIndex === 0 ? "th" : "td"); cell.textContent = value; tr.append(cell); }); table.append(tr); });
+    target.append(table); if (truncated) { const note = document.createElement("p"); note.className = "muted"; note.textContent = "Показаны первые 200 строк."; target.append(note); }
+  }
+
+  async function chooseDiskVersion() {
+    if (!currentConflict) return;
+    const code = await api(`/api/code?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}&path=${encodeURIComponent(currentPath)}`);
+    codeMeta = code; editor.value = code.content; editorBaseline = code.content; currentConflict = null;
+    $("conflict-panel").hidden = true; renderEditorLines(); updateDirty(); setFeedback("Загружена актуальная версия файла с диска.");
+  }
+
+  async function branchDraft() {
+    if (!currentConflict) return;
+    const result = await api("/api/new-attempt", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, path: currentPath, content: editor.value }) });
+    $("conflict-panel").hidden = true; currentConflict = null; await openUnit(currentId, activeTrack);
+    setFeedback(`Черновик сохранён как новая попытка ${result.attempt_id}.`);
+  }
+
+  function showError(error) { setFeedback(error.message || String(error), true); }
+
+  async function initialize() {
+    const progress = await api("/api/progress"); activeTrack = progress.track || "operator"; selectTrack(activeTrack);
+    const status = await api("/api/status"); $("service-id").textContent = `${status.instance_id} · ${status.ui_version}`;
+    const catalog = await refreshCatalog(), route = routeProgress(progress, activeTrack);
+    const saved = route.current_unit || progress.current_unit;
+    const initial = catalog.units.some((unit) => unit.id === saved) ? saved : (catalog.units[0] && catalog.units[0].id);
+    if (initial) await openUnit(initial, activeTrack);
+    const jobId = localStorage.getItem("smartrain-learn-active-job");
+    if (jobId) { activeJob = jobId; const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`); renderJob(job); if (["queued", "running"].includes(job.state)) pollJob(jobId); else await refreshResultFiles(jobId); }
+  }
+
+  $("btn-save").addEventListener("click", () => saveCode().catch(showError));
+  $("btn-run").addEventListener("click", () => startJob("run").catch(showError));
+  $("btn-check").addEventListener("click", () => startJob("check").catch(showError));
+  $("btn-check-quiz").addEventListener("click", () => startJob("check").catch(showError));
+  $("btn-stop").addEventListener("click", async () => { if (!activeJob) return; try { const job = await api(`/api/jobs/${encodeURIComponent(activeJob)}/cancel`, { method: "POST", body: "{}" }); renderJob(job); } catch (error) { showError(error); } });
+  $("btn-hint").addEventListener("click", async () => {
+    try { await saveCode({ allowConflict: true }); if (currentConflict) return;
+      await api("/api/hint", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) });
+      currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`); renderHints(currentUnit);
+    } catch (error) { showError(error); }
+  });
+  $("btn-open-folder").addEventListener("click", async () => { try { if (await prepareAction()) await api("/api/project/open", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) }); } catch (error) { showError(error); } });
+  $("btn-open-editor").addEventListener("click", async () => { try { if (await prepareAction()) await api("/api/open", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, path: currentPath }) }); } catch (error) { showError(error); } });
+  $("btn-new-attempt").addEventListener("click", async () => { try { if (await prepareAction()) { await api("/api/new-attempt", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) }); await openUnit(currentId, activeTrack); } } catch (error) { showError(error); } });
+  $("btn-load-disk").addEventListener("click", () => chooseDiskVersion().catch(showError));
+  $("btn-branch-draft").addEventListener("click", () => branchDraft().catch(showError));
+  $("file-select").addEventListener("change", async (event) => { try { if (await prepareAction()) await loadCode(event.target.value); } catch (error) { showError(error); } });
+  $("stdin-form").addEventListener("submit", async (event) => { event.preventDefault(); if (!activeJob) return; try { await api(`/api/jobs/${encodeURIComponent(activeJob)}/input`, { method: "POST", body: JSON.stringify({ value: $("stdin-value").value }) }); $("stdin-value").value = ""; } catch (error) { showError(error); } });
+  document.querySelectorAll("[data-result-tab]").forEach((button) => button.addEventListener("click", () => showResultTab(button.dataset.resultTab)));
+  trackInputs.forEach((input) => input.addEventListener("change", () => { if (input.checked) switchTrack(input.value); }));
+  editor.addEventListener("input", () => { renderEditorLines(); updateDirty(); });
+  editor.addEventListener("scroll", () => { lineNumbers.scrollTop = editor.scrollTop; });
+  editor.addEventListener("keydown", (event) => {
+    if (event.key === "Tab" && !editor.readOnly) { event.preventDefault(); const start = editor.selectionStart, end = editor.selectionEnd; editor.setRangeText("    ", start, end, "end"); editor.dispatchEvent(new Event("input")); }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); saveCode().catch(showError); }
+  });
+  window.addEventListener("beforeunload", (event) => { if (isDirty()) { event.preventDefault(); event.returnValue = ""; } });
+  initialize().catch(showError);
+})();

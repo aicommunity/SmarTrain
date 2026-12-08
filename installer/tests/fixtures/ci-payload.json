@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "product": "SmarTrain",
+  "version": "0.0.8",
+  "build_id": "ci-fixture",
+  "manifest_protocol": 1,
+  "architecture": "win-x64",
+  "distribution_type": "full",
+  "python": {
+    "version": "3.13.18",
+    "abi": "cp313",
+    "architecture": "win-x64"
+  },
+  "release": {
+    "page": "https://github.com/aicommunity/SmarTrain/releases",
+    "mirror_base": ""
+  },
+  "artifacts": [
+    {
+      "id": "ci-placeholder-model",
+      "kind": "model",
+      "file": "ci-placeholder.pt",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 1,
+      "profiles": ["common"],
+      "sources": [],
+      "full_parts": [],
+      "mirror_parts": []
+    }
+  ],
+  "profiles": {
+    "cpu": {
+      "max_wheel_member_path_chars": 0,
+      "lock": {
+        "file": "win-x64-cp313-cpu.lock",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    "cuda": {
+      "max_wheel_member_path_chars": 0,
+      "lock": {
+        "file": "win-x64-cp313-cuda.lock",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    }
+  }
+}

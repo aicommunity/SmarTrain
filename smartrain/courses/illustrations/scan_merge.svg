@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" role="img" aria-labelledby="title desc">
+  <title id="title">От scan до объединённого набора</title><desc id="desc">Scan индексирует источники, merge переносит разметку и приводит идентификаторы классов к целевой карте.</desc>
+  <rect width="960" height="300" rx="20" fill="#f7faf8"/><text x="36" y="46" fill="#19382e" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700">Scan находит источники, merge собирает целевой набор</text>
+  <g font-family="Segoe UI,Arial,sans-serif" text-anchor="middle" fill="#19382e">
+    <rect x="35" y="103" width="180" height="112" rx="14" fill="#fff" stroke="#8eaaa0" stroke-width="2"/><text x="125" y="146" font-size="18" font-weight="700">raw_data</text><text x="125" y="178" font-size="15">изображения + метки</text>
+    <path d="M222 159h36" stroke="#328265" stroke-width="4"/><path d="m258 149 18 10-18 10" fill="#328265"/>
+    <rect x="282" y="103" width="180" height="112" rx="14" fill="#e5f4ee" stroke="#328265" stroke-width="2"/><text x="372" y="146" font-size="18" font-weight="700">scan</text><text x="372" y="178" font-size="15">инвентарь источников</text>
+    <path d="M469 159h36" stroke="#328265" stroke-width="4"/><path d="m505 149 18 10-18 10" fill="#328265"/>
+    <rect x="529" y="103" width="180" height="112" rx="14" fill="#fff" stroke="#8eaaa0" stroke-width="2"/><text x="619" y="146" font-size="18" font-weight="700">merge</text><text x="619" y="178" font-size="15">фильтр + карта классов</text>
+    <path d="M716 159h36" stroke="#328265" stroke-width="4"/><path d="m752 149 18 10-18 10" fill="#328265"/>
+    <rect x="776" y="103" width="150" height="112" rx="14" fill="#e9effb" stroke="#718bbd" stroke-width="2"/><text x="851" y="146" font-size="18" font-weight="700">datasets/</text><text x="851" y="178" font-size="15">готовый data.yaml</text>
+  </g>
+  <text x="480" y="258" fill="#596966" font-family="Segoe UI,Arial,sans-serif" font-size="16" text-anchor="middle">Индекс описывает источник; merge создаёт отдельную обучающую копию</text>
+</svg>

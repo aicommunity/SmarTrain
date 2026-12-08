@@ -30,4 +30,16 @@ dist/
 
 # Local multi-host verify workspaces, logs, and scratch (tracked reports stay if already committed)
 verification-artifacts/
+SmarTrain-Learn/
+
+# Windows installer build outputs, Python wheelhouses, and downloaded payload cache
+/installer/.cache/
+/installer/work/
+/installer/dist/
+/installer/build/node_modules/
+/installer/windows/*/bin/
+/installer/windows/*/obj/
+/installer/verification-artifacts/
+/verification-artifacts/windows-installer/
+/build/
 

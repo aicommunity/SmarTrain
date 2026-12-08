@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+
+namespace SmarTrain.Setup
+{
+    internal sealed class ArtifactPart
+    {
+        public string File;
+        public string Sha256;
+        public string Url;
+        public long Size;
+
+        public static ArtifactPart From(IDictionary<string, object> value)
+        {
+            var part = new ArtifactPart
+            {
+                File = Json.Str(value, "file"),
+                Sha256 = Json.Str(value, "sha256").ToLowerInvariant(),
+                Url = Json.Str(value, "url"),
+                Size = Json.Long(value, "size"),
+            };
+            ValidateRelative(part.File);
+            if (part.Size <= 0 || part.Sha256.Length != 64)
+                throw new InvalidDataException("Некорректное описание части комплекта: " + part.File);
+            return part;
+        }
+
+        internal static void ValidateRelative(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || Path.IsPathRooted(value) || value.IndexOf(':') >= 0)
+                throw new InvalidDataException("Недопустимый относительный путь в манифесте: " + value);
+            string normalized = value.Replace('/', '\\');
+            foreach (string segment in normalized.Split('\\'))
+                if (segment == ".." || segment == "." || segment.Length == 0)
+                    throw new InvalidDataException("Недопустимый путь с обходом каталога в манифесте: " + value);
+        }
+    }
+
+    internal sealed class Artifact
+    {
+        public string Id;
+        public string Kind;
+        public string File;
+        public string Sha256;
+        public long Size;
+        public readonly List<string> Profiles = new List<string>();
+        public readonly List<string> Sources = new List<string>();
+        public readonly List<ArtifactPart> FullParts = new List<ArtifactPart>();
+        public readonly List<ArtifactPart> MirrorParts = new List<ArtifactPart>();
+
+        public static Artifact From(IDictionary<string, object> value)
+        {
+            var artifact = new Artifact
+            {
+                Id = Json.Str(value, "id"),
+                Kind = Json.Str(value, "kind"),
+                File = Json.Str(value, "file"),
+                Sha256 = Json.Str(value, "sha256").ToLowerInvariant(),
+                Size = Json.Long(value, "size"),
+            };
+            ArtifactPart.ValidateRelative(artifact.File);
+            artifact.Profiles.AddRange(Json.Strings(value, "profiles"));
+            artifact.Sources.AddRange(Json.Strings(value, "sources"));
+            if (artifact.Id.Length == 0 || artifact.Kind.Length == 0 || artifact.Size <= 0 || artifact.Sha256.Length != 64)
+                throw new InvalidDataException("Некорректное описание артефакта: " + artifact.File);
+            foreach (var part in Json.List(value, "full_parts")) artifact.FullParts.Add(ArtifactPart.From(part));
+            foreach (var part in Json.List(value, "mirror_parts")) artifact.MirrorParts.Add(ArtifactPart.From(part));
+            return artifact;
+        }
+    }
+
+    /// <summary>Small embedded manifest. Large wheels, models and docs stay in checked sidecar parts.</summary>
+    internal sealed class Payload : IDisposable
+    {
+        readonly IDictionary<string, object> manifest;
+        readonly Dictionary<string, Artifact> byId = new Dictionary<string, Artifact>(StringComparer.Ordinal);
+        public readonly string Version;
+        public readonly string BuildId;
+        public readonly string DistributionType;
+        public readonly string PythonVersion;
+        public readonly string PythonAbi;
+        public readonly string Architecture;
+        public readonly string ReleasePage;
+        public readonly string MirrorBase;
+        public readonly string SetupDirectory;
+
+        public bool IsFull { get { return string.Equals(DistributionType, "full", StringComparison.OrdinalIgnoreCase); } }
+
+        public Payload()
+        {
+            SetupDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            string json;
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.json"))
+            {
+                if (stream == null) throw new InvalidOperationException("В установщике отсутствует payload.json.");
+                using (var reader = new StreamReader(stream, Encoding.UTF8)) json = reader.ReadToEnd();
+            }
+            manifest = Json.Parse(json);
+            if (Json.Long(manifest, "schema_version") != 1 || Json.Long(manifest, "manifest_protocol") != 1)
+                throw new InvalidDataException("Версия манифеста установщика не поддерживается.");
+            Version = Json.Str(manifest, "version");
+            BuildId = Json.Str(manifest, "build_id");
+            DistributionType = Json.Str(manifest, "distribution_type");
+            var python = Json.Obj(manifest, "python");
+            PythonVersion = Json.Str(python, "version");
+            PythonAbi = Json.Str(python, "abi");
+            Architecture = Json.Str(manifest, "architecture");
+            var release = Json.Obj(manifest, "release");
+            ReleasePage = Json.Str(release, "page");
+            MirrorBase = Json.Str(release, "mirror_base");
+            if (DistributionType != "full" && DistributionType != "lite")
+                throw new InvalidDataException("В манифесте указана неизвестная разновидность установщика.");
+            if (string.IsNullOrWhiteSpace(Version) || PythonAbi != "cp313" || Architecture != "win-x64")
+                throw new InvalidDataException("Манифест не соответствует Windows x64 CPython 3.13.");
+            foreach (var item in Json.List(manifest, "artifacts"))
+            {
+                var artifact = Artifact.From(item);
+                if (byId.ContainsKey(artifact.Id)) throw new InvalidDataException("Повтор ID артефакта: " + artifact.Id);
+                byId.Add(artifact.Id, artifact);
+            }
+            if (byId.Count == 0) throw new InvalidDataException("Манифест не содержит файлов для установки.");
+        }
+
+        public List<Artifact> ArtifactsFor(string profile)
+        {
+            if (profile != "cpu" && profile != "cuda") throw new ArgumentException("Неизвестный профиль: " + profile);
+            var result = new List<Artifact>();
+            foreach (var artifact in byId.Values)
+                if (artifact.Profiles.Contains("common") || artifact.Profiles.Contains(profile)) result.Add(artifact);
+            return result;
+        }
+
+        public Artifact Get(string id)
+        {
+            Artifact value;
+            if (!byId.TryGetValue(id, out value)) throw new FileNotFoundException("В манифесте нет артефакта " + id);
+            return value;
+        }
+
+        public Artifact ByKind(string kind)
+        {
+            foreach (var artifact in byId.Values)
+                if (string.Equals(artifact.Kind, kind, StringComparison.OrdinalIgnoreCase)) return artifact;
+            throw new FileNotFoundException("В манифесте нет артефакта типа " + kind);
+        }
+
+        public IDictionary<string, object> Profile(string profile)
+        {
+            return Json.Obj(Json.Obj(manifest, "profiles"), profile);
+        }
+
+        public int MaxWheelMemberPathChars(string profile)
+        {
+            return (int)Json.Long(Profile(profile), "max_wheel_member_path_chars");
+        }
+
+        public string LockFile(string profile)
+        {
+            var value = Json.Obj(Profile(profile), "lock");
+            string name = Json.Str(value, "file");
+            ArtifactPart.ValidateRelative(name);
+            return name;
+        }
+
+        public void ExtractResource(string resourceName, string destination)
+        {
+            using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+            {
+                if (input == null) throw new FileNotFoundException("В установщике нет ресурса " + resourceName);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                using (var output = File.Create(destination)) input.CopyTo(output, 1 << 20);
+            }
+        }
+
+        public void Dispose() { }
+    }
+}

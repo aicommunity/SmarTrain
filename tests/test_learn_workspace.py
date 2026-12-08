@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+import pytest
+
+from smartrain.services.learn.workspace import LearningConflict, LearningError, LearningWorkspace
+
+pytestmark = pytest.mark.learn
+
+
+def test_manifest_selects_explicit_editor_file_and_run_command(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    view = workspace.unit_view("st_02_scan", "operator")
+    code = workspace.read_code("st_02_scan", "operator")
+    assert view["default_file"] == "setup_and_scan.py"
+    assert code["relative_path"] == "setup_and_scan.py"
+    assert code["editable"] is True
+    assert workspace.run_argv("st_02_scan", "operator")[-1].endswith("setup_and_scan.py")
+
+
+def test_dataset_lesson_has_generated_data_and_validator_does_not_rewrite_yaml(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    folder = workspace.create_project("ult_01_dataset", "operator")
+    yaml_path = folder / "dataset" / "data.yaml"
+    original = yaml_path.read_bytes()
+    assert list((folder / "dataset" / "train" / "images").glob("*.jpg"))
+    workspace.create_project("ult_01_dataset", "operator")
+    assert yaml_path.read_bytes() == original
+
+
+def test_save_is_atomic_and_external_edit_returns_conflict(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    code = workspace.read_code("ult_01_dataset", "operator")
+    updated = code["content"].replace("REPLACE_ME", ".")
+    saved = workspace.save_code("ult_01_dataset", updated, code["sha256"], "operator", "dataset/data.yaml")
+    assert saved["sha256"] == hashlib.sha256(updated.encode("utf-8")).hexdigest()
+    path = workspace.project_dir("ult_01_dataset", "operator") / "dataset" / "data.yaml"
+    path.write_text("path: outside\n", encoding="utf-8")
+    with pytest.raises(LearningConflict):
+        workspace.save_code("ult_01_dataset", "browser draft", saved["sha256"], "operator", "dataset/data.yaml")
+    assert path.read_text(encoding="utf-8") == "path: outside\n"
+
+
+def test_conflict_branch_creates_separate_attempt_and_preserves_old_project(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    original = workspace.read_code("st_02_scan", "operator")
+    original_bytes = (workspace.root / "work/operator/st_02_scan/setup_and_scan.py").read_bytes()
+    browser_text = original["content"] + "\n# learner draft\n"
+    attempt = workspace.new_attempt("st_02_scan", "operator", "setup_and_scan.py", browser_text)
+    assert attempt["branched"] is True
+    assert attempt["code"]["content"] == browser_text
+    assert workspace.project_dir("st_02_scan", "operator") == workspace.root / "work/operator/st_02_scan/attempts/attempt-02"
+    assert (workspace.root / "work/operator/st_02_scan/setup_and_scan.py").read_bytes() == original_bytes
+
+
+def test_quiz_is_not_given_an_editor_or_python_runner(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    code = workspace.read_code("ml_01_neural_networks", "operator")
+    assert code["editable"] is False
+    with pytest.raises(LearningError):
+        workspace.run_argv("ml_01_neural_networks", "operator")
+
+
+def test_check_stays_bound_to_the_attempt_phase_and_inputs_from_start(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    original_folder = workspace.create_project("ml_01_neural_networks", "operator")
+    original_id = workspace.load_progress()["active_attempts"]["operator:ml_01_neural_networks"]
+    fingerprint = workspace._source_fingerprint(original_folder, workspace.get_unit("ml_01_neural_networks"))
+
+    newer = workspace.new_attempt("ml_01_neural_networks", "operator")
+    assert newer["attempt_id"] != original_id
+    result = workspace.run_check(
+        "ml_01_neural_networks_practice", track="operator", unit_id="ml_01_neural_networks",
+        attempt_id=original_id, phase="practice", expected_input_fingerprint=fingerprint,
+        answers={"training": "a", "inference": "a"},
+    )
+
+    progress = workspace.load_progress()
+    key = "operator:ml_01_neural_networks"
+    assert result["ok"] is True
+    assert result["attempt_id"] == original_id
+    assert result["phase"] == "practice"
+    assert progress["active_attempts"][key] == newer["attempt_id"]
+    assert progress["verified_files"][key]["attempt_id"] == original_id
+    assert workspace.unit_view("ml_01_neural_networks", "operator")["needs_recheck"] is True
+
+
+def test_changed_lesson_version_requires_practice_then_transfer_again(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    folder = workspace.create_project("ml_01_neural_networks", "operator")
+    key = "operator:ml_01_neural_networks"
+    progress = workspace.load_progress()
+    attempt_id = progress["active_attempts"][key]
+    fingerprint = workspace._source_fingerprint(folder, workspace.get_unit("ml_01_neural_networks"))
+    progress["tracks"]["operator"]["completed"].append("ml_01_neural_networks")
+    progress["tracks"]["operator"]["mastered"].append("ml_01_neural_networks")
+    progress["verified_files"][key] = {
+        "task_id": "ml_01_neural_networks_practice", "unit_version": 1,
+        "input_fingerprint": fingerprint, "attempt_id": attempt_id, "phase": "practice",
+    }
+    workspace.save_progress(progress)
+
+    old_progress = workspace.unit_view("ml_01_neural_networks", "operator")
+    assert old_progress["needs_recheck"] is True
+    assert old_progress["phase"] == "practice"
+    practice = workspace.run_check(
+        "ml_01_neural_networks_practice", track="operator", unit_id="ml_01_neural_networks",
+        answers={"training": "a", "inference": "a"},
+    )
+    assert practice["ok"]
+    assert workspace.unit_view("ml_01_neural_networks", "operator")["phase"] == "transfer"
+    transfer = workspace.run_check(
+        "ml_01_neural_networks_transfer", track="operator", unit_id="ml_01_neural_networks",
+        answers={"confidence": "b"},
+    )
+    assert transfer["ok"]
+    view = workspace.unit_view("ml_01_neural_networks", "operator")
+    assert view["mastered"] is True
+    assert view["needs_recheck"] is False
+
+
+def test_transfer_edit_keeps_transfer_phase_and_requires_its_check(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    code = workspace.read_code("ult_01_dataset", "operator")
+    content = code["content"].replace("REPLACE_ME", ".").replace("broken/images", "val/images")
+    workspace.save_code("ult_01_dataset", content, code["sha256"], "operator", "dataset/data.yaml")
+    practice = workspace.run_check("ult_01_dataset_practice", track="operator", unit_id="ult_01_dataset")
+    assert practice["ok"]
+
+    transfer_content = content.replace("class_0", "helmet").replace("class_1", "vest")
+    current = workspace.read_code("ult_01_dataset", "operator")
+    workspace.save_code("ult_01_dataset", transfer_content, current["sha256"], "operator", "dataset/data.yaml")
+    view = workspace.unit_view("ult_01_dataset", "operator")
+    assert view["phase"] == "transfer"
+    assert view["task_id"] == "ult_01_dataset_transfer"
+    assert view["needs_recheck"] is True
+    passed = workspace.run_check("ult_01_dataset_transfer", track="operator", unit_id="ult_01_dataset")
+    assert passed["ok"]
+    assert workspace.unit_view("ult_01_dataset", "operator")["needs_recheck"] is False
+
+
+def test_dataset_practice_and_transfer_validate_saved_yaml_without_syncing_results(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    code = workspace.read_code("ult_01_dataset", "operator")
+    project_file = workspace.project_dir("ult_01_dataset", "operator") / "dataset" / "data.yaml"
+    original = project_file.read_bytes()
+    failed = workspace.run_check("ult_01_dataset_practice", track="operator", unit_id="ult_01_dataset")
+    assert failed["ok"] is False
+    assert project_file.read_bytes() == original
+
+    content = code["content"].replace("REPLACE_ME", ".").replace("broken/images", "val/images")
+    content = content.replace("class_0", "helmet").replace("class_1", "vest")
+    workspace.save_code("ult_01_dataset", content, code["sha256"], "operator", "dataset/data.yaml")
+    passed = workspace.run_check("ult_01_dataset_practice", track="operator", unit_id="ult_01_dataset")
+    assert passed["ok"] is True
+    assert workspace.unit_view("ult_01_dataset", "operator")["phase"] == "transfer"
+    assert project_file.read_bytes() == content.encode("utf-8")
+    assert (Path(passed["result_path"]) / "dataset" / "data.yaml").is_file()
+
+    transfer = workspace.run_check("ult_01_dataset_transfer", track="operator", unit_id="ult_01_dataset")
+    assert transfer["ok"] is True
+    assert workspace.unit_view("ult_01_dataset", "operator")["mastered"] is True

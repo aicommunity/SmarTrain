@@ -1,6 +1,6 @@
-> English version: [../index.md](../index.md)
+> English version: [documentation in English](../index.md)
 
-# Документация Smart Train
+# Документация SmarTrain
 
 Этот раздел отражает актуальное состояние кода и разбит по сценариям: старт, ежедневная работа с CLI, справочные форматы и архитектура.
 
@@ -10,6 +10,9 @@
 - [Docker (CUDA 12.8)](getting-started/docker.md)
 - [Рабочий каталог и каталоги проекта](getting-started/workspace.md)
 - [Быстрый сценарий `scan -> fusion -> train`](getting-started/quickstart.md)
+- [Офлайн-курс `smartrain learn`](learn/first-run.md)
+- [Карта курса](learn/curriculum.md)
+- [Памятка преподавателю](learn/teachers.md)
 
 ## 2) CLI-руководство
 

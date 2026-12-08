@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 310" role="img" aria-labelledby="title desc">
+  <title id="title">Учебный цикл Ultralytics YOLO</title>
+  <desc id="desc">Подготовленный датасет поступает на обучение YOLO; далее модель можно оценить, применить к новым снимкам и экспортировать.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="310" rx="24" fill="#f8fafc"/>
+  <g font-family="Arial,sans-serif" text-anchor="middle">
+    <rect x="30" y="90" width="180" height="130" rx="18" fill="#dbeafe" stroke="#60a5fa" stroke-width="2"/>
+    <text x="120" y="128" font-size="21" font-weight="700" fill="#1e3a8a">Датасет</text><text x="120" y="160" font-size="15" fill="#334155">изображения</text><text x="120" y="183" font-size="15" fill="#334155">+ разметка</text>
+    <path d="M220 155h55" stroke="#64748b" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="290" y="70" width="190" height="170" rx="18" fill="#ede9fe" stroke="#a78bfa" stroke-width="2"/>
+    <text x="385" y="110" font-size="21" font-weight="700" fill="#5b21b6">YOLO</text><text x="385" y="143" font-size="15" fill="#334155">модель + веса</text><text x="385" y="171" font-size="15" fill="#334155">Ultralytics API</text><text x="385" y="210" font-size="14" fill="#475569">выбираем этап</text>
+    <path d="M490 155h45" stroke="#64748b" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="550" y="35" width="180" height="70" rx="15" fill="#fef3c7" stroke="#fbbf24" stroke-width="2"/><text x="640" y="78" font-size="19" font-weight="700" fill="#92400e">train · обучить</text>
+    <rect x="550" y="125" width="180" height="70" rx="15" fill="#dcfce7" stroke="#4ade80" stroke-width="2"/><text x="640" y="168" font-size="19" font-weight="700" fill="#166534">val · оценить</text>
+    <rect x="550" y="215" width="180" height="70" rx="15" fill="#dbeafe" stroke="#60a5fa" stroke-width="2"/><text x="640" y="258" font-size="19" font-weight="700" fill="#1e3a8a">predict · применить</text>
+    <path d="M740 155h45" stroke="#64748b" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="800" y="90" width="150" height="130" rx="18" fill="#fce7f3" stroke="#f472b6" stroke-width="2"/>
+    <text x="875" y="128" font-size="20" font-weight="700" fill="#9d174d">Результаты</text><text x="875" y="160" font-size="15" fill="#334155">метрики, рамки,</text><text x="875" y="184" font-size="15" fill="#334155">веса или экспорт</text>
+  </g>
+</svg>

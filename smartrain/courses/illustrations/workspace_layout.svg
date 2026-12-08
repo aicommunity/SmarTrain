@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" role="img" aria-labelledby="title desc">
+  <title id="title">Папки рабочего пространства SmarTrain</title><desc id="desc">Входные датасеты попадают в raw_data, индексируются в datasets, а прогоны, аналитика и модели хранятся отдельно.</desc>
+  <rect width="960" height="300" rx="20" fill="#f7faf8"/><text x="36" y="46" fill="#19382e" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700">Workspace разделяет входы, данные и результаты</text>
+  <g font-family="Segoe UI,Arial,sans-serif" text-anchor="middle" fill="#19382e">
+    <rect x="32" y="105" width="155" height="105" rx="14" fill="#fff" stroke="#8eaaa0" stroke-width="2"/><text x="110" y="147" font-size="18" font-weight="700">raw_data/</text><text x="110" y="178" font-size="15">источники</text>
+    <path d="M193 158h30" stroke="#328265" stroke-width="4"/><path d="m223 148 18 10-18 10" fill="#328265"/>
+    <rect x="250" y="105" width="155" height="105" rx="14" fill="#e5f4ee" stroke="#328265" stroke-width="2"/><text x="327" y="147" font-size="18" font-weight="700">datasets/</text><text x="327" y="178" font-size="15">каталог / merge</text>
+    <path d="M411 158h30" stroke="#328265" stroke-width="4"/><path d="m441 148 18 10-18 10" fill="#328265"/>
+    <rect x="468" y="105" width="155" height="105" rx="14" fill="#fff" stroke="#8eaaa0" stroke-width="2"/><text x="545" y="147" font-size="18" font-weight="700">runs/</text><text x="545" y="178" font-size="15">метрики / веса</text>
+    <path d="M629 158h30" stroke="#328265" stroke-width="4"/><path d="m659 148 18 10-18 10" fill="#328265"/>
+    <rect x="686" y="105" width="230" height="105" rx="14" fill="#e9effb" stroke="#718bbd" stroke-width="2"/><text x="801" y="147" font-size="18" font-weight="700">analytics/ · models/</text><text x="801" y="178" font-size="15">отчёты / отобранные модели</text>
+  </g>
+  <text x="480" y="258" fill="#596966" font-family="Segoe UI,Arial,sans-serif" font-size="16" text-anchor="middle">datasets_info.json помогает CLI находить и связывать наборы данных</text>
+</svg>
