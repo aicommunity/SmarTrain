@@ -119,6 +119,56 @@ if ($ValidateOnly) {
     return
 }
 
+$buildReportPath = Join-Path $distPath "build-report.json"
+if (-not (Test-Path -LiteralPath $buildReportPath -PathType Leaf)) {
+    throw "Build report not found: $buildReportPath"
+}
+$buildReport = Get-Content -LiteralPath $buildReportPath -Raw | ConvertFrom-Json
+if ([string]$buildReport.version -ne $Tag) {
+    throw "Build report version '$($buildReport.version)' does not match release tag '$Tag'."
+}
+if ([bool]$buildReport.dirty) {
+    throw "Refusing to publish a dirty build: $($buildReport.build_id)"
+}
+
+$currentCommit = (& git -C $repoRoot rev-parse --verify --short=12 HEAD 2>$null).Trim()
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($currentCommit)) {
+    throw "Could not determine the current source commit in $repoRoot"
+}
+$expectedBuildId = "g$currentCommit"
+if ([string]$buildReport.build_id -ne $expectedBuildId) {
+    throw "Build ID '$($buildReport.build_id)' does not match current commit '$expectedBuildId'. Rebuild from the release commit."
+}
+$workingTree = (& git -C $repoRoot status --porcelain --untracked-files=normal)
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not inspect the source working tree in $repoRoot"
+}
+if (-not [string]::IsNullOrWhiteSpace(($workingTree -join "`n"))) {
+    throw "Refusing to publish with a dirty source working tree. Commit or revert source changes, then rebuild."
+}
+
+$remoteTagRefs = @(& git -C $repoRoot ls-remote --tags origin "refs/tags/$Tag" "refs/tags/${Tag}^{}")
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not inspect remote tag '$Tag' on origin."
+}
+$remoteTagCommit = $null
+foreach ($line in $remoteTagRefs) {
+    $fields = $line -split '\s+'
+    if ($fields.Count -lt 2) {
+        continue
+    }
+    if ($fields[1] -eq "refs/tags/${Tag}^{}") {
+        $remoteTagCommit = $fields[0]
+        break
+    }
+    if ($fields[1] -eq "refs/tags/$Tag") {
+        $remoteTagCommit = $fields[0]
+    }
+}
+if ($remoteTagCommit -and -not $remoteTagCommit.StartsWith($currentCommit, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "Remote tag '$Tag' points to $remoteTagCommit, not current commit $currentCommit; refusing to overwrite its release."
+}
+
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     throw "GitHub CLI (gh) is required to publish a release."
 }
@@ -165,7 +215,8 @@ if ($releaseExists) {
         throw "Could not upload release assets for $Tag."
     }
 } else {
-    $createArgs = @("release", "create", $Tag, "--title", $releaseTitle, "--notes-file", $temporaryNotes) + $releaseAssets
+    $createArgs = @("release", "create", $Tag, "--target", $currentCommit,
+        "--title", $releaseTitle, "--notes-file", $temporaryNotes) + $releaseAssets
     & gh @createArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Could not create GitHub release $Tag."
