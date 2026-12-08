@@ -503,6 +503,30 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             if not _glob_exists(project, str(pattern)):
                 return False, f"missing artifact {pattern}"
         return True, "project review ok"
+    if kind == "workspace_layout_contract":
+        rel = str(check.get("readme") or "README.md")
+        path = _safe_project_file(project, rel)
+        if not path.is_file():
+            return False, f"не найден {rel}"
+        text = path.read_text(encoding="utf-8", errors="replace")
+        match = re.search(r"(?ms)^```ya?ml\s*\n(.*?)^```\s*$", text)
+        if not match:
+            return False, "В README добавьте fenced YAML-блок с workspace_check"
+        try:
+            payload = yaml.safe_load(match.group(1))
+        except yaml.YAMLError as exc:
+            return False, f"YAML-блок README некорректен: {exc}"
+        layout = payload.get("workspace_check") if isinstance(payload, dict) else None
+        expected = {"source": "raw_data", "working_data": "datasets", "results": "runs"}
+        if not isinstance(layout, dict):
+            return False, "В YAML-блоке отсутствует объект workspace_check"
+        for key, value in expected.items():
+            if layout.get(key) != value:
+                return False, f"workspace_check.{key}={layout.get(key)!r}; ожидается {value!r}"
+            target = _safe_project_file(project, value)
+            if not target.is_dir():
+                return False, f"Каталог {value}/ не создан командой deploy"
+        return True, "YAML-карта совпадает со структурой созданного workspace"
     return False, f"unsupported static kind {kind}"
 
 
@@ -706,6 +730,27 @@ def check_task(
                              work if record_workdir else None)
             result["diagnostics"] = extra.get("diagnostics", [])
             return result
+
+        if kind == "cli_workspace_layout":
+            argv = [str(x) for x in (check.get("argv") or [])]
+            if not argv:
+                return _result(task_id, check, resolved, STATUS_ERROR, False, "argv missing", report, None)
+            run = run_command([sys.executable, "-m", "smartrain", *argv], cwd=work,
+                              timeout_sec=timeout, env_extra=env_extra, cancel_event=cancel_event)
+            report.update(run)
+            if run.get("cancelled"):
+                return _result(task_id, check, resolved, STATUS_SKIPPED, False, "Проверка отменена.", report,
+                               work if record_workdir else None)
+            if run.get("timeout"):
+                return _result(task_id, check, resolved, STATUS_TIMEOUT, False, run["error"], report,
+                               work if record_workdir else None)
+            if not run.get("ok"):
+                detail = (run.get("stderr") or run.get("stdout") or "deploy завершился с ошибкой")[-1000:]
+                return _result(task_id, check, resolved, _execution_failure_status(run), False, detail, report,
+                               work if record_workdir else None)
+            ok, detail = _evaluate_static({**check, "kind": "workspace_layout_contract"}, work, report)
+            return _result(task_id, check, resolved, STATUS_OK if ok else STATUS_FAIL, ok, detail, report,
+                           work if record_workdir else None)
 
         if kind in {"stdout_contains", "stdout_equals", "script_stdout_number_gte"}:
             script = work / str(check.get("script") or "main.py")

@@ -111,6 +111,27 @@ def test_onnx_parity_report_must_match_real_files_frames_and_size(tmp_path) -> N
     assert not _evaluate_static(condition, tmp_path, {})[0]
 
 
+def test_workspace_transfer_requires_a_correct_readme_map_and_created_layout(tmp_path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    readme = project / "README.md"
+    readme.write_text(
+        "```yaml\nworkspace_check:\n  source: raw_data\n  working_data: datasets\n  results: runs\n```\n",
+        encoding="utf-8",
+    )
+    passed = check_task("st_01_workspace_transfer", project, device="cpu")
+    assert passed["ok"] is True
+    assert passed["check_version"] == 2
+
+    readme.write_text(
+        "```yaml\nworkspace_check:\n  source: datasets\n  working_data: datasets\n  results: runs\n```\n",
+        encoding="utf-8",
+    )
+    failed = check_task("st_01_workspace_transfer", project, device="cpu")
+    assert failed["ok"] is False
+    assert "workspace_check.source" in failed["detail"]
+
+
 def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:
     ds = write_yolo_split_dataset(tmp_path, name="dataset")
     # reuse check ids by writing matching layout and calling low-level evaluate via dedicated tiny checks

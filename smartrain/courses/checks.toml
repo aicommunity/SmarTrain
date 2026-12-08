@@ -325,13 +325,12 @@ success = "Workspace развёрнут."
 
 [[checks]]
 id = "st_01_workspace_transfer"
-version = 1
-kind = "cli_exit_code"
+version = 2
+kind = "cli_workspace_layout"
 argv = ["deploy", "."]
-expected_exit = 0
-expect_files = ["raw_data", "datasets", "runs"]
 timeout_sec = 60
-success = "Layout workspace создан."
+readme = "README.md"
+success = "Карта в README совпадает с созданной структурой workspace."
 
 [[checks]]
 id = "st_02_scan_practice"
