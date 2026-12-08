@@ -241,7 +241,7 @@ id = "st_04_train_cli"
 title = "Обучение через SmarTrain CLI"
 category = "smartrain"
 duration_minutes = 35
-objective = "Провести короткое обучение через CLI и найти training_metadata.json."
+objective = "Выполнить короткое обучение через CLI и восстановить параметры и этапы запуска по его артефактам."
 tracks = ["operator", "engineer"]
 source = "smartrain/st_04_train_cli.md"
 starter = "starters/st_04_train_cli"
@@ -252,8 +252,8 @@ skills = ["st_train"]
 operator_intro = "Запустите короткое обучение (train -y) на демо-датасете."
 engineer_intro = "Сравните с нативным Ultralytics train."
 self_check = "st_04_train_cli_self"
-version = 3
-project = { interaction = "code", default_file = "setup_and_train.py", editable_files = ["setup_and_train.py"], run = { kind = "python", target = "setup_and_train.py" }, artifact_patterns = ["runs/**/training_metadata.json"], first_step = "Запустите короткое обучение через CLI SmarTrain.", result_location = "Журнал покажет команды; training_metadata.json появится в runs/.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets", "runs"] }
+version = 4
+project = { interaction = "code", default_file = "setup_and_train.py", editable_files = ["setup_and_train.py"], run = { kind = "python", target = "setup_and_train.py" }, artifact_patterns = ["runs/**/training_metadata.json", "runs/**/train-ultralytics/args.yaml", "runs/**/train-ultralytics/results.csv", "runs/**/models/*.pt", "runs/**/tests/test_metrics.csv"], first_step = "Запустите короткое обучение через CLI SmarTrain.", result_location = "Журнал покажет команду; args.yaml и results.csv подтвердят параметры и ход обучения, а metadata, веса и тестовые метрики — итог запуска.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets", "runs"] }
 
 [[units]]
 id = "st_05_analyze"

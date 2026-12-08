@@ -1,6 +1,14 @@
 import pytest
 
-from smartrain.services.learn.catalog import clear_catalog_cache, load_catalog, load_checks, validate_catalog_integrity
+from smartrain.services.learn.catalog import (
+    MIN_PROSE_CHARS_BY_UNIT,
+    clear_catalog_cache,
+    load_catalog,
+    load_checks,
+    validate_catalog_integrity,
+)
+from smartrain.services.learn.lesson_markup import prose_length
+from smartrain.services.learn.resources import course_resource
 
 pytestmark = pytest.mark.learn
 
@@ -24,3 +32,15 @@ def test_catalog_loads_and_is_consistent() -> None:
         assert unit["task"] in checks
         if unit.get("transfer_task"):
             assert unit["transfer_task"] in checks
+
+
+def test_deep_smartrain_lessons_meet_prose_and_self_check_targets() -> None:
+    _, units = load_catalog()
+    checks = load_checks()
+    for unit_id in ("st_02_scan", "st_04_train_cli"):
+        unit = units[unit_id]
+        assert MIN_PROSE_CHARS_BY_UNIT[unit_id] == 6000
+        assert prose_length(course_resource(unit["source"])) >= MIN_PROSE_CHARS_BY_UNIT[unit_id]
+        self_check = checks[unit["self_check"]]
+        assert len(self_check["questions"]) == 4
+        assert all(len(question["options"]) == 4 for question in self_check["questions"])

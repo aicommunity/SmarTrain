@@ -32,6 +32,7 @@ _IMAGE_SUFFIXES = {".svg", ".png", ".jpg", ".jpeg", ".webp"}
 # Content quality gates (see docs/ru/learn/audit-2026-12.md, section 1.4).
 QUALITY_GATES_ENABLED = True
 MIN_PROSE_CHARS = {"foundations": 8000, "ultralytics": 5000, "smartrain": 4200, "lab": 4500, "project": 4000}
+MIN_PROSE_CHARS_BY_UNIT = {"st_02_scan": 6000, "st_04_train_cli": 6000}
 MIN_ILLUSTRATIONS = 2
 MIN_QUIZ_OPTIONS = 3
 FOUNDATION_QUIZ_IDS = {
@@ -352,7 +353,10 @@ def _lesson_problems(
         if ref not in glossary:
             problems.append(f"{ident}: unknown glossary term [[{ref}]]")
     if QUALITY_GATES_ENABLED:
-        minimum = MIN_PROSE_CHARS.get(unit.get("category", ""), 0)
+        minimum = max(
+            MIN_PROSE_CHARS.get(unit.get("category", ""), 0),
+            MIN_PROSE_CHARS_BY_UNIT.get(ident, 0),
+        )
         length = prose_length(lesson)
         if length < minimum:
             problems.append(f"{ident}: lesson prose is {length} chars, expected at least {minimum}")
