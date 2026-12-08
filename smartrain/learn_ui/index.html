@@ -4,45 +4,88 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="st-token" content="__ST_TOKEN__">
+  <meta name="color-scheme" content="light dark">
   <title>SmarTrain Learn</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/lesson.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Перейти к уроку</a>
   <header class="topbar">
     <div><p class="eyebrow">SMART TRAIN LEARN</p><h1>Практикум по компьютерному зрению</h1></div>
+    <div class="topbar-actions"><button id="btn-welcome" type="button" class="secondary">О курсе</button><button id="btn-theme" type="button" class="secondary" aria-pressed="false">Тёмная тема</button></div>
   </header>
   <div class="layout">
-    <aside class="sidebar"><h2>Программа <span id="progress-count" class="progress-count"></span></h2><nav id="units" class="unit-list"></nav></aside>
-    <main id="main">
+    <aside class="sidebar" aria-label="Программа курса">
+      <h2>Программа <span id="progress-count" class="progress-count"></span></h2>
+      <div class="progress-bar" aria-hidden="true"><span id="progress-fill"></span></div>
+      <nav id="units" class="unit-list" aria-label="Уроки"></nav>
+      <details id="skills-panel" class="skills-panel"><summary>Карта навыков <span id="skills-count"></span></summary><ul id="skills-list" class="skills-list"></ul></details>
+    </aside>
+    <main id="main" tabindex="-1">
+      <section id="welcome" class="welcome" aria-labelledby="welcome-title" hidden>
+        <p class="eyebrow">ДОБРО ПОЖАЛОВАТЬ</p>
+        <h2 id="welcome-title">Практикум: от пикселя до выпущенной модели</h2>
+        <p class="intro">Курс ведёт от того, как нейросеть видит изображение, до полного цикла детекции объектов: подготовка набора, обучение, метрики, экспорт и учёт моделей в SmarTrain. Теория идёт рядом с практикой: каждое задание выполняется в учебной папке и проверяется автоматически.</p>
+        <div id="welcome-blocks" class="welcome-blocks"></div>
+        <div class="welcome-facts">
+          <div><strong>Что нужно</strong><p>Python и установленный SmarTrain. Видеокарта не обязательна: учебные задания рассчитаны на CPU и маленький синтетический набор.</p></div>
+          <div><strong>Как проверяется</strong><p>Квизы — по ответам с разбором каждого варианта. Практика — по файлам и выводу программы. После основной проверки иногда открывается новый вариант задания: он подтверждает навык.</p></div>
+          <div><strong>Прогресс</strong><p>Сохраняется в учебной папке. Можно закрыть вкладку и вернуться позже — откроется последний урок.</p></div>
+        </div>
+        <div class="welcome-actions"><button id="btn-welcome-start" type="button">Начать с первого урока</button><button id="btn-welcome-close" type="button" class="secondary">Вернуться к уроку</button></div>
+      </section>
       <section id="lesson" aria-labelledby="unit-title">
         <div class="lesson-heading"><div><p id="unit-meta" class="eyebrow"></p><h2 id="unit-title">Выберите урок</h2><p id="unit-intro" class="intro"></p></div><span id="phase-badge" class="badge">—</span></div>
-        <nav id="lesson-toc" class="lesson-toc" aria-label="Разделы урока" hidden></nav><article id="markdown" class="markdown"></article><section id="self-check" class="self-check" aria-labelledby="self-check-title" hidden><p class="eyebrow">САМОПРОВЕРКА</p><h3 id="self-check-title">Проверьте себя перед практикой</h3><p class="muted">Ответы не влияют на прогресс: это способ найти места, которые стоит перечитать.</p><div id="self-check-questions"></div><button id="btn-self-check" type="button" class="secondary">Проверить себя</button><p id="self-check-result" class="self-check-result" role="status" aria-live="polite"></p></section>
-        <section class="task-card"><div><p class="eyebrow">ТЕКУЩЕЕ ЗАДАНИЕ</p><h3 id="task-title">Практика</h3></div><p id="assignment" class="assignment"></p><div id="quiz" class="quiz" hidden></div><div id="quiz-actions" class="quiz-actions" hidden><button id="btn-check-quiz" type="button" disabled>Проверить ответы</button></div><div id="next-unit" class="next-unit" role="status" aria-live="polite" hidden></div></section>
-        <details id="hints-card" class="hints-card"><summary>Подсказки <span id="hint-count"></span></summary><ol id="hints-list"></ol><button id="btn-hint" type="button">Показать следующую подсказку</button></details>
-        <section id="workbench" class="workbench">
-          <div class="workbench-head"><div><p class="eyebrow">РАБОЧИЙ ПРОЕКТ</p><h3 id="workbench-title">Редактор</h3><p id="first-step" class="muted"></p></div><span id="save-state" class="save-state">Не сохранено</span></div>
-          <p id="project-path" class="path-label"></p>
-          <div class="file-row"><label for="file-select">Файл проекта</label><select id="file-select" disabled></select><button id="btn-open-folder" type="button" class="secondary" disabled>Открыть папку проекта</button><button id="btn-open-editor" type="button" class="secondary" disabled>Открыть файл во внешнем редакторе</button></div>
-          <p id="external-action-status" class="action-status" role="status" aria-live="polite"></p>
-          <p id="editor-help" class="editor-help">Строки задания отмечены жёлтым. Измените отмеченные параметры, затем сохраните и запустите программу.</p>
-          <div class="editor-shell"><pre id="line-numbers" aria-hidden="true">1</pre><div class="editor-code"><pre id="editor-highlights" aria-hidden="true"></pre><textarea id="editor" aria-label="Редактор учебного файла" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div></div>
-          <div class="actions"><button id="btn-save" type="button" class="secondary" disabled>Сохранить</button><button id="btn-run" type="button" disabled>Запустить</button><button id="btn-check" type="button" disabled>Проверить задание</button><button id="btn-new-attempt" type="button" class="secondary" disabled>Новая попытка</button><button id="btn-stop" type="button" class="danger" disabled>Остановить</button></div>
-          <div id="conflict-panel" class="conflict-panel" hidden><strong>Файл изменился на диске</strong><p id="conflict-message"></p><button id="btn-load-disk" type="button" class="secondary">Загрузить версию с диска</button><button id="btn-branch-draft" type="button">Сохранить черновик новой попыткой</button></div>
-        </section>
-        <section id="results-card" class="results-card"><div class="results-head"><div><p class="eyebrow">ВЫПОЛНЕНИЕ И АРТЕФАКТЫ</p><h3>Результат задания</h3><p id="result-location" class="muted"></p></div><span id="job-state" class="badge">Нет задания</span></div>
-          <div id="job-summary" class="job-summary neutral" role="status" aria-live="polite">Запустите программу или отправьте задание на проверку. Итог появится здесь.</div>
-          <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
-          <div class="result-tabs" role="tablist"><button data-result-tab="output" class="active" role="tab">Вывод</button><button data-result-tab="files" role="tab">Файлы</button><button data-result-tab="images" role="tab">Изображения</button><button data-result-tab="metrics" role="tab">Метрики</button></div>
-          <div id="result-output" class="result-pane"><p id="job-context" class="muted"></p><p id="job-meta" class="job-meta"></p><pre id="log" class="log" aria-live="polite"></pre><form id="stdin-form" class="stdin-row" hidden><input id="stdin-value" aria-label="Ввод программе"><button type="submit">Отправить</button></form></div>
-          <div id="result-files" class="result-pane" hidden><ul id="file-list" class="artifact-list"></ul><div id="file-preview"></div></div>
-          <div id="result-images" class="result-pane" hidden><div id="image-list" class="image-grid"></div></div>
-          <div id="result-metrics" class="result-pane" hidden><div id="metric-preview"></div></div>
-        </section>
+        <nav class="view-jump" aria-label="Переход по уроку"><a href="#theory-col">Теория</a><a href="#practice-col">Практика</a><a href="#results-card">Результат</a></nav>
+        <div class="lesson-columns">
+          <div id="theory-col" class="theory-col">
+            <nav id="lesson-toc" class="lesson-toc" aria-label="Разделы урока" hidden></nav><article id="markdown" class="markdown"></article>
+            <section id="self-check" class="self-check" aria-labelledby="self-check-title" hidden><p class="eyebrow">САМОПРОВЕРКА</p><h3 id="self-check-title">Проверьте себя перед практикой</h3><p class="muted">Ответы не влияют на прогресс: это способ найти места, которые стоит перечитать.</p><div id="self-check-questions"></div><button id="btn-self-check" type="button" class="secondary">Проверить себя</button><p id="self-check-result" class="self-check-result" role="status" aria-live="polite"></p></section>
+          </div>
+          <div id="practice-col" class="practice-col">
+            <section class="task-card"><div><p class="eyebrow">ТЕКУЩЕЕ ЗАДАНИЕ</p><h3 id="task-title">Практика</h3></div><div id="assignment" class="assignment"></div><div id="quiz" class="quiz" hidden></div><div id="quiz-actions" class="quiz-actions" hidden><button id="btn-check-quiz" type="button" disabled>Проверить ответы</button></div><div id="next-unit" class="next-unit" role="status" aria-live="polite" hidden></div></section>
+            <details id="hints-card" class="hints-card"><summary>Подсказки <span id="hint-count"></span></summary><ol id="hints-list"></ol><button id="btn-hint" type="button">Показать следующую подсказку</button></details>
+            <section id="workbench" class="workbench" aria-labelledby="workbench-title">
+              <div class="workbench-head"><div><p class="eyebrow">РАБОЧИЙ ПРОЕКТ</p><h3 id="workbench-title">Редактор</h3><p id="first-step" class="muted"></p></div><span id="save-state" class="save-state">Не сохранено</span></div>
+              <div class="path-row"><span class="path-caption">Папка урока:</span> <code id="project-path" class="path-label"></code><button id="btn-copy-path" type="button" class="link-button">Скопировать путь</button><button id="btn-open-folder" type="button" class="link-button" disabled>Открыть</button></div>
+              <div class="file-row"><label for="file-select">Файл</label><select id="file-select" disabled></select><button id="btn-open-editor" type="button" class="secondary" disabled>Открыть во внешнем редакторе</button></div>
+              <p id="external-action-status" class="action-status" role="status" aria-live="polite"></p>
+              <p id="editor-help" class="editor-help">Строки задания отмечены жёлтым. Ctrl+S — сохранить, Ctrl+Enter — запустить, Esc, затем Tab — выйти из редактора.</p>
+              <div class="editor-shell"><pre id="line-numbers" aria-hidden="true">1</pre><div class="editor-code"><pre id="editor-highlights" aria-hidden="true"></pre><textarea id="editor" aria-label="Редактор учебного файла" aria-describedby="editor-help" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div></div>
+              <p id="run-preview" class="run-preview"></p>
+              <div class="actions"><button id="btn-check" type="button" class="primary" disabled>Проверить задание</button><button id="btn-run" type="button" class="secondary" disabled>Запустить</button><button id="btn-save" type="button" class="secondary" disabled>Сохранить</button><button id="btn-stop" type="button" class="danger" disabled>Остановить</button>
+                <details id="more-actions" class="more-actions"><summary aria-label="Другие действия">…</summary><div class="more-menu"><button id="btn-new-attempt" type="button" class="secondary" disabled>Новая попытка с чистого стартера</button><p class="muted">Текущая попытка сохранится в списке ниже.</p><div id="attempts" class="attempts"></div></div></details>
+              </div>
+              <div id="conflict-panel" class="conflict-panel" hidden><strong>Файл изменился на диске</strong><p id="conflict-message"></p><button id="btn-load-disk" type="button" class="secondary">Загрузить версию с диска</button><button id="btn-branch-draft" type="button">Сохранить черновик новой попыткой</button></div>
+            </section>
+            <section id="results-card" class="results-card" tabindex="-1"><div class="results-head"><div><p class="eyebrow">ВЫПОЛНЕНИЕ И АРТЕФАКТЫ</p><h3>Результат задания</h3><p id="result-location" class="muted"></p></div><span id="job-state" class="badge">Нет задания</span></div>
+              <div id="job-progress" class="job-progress" hidden><div class="job-progress-bar"><span id="job-progress-fill"></span></div><p id="job-progress-text"></p></div>
+              <div id="job-summary" class="job-summary neutral" role="status" aria-live="polite">Запустите программу или отправьте задание на проверку. Итог появится здесь.</div>
+              <div id="job-diagnosis" class="job-diagnosis" hidden></div>
+              <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+              <div class="result-tabs" role="tablist" aria-label="Результаты задания"><button id="tab-output" data-result-tab="output" class="active" role="tab" aria-selected="true" aria-controls="result-output">Вывод</button><button id="tab-files" data-result-tab="files" role="tab" aria-selected="false" aria-controls="result-files" tabindex="-1">Файлы</button><button id="tab-images" data-result-tab="images" role="tab" aria-selected="false" aria-controls="result-images" tabindex="-1">Изображения</button><button id="tab-metrics" data-result-tab="metrics" role="tab" aria-selected="false" aria-controls="result-metrics" tabindex="-1">Метрики</button></div>
+              <div id="result-output" class="result-pane" role="tabpanel" aria-labelledby="tab-output"><div id="log-summary" class="log-summary" hidden></div><p id="job-context" class="muted"></p><p id="job-meta" class="job-meta"></p><label class="log-filter"><input id="log-important" type="checkbox"> Только важное</label><pre id="log" class="log" tabindex="0" aria-label="Журнал выполнения"></pre><form id="stdin-form" class="stdin-row" hidden><input id="stdin-value" aria-label="Ввод программе"><button type="submit">Отправить</button></form></div>
+              <div id="result-files" class="result-pane" role="tabpanel" aria-labelledby="tab-files" hidden><ul id="file-list" class="artifact-list"></ul><div id="file-preview"></div></div>
+              <div id="result-images" class="result-pane" role="tabpanel" aria-labelledby="tab-images" hidden><div id="image-list" class="image-grid"></div></div>
+              <div id="result-metrics" class="result-pane" role="tabpanel" aria-labelledby="tab-metrics" hidden><div id="metric-summary"></div><div id="metric-preview"></div></div>
+            </section>
+          </div>
+        </div>
         <p id="diagnostics" class="diagnostics">Сервис: <span id="service-id">загрузка…</span></p>
       </section>
     </main>
   </div>
+  <dialog id="service-offline" class="service-offline" aria-labelledby="offline-title">
+    <h2 id="offline-title">Учебный помощник остановлен</h2>
+    <p id="offline-message">Страница больше не может связаться с локальным сервисом SmarTrain Learn. Ваши сохранённые файлы и прогресс не пострадали.</p>
+    <ol>
+      <li>Проверьте окно терминала, в котором был запущен сервис.</li>
+      <li>Запустите его снова командой <code>smartrain learn ui</code>.</li>
+      <li>Откройте новую ссылку из терминала: у перезапущенного сервиса другой ключ доступа.</li>
+    </ol>
+    <div class="dialog-actions"><button id="btn-offline-retry" type="button">Проверить подключение</button><button id="btn-offline-reload" type="button" class="secondary">Обновить страницу</button></div>
+  </dialog>
 </body>
 </html>

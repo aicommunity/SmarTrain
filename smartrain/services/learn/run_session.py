@@ -69,9 +69,23 @@ class RunSession:
         threading.Thread(target=self._pump, args=(proc,), daemon=True, name=f"learn-run-{proc.pid}").start()
         return self.status()
 
+    @staticmethod
+    def _collapse_overwrites(text: str) -> str:
+        """Keep only the final state of lines redrawn with a bare carriage return (progress bars)."""
+        lines = text.split("\n")
+        for index, line in enumerate(lines):
+            body = line[:-1] if line.endswith("\r") else line
+            if "\r" in body:
+                parts = [part for part in line.split("\r") if part]
+                lines[index] = parts[-1] if parts else ""
+        return "\n".join(lines)
+
     def _append(self, text: str) -> None:
         with self._lock:
-            self._log += text
+            # Re-collapse from the start of the current (unfinished) line so progress updates
+            # overwrite each other instead of pushing useful output out of the log window.
+            start = self._log.rfind("\n") + 1
+            self._log = self._log[:start] + self._collapse_overwrites(self._log[start:] + text)
             if len(self._log) > self.MAX_LOG_CHARS:
                 self._log = self._log[-self.MAX_LOG_CHARS:]
                 self._truncated = True
@@ -147,7 +161,7 @@ class RunSession:
                 "pid": proc.pid if proc is not None else None,
                 "exit_code": proc.poll() if proc is not None and not running else None,
                 "log": self._log[-20000:],
-                "log_truncated": self._truncated,
+                "log_truncated": self._truncated or len(self._log) > 20000,
                 "started_at": self._started_at,
                 "ts": time.time(),
             }

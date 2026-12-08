@@ -349,6 +349,7 @@ class LearningWorkspace:
                     "mastered": unit["id"] in mastered,
                     "needs_recheck": needs_recheck,
                     "intro": unit.get(f"{track}_intro") or "",
+                    "skills": list(unit.get("skills") or []),
                 }
             )
         return result
@@ -452,6 +453,11 @@ class LearningWorkspace:
             "quiz_question_total": quiz_question_total,
             "quiz_history": quiz_history,
             "project_dir": str(folder),
+            "attempts": [
+                {"id": item.get("id"), "created_at": item.get("created_at"),
+                 "active": item.get("id") == active_attempt_id}
+                for item in (data.get("attempts") or {}).get(key, [])
+            ],
             "glossary": self._lesson_glossary(lesson_markdown),
             "self_check": self._self_check_view(unit, key),
             "skills": [
