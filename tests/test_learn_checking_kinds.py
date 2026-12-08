@@ -61,6 +61,65 @@ def test_training_run_image_size_requires_consistent_metadata_and_ultralytics_ar
     assert not ok and "imgsz=64" in detail
 
 
+def test_analyze_selection_requires_two_real_comparable_runs_and_the_best_metric(tmp_path) -> None:
+    import csv
+    from smartrain.services.learn.checking import _evaluate_static
+
+    project = tmp_path
+    report_dir = project / "analytics"
+    report_dir.mkdir()
+    run_rows = []
+    comparison = {}
+    for image_size, metric in ((64, 0.62), (96, 0.71)):
+        run_rel = f"runs/learn_demo/run_{image_size}"
+        run_dir = project / run_rel
+        train_dir = run_dir / "train-ultralytics"
+        train_dir.mkdir(parents=True)
+        (train_dir / "args.yaml").write_text(f"imgsz: {image_size}\nepochs: 1\n", encoding="utf-8")
+        with (train_dir / "results.csv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=["epoch", "metrics/mAP50-95(B)"])
+            writer.writeheader()
+            writer.writerow({"epoch": 1, "metrics/mAP50-95(B)": metric})
+        (run_dir / "best.pt").write_bytes(b"checkpoint")
+        (run_dir / "training_metadata.json").write_text(json.dumps({
+            "status": {"training": {"success": True}},
+            "training_info": {
+                "dataset": {"name": "learn_demo", "hash": "same-dataset"},
+                "hyperparameters": {"image_size": image_size},
+                "ultralytics_train": {"imgsz": image_size},
+            },
+        }), encoding="utf-8")
+        comparison[f"imgsz_{image_size}"] = run_rel
+        run_rows.append({
+            "run_dir": str(run_dir), "dataset_name": "learn_demo", "dataset_hash": "same-dataset",
+            "training_ok": "True", "train_image_size": str(image_size),
+            "train_best_metrics/mAP50-95(B)": str(metric),
+        })
+
+    with (report_dir / "runs_summary.csv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(run_rows[0]))
+        writer.writeheader()
+        writer.writerows(run_rows)
+    (report_dir / "comparison_runs.json").write_text(json.dumps(comparison), encoding="utf-8")
+    answer = {
+        "selected_run": comparison["imgsz_96"], "imgsz": 96,
+        "metric_name": "train_best_metrics/mAP50-95(B)", "metric_value": 0.71,
+        "metric_source": "analytics/runs_summary.csv:train_best_metrics/mAP50-95(B)",
+    }
+    answer_path = project / "analysis_answer.json"
+    answer_path.write_text(json.dumps(answer), encoding="utf-8")
+    condition = {"kind": "analysis_comparison_contract", "require_answer": True}
+    ok, detail = _evaluate_static(condition, project, {})
+    assert ok and "0.71" in detail
+
+    answer["selected_run"] = comparison["imgsz_64"]
+    answer["imgsz"] = 64
+    answer["metric_value"] = 0.62
+    answer_path.write_text(json.dumps(answer), encoding="utf-8")
+    ok, detail = _evaluate_static(condition, project, {})
+    assert not ok and "максимальным" in detail
+
+
 def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tmp_path) -> None:
     from smartrain.services.learn.checking import _evaluate_static
 

@@ -152,6 +152,176 @@ def _dataset_config_valid(project: Path, check: dict[str, Any]) -> tuple[bool, s
     return True, f"valid dataset: {len(names)} classes, {pairs} image/label pairs"
 
 
+def _analysis_comparison_contract(check: dict[str, Any], project: Path) -> tuple[bool, str]:
+    answer_rel = str(check.get("answer") or "analysis_answer.json")
+    report_rel = str(check.get("report") or "analytics/runs_summary.csv")
+    index_rel = str(check.get("index") or "analytics/comparison_runs.json")
+    metric_name = "train_best_metrics/mAP50-95(B)"
+    metric_source = f"{report_rel}:{metric_name}"
+    report_path = _safe_project_file(project, report_rel)
+    index_path = _safe_project_file(project, index_rel)
+    try:
+        comparison = _read_json(index_path)
+        if not isinstance(comparison, dict):
+            return False, f"{index_rel} должен содержать объект с ID двух запусков"
+        with report_path.open(encoding="utf-8-sig", newline="") as stream:
+            report_rows = list(csv.DictReader(stream))
+    except (OSError, json.JSONDecodeError, csv.Error) as exc:
+        return False, f"Не удалось прочитать таблицу analyze или список запусков: {exc}"
+    if not report_rows:
+        return False, f"{report_rel} не содержит строк запусков"
+
+    runs_by_size: dict[int, dict[str, Any]] = {}
+    for image_size in (64, 96):
+        run_rel = comparison.get(f"imgsz_{image_size}")
+        if not isinstance(run_rel, str) or not run_rel:
+            return False, f"{index_rel}: отсутствует ID запуска imgsz_{image_size}"
+        run_dir = _safe_project_file(project, run_rel)
+        metadata_path = _safe_project_file(project, f"{run_rel}/training_metadata.json")
+        if not metadata_path.is_file():
+            return False, f"Не найден metadata запуска {run_rel}"
+        try:
+            metadata = _read_json(metadata_path)
+        except (OSError, json.JSONDecodeError) as exc:
+            return False, f"{metadata_path.relative_to(project).as_posix()}: ошибка чтения JSON: {exc}"
+        if not isinstance(metadata, dict):
+            return False, f"{run_rel}/training_metadata.json должен содержать JSON-объект"
+        status = metadata.get("status") or {}
+        training_status = status.get("training") if isinstance(status, dict) else {}
+        if not isinstance(training_status, dict) or training_status.get("success") is not True:
+            return False, f"{run_rel}: обучение не отмечено успешным"
+        training_info = metadata.get("training_info")
+        training_info = training_info if isinstance(training_info, dict) else {}
+        dataset = training_info.get("dataset")
+        dataset = dataset if isinstance(dataset, dict) else {}
+        hyperparameters = training_info.get("hyperparameters")
+        hyperparameters = hyperparameters if isinstance(hyperparameters, dict) else {}
+        summary = training_info.get("ultralytics_train")
+        summary = summary if isinstance(summary, dict) else {}
+        if dataset.get("name") != "learn_demo":
+            return False, f"{run_rel}: запуск должен использовать набор learn_demo"
+        if hyperparameters.get("image_size") != image_size:
+            return False, f"{run_rel}: metadata image_size={hyperparameters.get('image_size')!r}; ожидается {image_size}"
+        if summary.get("imgsz") != image_size:
+            return False, f"{run_rel}: Ultralytics imgsz={summary.get('imgsz')!r}; ожидается {image_size}"
+
+        args_paths = [
+            path for path in run_dir.rglob("args.yaml")
+            if path.is_file() and "tests" not in path.relative_to(run_dir).parts
+        ]
+        args_match = None
+        for args_path in args_paths:
+            try:
+                args_data = yaml.safe_load(args_path.read_text(encoding="utf-8")) or {}
+            except (OSError, yaml.YAMLError):
+                continue
+            if args_data.get("imgsz") == image_size:
+                args_match = args_path
+                break
+        if args_match is None:
+            return False, f"{run_rel}: args.yaml не подтверждает imgsz={image_size}"
+
+        result_paths = [
+            path for path in run_dir.rglob("results.csv")
+            if path.is_file() and path.parent.name.startswith("train")
+            and "tests" not in path.relative_to(run_dir).parts
+        ]
+        raw_metric = None
+        for results_path in result_paths:
+            try:
+                with results_path.open(encoding="utf-8-sig", newline="") as stream:
+                    result_rows = list(csv.DictReader(stream))
+            except (OSError, csv.Error):
+                continue
+            values = []
+            for row in result_rows:
+                try:
+                    value = float(row.get("metrics/mAP50-95(B)", ""))
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(value) and 0 <= value <= 1:
+                    values.append(value)
+            if values:
+                raw_metric = max(values)
+                break
+        if raw_metric is None:
+            return False, f"{run_rel}: results.csv не содержит конечной метрики mAP50-95(B)"
+        if not any(path.is_file() and path.suffix.casefold() == ".pt"
+                   for path in run_dir.rglob("*.pt") if "tests" not in path.relative_to(run_dir).parts):
+            return False, f"{run_rel}: отсутствуют веса обученного запуска"
+
+        matching_rows = []
+        for row in report_rows:
+            raw_run = row.get("run_dir")
+            if not raw_run:
+                continue
+            row_path = Path(raw_run)
+            if not row_path.is_absolute():
+                row_path = project / row_path
+            try:
+                row_rel = row_path.resolve().relative_to(project.resolve()).as_posix()
+            except ValueError:
+                continue
+            if row_rel == run_dir.resolve().relative_to(project.resolve()).as_posix():
+                matching_rows.append(row)
+        if len(matching_rows) != 1:
+            return False, f"{report_rel}: для запуска {run_rel} найдено строк: {len(matching_rows)}"
+        row = matching_rows[0]
+        if row.get("dataset_name") != "learn_demo" or str(row.get("training_ok", "")).casefold() != "true":
+            return False, f"{report_rel}: строка {run_rel} не подтверждает успешное обучение на learn_demo"
+        if row.get("dataset_hash") != dataset.get("hash"):
+            return False, f"{report_rel}: hash набора для {run_rel} не совпадает с metadata"
+        if str(row.get("train_image_size", "")).strip() != str(image_size):
+            return False, f"{report_rel}: train_image_size для {run_rel} не равен {image_size}"
+        try:
+            report_metric = float(row.get(metric_name, ""))
+        except (TypeError, ValueError):
+            return False, f"{report_rel}: в строке {run_rel} отсутствует числовой {metric_name}"
+        if (not math.isfinite(report_metric) or not 0 <= report_metric <= 1
+                or not math.isclose(report_metric, raw_metric, rel_tol=0.0, abs_tol=1e-6)):
+            return False, (f"{report_rel}: {metric_name} для {run_rel} не совпадает с результатами обучения "
+                           f"({report_metric!r} против {raw_metric:g})")
+        runs_by_size[image_size] = {
+            "run_id": run_dir.resolve().relative_to(project.resolve()).as_posix(),
+            "metric": report_metric,
+            "dataset_hash": dataset.get("hash"),
+        }
+
+    if not runs_by_size[64].get("dataset_hash") or (
+            runs_by_size[64]["dataset_hash"] != runs_by_size[96]["dataset_hash"]):
+        return False, "Запуски 64/96 должны использовать одну версию набора learn_demo"
+    if not check.get("require_answer", False):
+        return True, "В таблице есть два свежих запуска learn_demo: imgsz=64 и imgsz=96; метрики сверены с results.csv"
+
+    answer_path = _safe_project_file(project, answer_rel)
+    try:
+        answer = _read_json(answer_path)
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, f"Не удалось прочитать {answer_rel}: {exc}"
+    if not isinstance(answer, dict):
+        return False, f"{answer_rel} должен содержать объект с выбранным запуском и метрикой"
+    selected_run = answer.get("selected_run")
+    selected = next((size for size, data in runs_by_size.items() if data["run_id"] == selected_run), None)
+    if selected is None:
+        return False, f"В {answer_rel} выберите run_id из analytics/comparison_runs.json"
+    if answer.get("imgsz") != selected:
+        return False, f"В {answer_rel} imgsz должен совпадать с выбранным запуском ({selected})"
+    if answer.get("metric_name") != metric_name:
+        return False, f"В {answer_rel} выберите метрику {metric_name}"
+    if answer.get("metric_source") != metric_source:
+        return False, f"В {answer_rel} укажите источник {metric_source}"
+    try:
+        answer_metric = float(answer.get("metric_value"))
+    except (TypeError, ValueError):
+        return False, f"В {answer_rel} metric_value должен быть числом из таблицы"
+    expected_metric = runs_by_size[selected]["metric"]
+    if not math.isfinite(answer_metric) or not math.isclose(answer_metric, expected_metric, rel_tol=0.0, abs_tol=1e-6):
+        return False, f"В {answer_rel} metric_value не совпадает со строкой выбранного run ({expected_metric:g})"
+    if answer_metric < max(data["metric"] for data in runs_by_size.values()) - 1e-6:
+        return False, "Выберите запуск с максимальным train_best_metrics/mAP50-95(B); при равенстве допустим любой"
+    return True, f"Выбран {selected_run}: imgsz={selected}, {metric_name}={answer_metric:g}; источник сверён"
+
+
 _NUMBER = r"\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
 
 
@@ -504,6 +674,8 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                 f"{args_match.relative_to(project).as_posix()}"
             )
         return False, diagnostics[0] if diagnostics else f"Нет успешного run с imgsz={expected}"
+    if kind == "analysis_comparison_contract":
+        return _analysis_comparison_contract(check, project)
     if kind == "merge_class_contract":
         expected_classes = [str(value) for value in check.get("expected_classes") or []]
         script_rel = str(check.get("script") or "setup_and_merge.py")

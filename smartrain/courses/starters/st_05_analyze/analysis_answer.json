@@ -1,0 +1,7 @@
+{
+  "selected_run": "",
+  "imgsz": null,
+  "metric_name": "train_best_metrics/mAP50-95(B)",
+  "metric_value": null,
+  "metric_source": "analytics/runs_summary.csv:train_best_metrics/mAP50-95(B)"
+}

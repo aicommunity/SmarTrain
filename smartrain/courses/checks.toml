@@ -413,22 +413,22 @@ success = "CLI обучение завершилось и сохранило met
 
 [[checks]]
 id = "st_05_analyze_practice"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
-expect_files = ["analytics/**/*"]
-conditions = [{ kind = "csv_has_data", path = "analytics/runs_summary.csv" }]
+expect_files = ["analytics/runs_summary.csv", "analytics/comparison_runs.json"]
+conditions = [{ kind = "analysis_comparison_contract", require_answer = false }]
 success = "analyze создал артефакты."
 
 [[checks]]
 id = "st_05_analyze_transfer"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
-expect_files = ["analytics/runs_summary.csv"]
-conditions = [{ kind = "csv_has_data", path = "analytics/runs_summary.csv" }]
+expect_files = ["analytics/runs_summary.csv", "analytics/comparison_runs.json"]
+conditions = [{ kind = "analysis_comparison_contract", require_answer = true }]
 success = "Analyze сформировал таблицу результатов."
 
 [[checks]]

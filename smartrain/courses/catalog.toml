@@ -266,13 +266,13 @@ source = "smartrain/st_05_analyze.md"
 starter = "starters/st_05_analyze"
 task = "st_05_analyze_practice"
 transfer_task = "st_05_analyze_transfer"
-transfer_prompt = "Повторите анализ и найдите в runs_summary.csv параметры и метрики теста вашего запуска."
+transfer_prompt = "Сравните запуски 64/96 по train_best_metrics/mAP50-95(B) и заполните analysis_answer.json: выберите максимальное значение и укажите run, размер и источник."
 skills = ["st_analyze"]
 operator_intro = "Запустите analyze по последнему запуску."
 engineer_intro = "Свяжите артефакты runs/ с отчётом."
 self_check = "st_05_analyze_self"
-version = 2
-project = { interaction = "code", default_file = "setup_and_analyze.py", editable_files = ["setup_and_analyze.py"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/**/*"], first_step = "Запустите analyze и просмотрите сформированный отчёт.", result_location = "Отчёт и таблицы появятся в списке файлов и метрик.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets", "runs", "analytics"] }
+version = 3
+project = { interaction = "code", default_file = "setup_and_analyze.py", editable_files = ["setup_and_analyze.py", "analysis_answer.json"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/runs_summary.csv", "analytics/comparison_runs.json", "analysis_answer.json"], first_step = "Скрипт подготовит два реальных коротких запуска с imgsz=64 и 96, затем обновит таблицу analyze.", result_location = "Сводная таблица и карта сравнимых запусков появятся в analytics/; ответ заполните в analysis_answer.json.", input_patterns = ["raw_data/learn_demo/**", "runs/**"], check_clean_paths = ["datasets", "analytics"] }
 
 [[units]]
 id = "st_06_test_registry"
