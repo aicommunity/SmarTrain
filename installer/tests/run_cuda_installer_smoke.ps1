@@ -26,6 +26,8 @@ $cudaLog = Join-Path $TestRoot 'cuda-smoke.log'
 $cudaStderrLog = Join-Path $TestRoot 'cuda-smoke-stderr.log'
 $uninstallLog = Join-Path $TestRoot 'uninstall.log'
 $cudaReportPath = Join-Path $TestRoot 'cuda-runtime-report.json'
+$validationEvidencePath = Join-Path $TestRoot 'runtime-validation.json'
+$installEvidencePath = Join-Path $TestRoot 'install.json'
 $summaryPath = Join-Path $TestRoot 'summary.json'
 $sentinelBytes = [byte[]](9, 0, 1, 128, 255)
 $workspaceSentinel = Join-Path $workspace 'cuda-smoke-sentinel.bin'
@@ -64,6 +66,7 @@ try {
     $installJson = Join-Path $program 'install.json'
     if (-not (Test-Path -LiteralPath $installJson -PathType Leaf)) { throw 'CUDA install.json was not created.' }
     $record = [System.IO.File]::ReadAllText($installJson, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    Copy-Item -LiteralPath $installJson -Destination $installEvidencePath -Force
     if ($record.compute_profile -ne 'cuda' -or $record.python_mode -ne 'own') {
         throw 'Installer did not activate its own CUDA runtime.'
     }
@@ -73,6 +76,7 @@ try {
 
     $runtimeValidationPath = Join-Path $record.runtime_dir 'runtime-validation.json'
     $validation = [System.IO.File]::ReadAllText($runtimeValidationPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    Copy-Item -LiteralPath $runtimeValidationPath -Destination $validationEvidencePath -Force
     if (-not $validation.ok) { throw 'CUDA runtime validation failed.' }
     $cudaCheck = $validation.checks | Where-Object { $_.name -eq 'cuda_tensor_and_convolution' } | Select-Object -First 1
     $modelCheck = $validation.checks | Where-Object { $_.name -eq 'bundled_model_predict' } | Select-Object -First 1
@@ -126,7 +130,11 @@ $summary = [ordered]@{
     host = $env:COMPUTERNAME
     compute_profile = if ($record) { $record.compute_profile } else { 'unknown' }
     install_exit_code = $installExit
-    runtime_validation = if ($record) { Join-Path $record.runtime_dir 'runtime-validation.json' } else { $null }
+    runtime_validation_file = if (Test-Path -LiteralPath $validationEvidencePath) { $validationEvidencePath } else { $null }
+    runtime_validation = if (Test-Path -LiteralPath $validationEvidencePath) {
+        [System.IO.File]::ReadAllText($validationEvidencePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    } else { $null }
+    install_record_file = if (Test-Path -LiteralPath $installEvidencePath) { $installEvidencePath } else { $null }
     cuda_train_val_predict = if (Test-Path -LiteralPath $cudaReportPath) {
         [System.IO.File]::ReadAllText($cudaReportPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
     } else { $null }
