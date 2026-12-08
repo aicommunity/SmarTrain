@@ -77,11 +77,18 @@ powershell.exe -NoProfile -File installer/tests/repair_lifecycle_smoke.ps1 `
   -FullBundleDirectory installer/dist `
   -ScratchDirectory S:\ `
   -BasePython "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
+
+powershell.exe -NoProfile -File installer/tests/full_offline_smoke.ps1 `
+  -SetupPath installer/dist/SmarTrainSetup-0.0.7-x64-full.exe `
+  -FullBundleDirectory installer/dist `
+  -ScratchDirectory S:\
 ```
 
 Для `repair_lifecycle_smoke.ps1` используйте короткий ScratchDirectory. Например, на машине сборки
 `S:\` может быть временно сопоставлен с `.cache\validation`; длинный путь внутри checkout при
 выключенной настройке Windows Long Paths будет отклонён до установки.
+`full_offline_smoke.ps1` устанавливает собственный переносимый Python из Full-комплекта, запускает
+CLI и Learn, затем проверяет сохранность пользовательских файлов при удалении.
 
 Собранный Setup запускайте через `installer/tests/run_setup_smoke.ps1` с JSON-массивом аргументов.
 Для установленного runtime `installer/tests/installed_learn_smoke.py` проверяет строку readiness,
