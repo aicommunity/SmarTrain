@@ -111,7 +111,12 @@ try {
     $workspaceHash = Get-Sha256 $workspaceSentinel
     $learnHash = Get-Sha256 $learnSentinel
 
-    if (Select-String -LiteralPath $setupLog -Pattern 'https?://' -Quiet) {
+    # Runtime validation captures the Ultralytics help URL in its diagnostic JSON.
+    # Detect downloader log entries, not unrelated documentation links in that output.
+    $downloadVerb = -join @([char]0x421, [char]0x43A, [char]0x430, [char]0x447,
+        [char]0x438, [char]0x432, [char]0x430, [char]0x44E)
+    $downloadPattern = '^\d{2}:\d{2}:\d{2}\s+' + [regex]::Escape($downloadVerb) + '\s+https?://'
+    if (Select-String -LiteralPath $setupLog -Pattern $downloadPattern -Quiet) {
         throw 'Full install unexpectedly tried a network source.'
     }
     $uninstallArgs = @('/quiet', '/action=uninstall', ('/dir=' + $program),
