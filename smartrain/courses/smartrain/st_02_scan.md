@@ -34,9 +34,9 @@
   "elements_count": 36,
   "data_path": "datasets/learn_demo",
   "source_signature": "<16 символов>",
-  "source_hash": "6490eeb1",
+  "source_hash": "e242c3be",
   "source_ref": "raw_data/learn_demo",
-  "dataset_hash": "6490eeb1",
+  "dataset_hash": "e242c3be",
   "modified": false
 }
 ```
@@ -71,7 +71,7 @@
   "source_dataset": [{
     "name": "raw_data/learn_demo",
     "path": "raw_data/learn_demo",
-    "dataset_hash": "42cf4040",
+    "dataset_hash": "e242c3be",
     "source_signature": "<16 символов>"
   }],
   "created_dataset": {"name": "learn_demo", "path": "datasets/learn_demo"},
@@ -81,7 +81,7 @@
     "source_ref": "raw_data/learn_demo",
     "structure": "split"
   }],
-  "stats_after": {"classes": 2, "dataset_hash": "42cf4040"}
+  "stats_after": {"classes": 2, "dataset_hash": "e242c3be"}
 }
 ```
 
