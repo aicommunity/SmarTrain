@@ -477,6 +477,7 @@ class LearningService:
                         ident = body.get("id", "")
                         folder = service.workspace.create_project(ident, body.get("track"))
                         track = body.get("track") or service.workspace.load_progress()["track"]
+                        service.workspace.record_activity("unit_opened", track=track, unit_id=ident)
                         self._json(200, {"path": str(folder), "unit": service._unit_view(ident, track)})
                     elif path == "/api/project/open":
                         self._json(200, service.workspace.open_project_folder(body.get("id", ""), body.get("track")))

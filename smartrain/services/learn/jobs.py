@@ -318,6 +318,21 @@ class JobManager:
                 lease = self._leases.pop(job_id, None)
                 if lease:
                     lease.release()
+                finished = dict(self._jobs.get(job_id) or {})
+            self._record_finished(finished)
+
+    def _record_finished(self, job: dict[str, Any]) -> None:
+        """Pilot journal: how long the learner waited for this job (only if the teacher enabled it)."""
+        started = job.get("started_at") or job.get("created_at")
+        if not started or not job.get("finished_at"):
+            return
+        try:
+            self.workspace.record_activity(
+                "job_finished", track=job.get("track"), unit_id=job.get("unit_id"), kind=job.get("kind"),
+                phase=job.get("phase"), device=str(job.get("device") or ""), state=job.get("state"),
+                seconds=round(float(job["finished_at"]) - float(started), 1))
+        except Exception:  # noqa: BLE001 - the journal must never break a job
+            pass
 
     def get(self, job_id: str) -> dict[str, Any]:
         if not isinstance(job_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):

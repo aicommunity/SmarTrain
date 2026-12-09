@@ -1322,6 +1322,17 @@ class LearningWorkspace:
             "ok": not problems and not model_problems and paths["ok"],
         }
 
+    def set_activity_enabled(self, enabled: bool) -> dict[str, Any]:
+        """Turn the local pilot journal on or off; nothing is recorded unless a teacher enables it."""
+        data = self.load_progress()
+        data["activity_enabled"] = bool(enabled)
+        self.save_progress(data)
+        return {"activity_enabled": bool(enabled), "journal": str(self.activity_journal.path),
+                "events": self.activity_journal.count()}
+
+    def record_activity(self, event: str, **fields: Any) -> None:
+        self._activity(event, **fields)
+
     def _activity(self, event: str, **fields: Any) -> None:
         data = self.load_progress()
         if not data.get("activity_enabled"):

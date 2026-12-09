@@ -57,6 +57,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     demo.add_argument("demo_id", choices=["yolo_info"])
     status = sub.add_parser("status", help="Progress status")
     _add_common(status)
+    pilot = sub.add_parser("pilot", help="Pilot journal: on|off|status|export|report")
+    _add_common(pilot)
+    pilot.add_argument("action", choices=["on", "off", "status", "export", "report"])
+    pilot.add_argument("files", nargs="*", help="report: exported journals, one file per learner")
+    pilot.add_argument("--out", default=None, help="export: where to write the journal copy")
+    pilot.add_argument("--idle-cap", type=float, default=20.0,
+                       help="report: longest pause between events counted as time on a lesson, minutes")
     ui = sub.add_parser("ui", help="Start local learning helper UI")
     _add_common(ui)
     ui.add_argument("--port", type=int, default=8765, help="Local HTTP port for the helper UI")
@@ -75,6 +82,43 @@ def _print(data, as_json: bool) -> None:
             print(f"{key}: {value}")
     else:
         print(data)
+
+
+def _pilot(ws: LearningWorkspace, args: argparse.Namespace, as_json: bool) -> None:
+    from smartrain.services.learn.activity import pilot_report
+
+    if args.action in {"on", "off"}:
+        _print(ws.set_activity_enabled(args.action == "on"), as_json)
+        return
+    journal = ws.activity_journal
+    if args.action == "status":
+        _print({"activity_enabled": bool(ws.load_progress().get("activity_enabled")),
+                "journal": str(journal.path), "events": journal.count()}, as_json)
+        return
+    if args.action == "export":
+        rows = journal.export()
+        out = Path(args.out or "learn-pilot-activity.jsonl")
+        out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+        _print({"exported_events": len(rows), "file": str(out)}, as_json)
+        return
+    learners = []
+    for name in args.files or [str(journal.path)]:
+        rows = []
+        for line in Path(name).read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rows.append(json.loads(line))
+        learners.append(rows)
+    catalog = {unit["id"]: unit for unit in ws.list_units()}
+    report = pilot_report(learners, catalog, idle_cap_seconds=max(1.0, float(args.idle_cap)) * 60)
+    if as_json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return
+    print(f"Учеников: {report['learners']}; пауза между событиями учитывается не дольше {report['idle_cap_minutes']} мин.")
+    print(f"{'урок':24s} {'устр.':5s} {'n':>2s} {'всего':>6s} {'актив.':>6s} {'ожид.':>6s} {'каталог':>7s} {'предл.':>6s}")
+    for row in report["lessons"]:
+        print(f"{row['unit_id']:24s} {row['device']:5s} {row['learners']:>2d} {row['median_minutes']:>6.1f} "
+              f"{row['median_active_minutes']:>6.1f} {row['median_wait_minutes']:>6.1f} "
+              f"{str(row['catalog_minutes'] or '—'):>7s} {str(row['suggested_minutes'] or '—'):>6s}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -128,6 +172,7 @@ def main(argv: list[str] | None = None) -> None:
             return
         if cmd == "start":
             folder = ws.create_project(args.unit_id)
+            ws.record_activity("unit_opened", track=ws.load_progress()["track"], unit_id=args.unit_id)
             view = ws.unit_view(args.unit_id)
             payload = {"project": str(folder), "unit": view}
             if as_json:
@@ -185,6 +230,9 @@ def main(argv: list[str] | None = None) -> None:
             return
         if cmd == "path":
             _print({"root": str(root)}, as_json)
+            return
+        if cmd == "pilot":
+            _pilot(ws, args, as_json)
             return
         if cmd == "doctor":
             doc = ws.doctor(prefetch=bool(args.prefetch))
