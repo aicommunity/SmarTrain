@@ -267,17 +267,22 @@ class LearningService:
                 return host in {self.server.expected_host, "localhost"}  # type: ignore[attr-defined]
 
             def _auth_ok(self, origin_required: bool = False) -> bool:
-                if not self._host_ok() or self.headers.get("X-ST-Token") != service.token:
-                    return False
+                return self._auth_error(origin_required) is None
+
+            def _auth_error(self, origin_required: bool = False) -> dict[str, str] | None:
+                if not self._host_ok():
+                    return {"code": "host_forbidden", "error": "Host заголовок не разрешён"}
+                if self.headers.get("X-ST-Token") != service.token:
+                    return {"code": "token_invalid", "error": "Токен учебной сессии недействителен"}
                 origin = self.headers.get("Origin")
                 if origin_required and origin:
                     request_host = (self.headers.get("Host") or "").casefold()
                     try:
                         if urlsplit(origin).netloc.casefold() != request_host:
-                            return False
+                            return {"code": "origin_forbidden", "error": "Origin заголовок не разрешён"}
                     except ValueError:
-                        return False
-                return True
+                        return {"code": "origin_forbidden", "error": "Origin заголовок не разрешён"}
+                return None
 
             def _send(self, status: int, content_type: str, body: str | bytes) -> None:
                 raw = body.encode("utf-8") if isinstance(body, str) else body
@@ -309,15 +314,18 @@ class LearningService:
                 return data if isinstance(data, dict) else {}
 
             def do_GET(self) -> None:  # noqa: N802
-                if not self._host_ok():
-                    self._send(403, "text/plain; charset=utf-8", "Forbidden")
-                    return
                 path = urlsplit(self.path).path
+                if not self._host_ok():
+                    if path.startswith("/api/"):
+                        self._json(403, {"code": "host_forbidden", "error": "Host заголовок не разрешён"})
+                    else:
+                        self._send(403, "text/plain; charset=utf-8", "Forbidden")
+                    return
                 if path == "/":
                     page = ui_resource("index.html").replace("__ST_TOKEN__", service.token)
                     self._send(200, "text/html; charset=utf-8", page)
                     return
-                if path in ("/app.js", "/lesson.js", "/styles.css"):
+                if path in ("/app.js", "/api.js", "/lesson.js", "/styles.css"):
                     name = path[1:]
                     ctype = "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8"
                     self._send(200, ctype, ui_resource(name))
@@ -332,8 +340,12 @@ class LearningService:
                     ctype = mimetypes.guess_type(relative)[0] or "application/octet-stream"
                     self._send(200, ctype, payload)
                     return
-                if not path.startswith("/api/") or not self._auth_ok():
-                    self._json(403, {"error": "API forbidden"})
+                if not path.startswith("/api/"):
+                    self._json(404, {"error": "not found"})
+                    return
+                auth_error = self._auth_error()
+                if auth_error:
+                    self._json(403, auth_error)
                     return
                 query = parse_qs(urlsplit(self.path).query)
                 try:
@@ -435,8 +447,9 @@ class LearningService:
                     self._json(500, {"error": str(exc)})
 
             def do_POST(self) -> None:  # noqa: N802
-                if not self._host_ok() or not self._auth_ok(origin_required=True):
-                    self._json(403, {"error": "API forbidden"})
+                auth_error = self._auth_error(origin_required=True)
+                if auth_error:
+                    self._json(403, auth_error)
                     return
                 path = urlsplit(self.path).path
                 body = self._read_json()

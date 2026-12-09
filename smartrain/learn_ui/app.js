@@ -1,3 +1,6 @@
+import "./lesson.js";
+import { createLearnApi } from "./api.js";
+
 (() => {
 "use strict";
 
@@ -17,27 +20,12 @@
   let skillNames = {}, lastProgress = null, lastLogText = null, escArmed = false;
 
   // ------------------------------------------------------------------ service link (U22)
-  const service = { failures: 0, offline: false, restarted: false, instance: "" };
-  async function api(path, opts = {}) {
-    const headers = Object.assign({ "X-ST-Token": token }, opts.headers || {});
-    if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-    let response;
-    try { response = await fetch(path, Object.assign({}, opts, { headers })); }
-    catch (networkError) {
-      serviceFailed();
-      const error = new Error("Нет связи с учебным сервисом"); error.status = 0; error.offline = true; throw error;
-    }
-    const data = await response.json().catch(() => ({}));
-    if (response.status === 403 && path.startsWith("/api/")) serviceRestarted();
-    else serviceOk();
-    if (!response.ok) {
-      const error = new Error(data.error || response.statusText || "Ошибка запроса");
-      error.status = response.status;
-      error.data = data;
-      throw error;
-    }
-    return data;
-  }
+  const { request: api, service } = createLearnApi({
+    token,
+    onFailure: serviceFailed,
+    onRestarted: serviceRestarted,
+    onSuccess: serviceOk,
+  });
   function serviceFailed() {
     service.failures += 1;
     if (service.failures >= 2) showOffline("Страница больше не может связаться с локальным сервисом SmarTrain Learn. Ваши сохранённые файлы и прогресс не пострадали.");

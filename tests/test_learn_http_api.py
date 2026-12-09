@@ -29,7 +29,24 @@ def test_http_catalog_and_auth(tmp_path) -> None:
     try:
         conn = HTTPConnection("127.0.0.1", port, timeout=5)
         conn.request("GET", "/api/catalog", headers={"Host": "127.0.0.1", "X-ST-Token": "bad"})
-        assert conn.getresponse().status == 403
+        response = conn.getresponse()
+        assert response.status == 403
+        assert json.loads(response.read().decode("utf-8"))["code"] == "token_invalid"
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", "/api/catalog", headers={"Host": "attacker.invalid", "X-ST-Token": service.token})
+        response = conn.getresponse()
+        assert response.status == 403
+        assert json.loads(response.read().decode("utf-8"))["code"] == "host_forbidden"
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("POST", "/api/attempts/activate", body="{}", headers={
+            "Host": "127.0.0.1", "X-ST-Token": service.token, "Origin": "http://attacker.invalid",
+            "Content-Length": "2",
+        })
+        response = conn.getresponse()
+        assert response.status == 403
+        assert json.loads(response.read().decode("utf-8"))["code"] == "origin_forbidden"
 
         conn = HTTPConnection("127.0.0.1", port, timeout=5)
         conn.request("GET", "/", headers={"Host": "127.0.0.1"})
