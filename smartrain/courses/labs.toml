@@ -50,5 +50,6 @@ check_level = "transfer"
 skills = ["project"]
 operator_intro = "Обучите модель любым путём и заполните README."
 engineer_intro = "Свяжите Ultralytics API и/или SmarTrain CLI в одном отчёте."
-version = 3
+self_check = "project_capstone_self"
+version = 4
 project = { interaction = "code", default_file = "README.md", editable_files = ["README.md", "train_capstone.py"], run = { kind = "python", target = "train_capstone.py" }, artifact_patterns = ["runs/**/weights/*.pt"], first_step = "Опишите задачу и план мини-пайплайна в README, затем запустите обучение.", result_location = "Описание останется в README; веса и журнал появятся в результатах.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }

@@ -21,3 +21,19 @@
 ## Ограничения
 
 [Опишите, что эксперимент не проверяет и какие данные или дополнительные испытания понадобятся перед применением.]
+
+## Машинно-читаемый запуск
+
+После обучения замените значения в `experiment` фактическими значениями из указанного каталога. Для CSV используйте точное имя столбца и значение последней строки `results.csv`.
+
+```yaml
+experiment:
+  run: runs/detect/capstone
+  imgsz: 64
+  epochs: 1
+  weights: runs/detect/capstone/weights/best.pt
+  metric:
+    name: metrics/mAP50(B)
+    source: runs/detect/capstone/results.csv:last
+    value: null
+```

@@ -44,3 +44,15 @@ def test_deep_smartrain_lessons_meet_prose_and_self_check_targets() -> None:
         self_check = checks[unit["self_check"]]
         assert len(self_check["questions"]) == 4
         assert all(len(question["options"]) == 4 for question in self_check["questions"])
+
+
+def test_capstone_self_check_and_experiment_report_contract_are_catalogued() -> None:
+    _, units = load_catalog()
+    checks = load_checks()
+    unit = units["project_capstone"]
+    assert unit["self_check"] == "project_capstone_self"
+    assert len(checks[unit["self_check"]]["questions"]) == 5
+    assert all(len(question["options"]) == 4 for question in checks[unit["self_check"]]["questions"])
+    assert checks[unit["task"]]["version"] == 3
+    assert any(condition["kind"] == "capstone_experiment_contract"
+               for condition in checks[unit["task"]]["conditions"])

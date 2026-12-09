@@ -562,6 +562,74 @@ def test_capstone_readme_requires_filled_sections(tmp_path) -> None:
     assert _validate_readme(project, check)[0] is True
 
 
+def test_capstone_experiment_contract_matches_readme_to_run_artifacts(tmp_path) -> None:
+    from smartrain.services.learn import checking as ch
+
+    project = tmp_path / "project"
+    run = project / "runs" / "detect" / "capstone"
+    (run / "weights").mkdir(parents=True)
+    (run / "args.yaml").write_text("imgsz: 64\nepochs: 2\n", encoding="utf-8")
+    (run / "results.csv").write_text("epoch,metrics/mAP50(B)\n1,0.55\n2,0.65\n", encoding="utf-8")
+    (run / "weights" / "best.pt").write_bytes(b"fixture checkpoint")
+    readme = project / "README.md"
+    readme.write_text(
+        """# Итог
+
+```yaml
+experiment:
+  run: runs/detect/capstone
+  imgsz: 64
+  epochs: 2
+  weights: runs/detect/capstone/weights/best.pt
+  metric:
+    name: metrics/mAP50(B)
+    source: runs/detect/capstone/results.csv:last
+    value: 0.6502
+```
+""",
+        encoding="utf-8",
+    )
+    check = {
+        "kind": "capstone_experiment_contract", "readme": "README.md",
+        "run": "runs/detect/capstone", "weights": "runs/detect/capstone/weights/best.pt",
+        "metrics_source": "runs/detect/capstone/results.csv:last", "metric_abs_tolerance": 0.0005,
+    }
+
+    ok, detail = ch._evaluate_static(check, project, {})
+
+    assert ok is True
+    assert "args.yaml" in detail and "results.csv" in detail
+    readme.write_text(readme.read_text(encoding="utf-8").replace("0.6502", "0.60"), encoding="utf-8")
+    ok, detail = ch._evaluate_static(check, project, {})
+    assert ok is False
+    assert "последняя строка" in detail
+    readme.write_text(readme.read_text(encoding="utf-8").replace("0.60", "0.65"), encoding="utf-8")
+    readme.write_text(readme.read_text(encoding="utf-8").replace("imgsz: 64", "imgsz: 128"), encoding="utf-8")
+    ok, detail = ch._evaluate_static(check, project, {})
+    assert ok is False
+    assert "args.yaml" in detail
+
+
+def test_capstone_experiment_contract_rejects_external_run_paths(tmp_path) -> None:
+    from smartrain.services.learn import checking as ch
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "README.md").write_text(
+        """```yaml
+experiment:
+  run: ../other-attempt/runs
+```
+""",
+        encoding="utf-8",
+    )
+    ok, detail = ch._evaluate_static(
+        {"kind": "capstone_experiment_contract", "readme": "README.md"}, project, {},
+    )
+    assert ok is False
+    assert "внешние пути" in detail
+
+
 def test_stdout_contains_kind(tmp_path) -> None:
     project = tmp_path / "p"
     project.mkdir()

@@ -233,7 +233,7 @@ skills = ["st_merge"]
 operator_intro = "Объедините демо-датасет в новый набор в datasets/."
 engineer_intro = "Проследите, как фильтр классов работает при merge."
 self_check = "st_03_merge_self"
-version = 4
+version = 5
 project = { interaction = "code", default_file = "setup_and_merge.py", editable_files = ["setup_and_merge.py"], run = { kind = "python", target = "setup_and_merge.py" }, artifact_patterns = ["datasets/**/data.yaml", "datasets/merged_demo/**/labels/*.txt"], first_step = "Проследите, как merge пересобирает классы и разметку.", result_location = "data.yaml и перенумерованные labels появятся среди результатов.", input_patterns = ["raw_data/learn_demo/**"], check_clean_paths = ["datasets"] }
 
 [[units]]

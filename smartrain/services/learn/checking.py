@@ -1555,6 +1555,8 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             if not target.is_dir():
                 return False, f"Каталог {value}/ не создан командой deploy"
         return True, "YAML-карта совпадает со структурой созданного workspace"
+    if kind == "capstone_experiment_contract":
+        return _capstone_experiment_contract(check, project)
     return False, f"unsupported static kind {kind}"
 
 
@@ -1662,6 +1664,119 @@ def _validate_readme(project: Path, check: dict[str, Any]) -> tuple[bool, str]:
         if len(body) < 30 or re.search(r"\[[^]]+\]|TODO|TBD|placeholder", body, re.IGNORECASE):
             return False, f"README section needs a meaningful description: {title}"
     return True, "README sections are filled"
+
+
+def _capstone_experiment_contract(check: dict[str, Any], project: Path) -> tuple[bool, str]:
+    readme_rel = str(check.get("readme") or "README.md")
+    readme = _safe_project_file(project, readme_rel)
+    if not readme.is_file():
+        return False, f"Не найден {readme_rel}"
+    text = readme.read_text(encoding="utf-8", errors="replace")
+    experiment = None
+    yaml_blocks = re.finditer(r"(?ms)^```ya?ml\s*\n(.*?)^```\s*$", text)
+    for block in yaml_blocks:
+        try:
+            payload = yaml.safe_load(block.group(1))
+        except yaml.YAMLError:
+            continue
+        if isinstance(payload, dict) and isinstance(payload.get("experiment"), dict):
+            experiment = payload["experiment"]
+            break
+    if experiment is None:
+        return False, f"В {readme_rel} добавьте YAML-блок experiment с фактическими параметрами запуска"
+
+    def relative_file(value: Any, label: str) -> tuple[Path | None, str | None]:
+        if not isinstance(value, str) or not value.strip():
+            return None, f"experiment.{label}: укажите относительный путь внутри текущего проекта"
+        normalized = value.replace("\\", "/")
+        path = Path(normalized)
+        if path.is_absolute() or ".." in normalized.split("/") or ":" in normalized:
+            return None, f"experiment.{label}={value!r}: внешние пути и '..' запрещены"
+        try:
+            return _safe_project_file(project, normalized), None
+        except ValueError as exc:
+            return None, f"experiment.{label}: {exc}"
+
+    run_rel = experiment.get("run")
+    run_path, error = relative_file(run_rel, "run")
+    if error:
+        return False, error
+    if not run_path.is_dir():
+        return False, f"experiment.run={run_rel!r}: каталог запуска не найден"
+    expected_run = str(check.get("run") or "runs/detect/capstone").replace("\\", "/")
+    if str(run_rel).replace("\\", "/").rstrip("/") != expected_run.rstrip("/"):
+        return False, f"experiment.run={run_rel!r}; для этого задания ожидается {expected_run!r}"
+
+    args_rel = f"{expected_run}/args.yaml"
+    args_path = _safe_project_file(project, args_rel)
+    if not args_path.is_file():
+        return False, f"Не найден {args_rel}; сначала выполните обучение"
+    try:
+        args = yaml.safe_load(args_path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        return False, f"{args_rel} не читается: {exc}"
+    if not isinstance(args, dict):
+        return False, f"{args_rel} должен содержать объект параметров"
+    for key in ("imgsz", "epochs"):
+        submitted = experiment.get(key)
+        actual = args.get(key)
+        if isinstance(submitted, bool) or not isinstance(submitted, int):
+            return False, f"experiment.{key} должен быть целым числом из {args_rel}"
+        if submitted != actual:
+            return False, f"experiment.{key}={submitted}; в {args_rel} записано {actual!r}"
+
+    weights_rel = str(check.get("weights") or f"{expected_run}/weights/best.pt")
+    weights_path, error = relative_file(experiment.get("weights"), "weights")
+    if error:
+        return False, error
+    if str(experiment.get("weights")).replace("\\", "/") != weights_rel:
+        return False, f"experiment.weights должен указывать на checkpoint этого run: {weights_rel}"
+    if not weights_path.is_file() or run_path.resolve() not in weights_path.resolve().parents:
+        return False, f"Checkpoint {experiment.get('weights')!r} отсутствует в указанном run"
+
+    metric = experiment.get("metric")
+    if not isinstance(metric, dict):
+        return False, "В experiment.metric укажите name, source и value"
+    metric_name = metric.get("name")
+    source = metric.get("source")
+    expected_source = str(check.get("metrics_source") or f"{expected_run}/results.csv:last")
+    if not isinstance(metric_name, str) or not metric_name.strip():
+        return False, "experiment.metric.name должен совпадать с именем столбца results.csv"
+    if source != expected_source:
+        return False, f"experiment.metric.source={source!r}; ожидается {expected_source!r}"
+    csv_rel = expected_source.removesuffix(":last")
+    csv_path, error = relative_file(csv_rel, "metric.source")
+    if error:
+        return False, error
+    if not csv_path.is_file():
+        return False, f"Не найден {csv_rel} для проверки метрики"
+    try:
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            rows = list(reader)
+            columns = reader.fieldnames or []
+    except (OSError, csv.Error, UnicodeError) as exc:
+        return False, f"Не удалось прочитать {csv_rel}: {exc}"
+    if not rows or metric_name not in columns:
+        return False, f"{csv_rel} не содержит строк метрик или столбца {metric_name!r}"
+    actual_value = _number_or_none(rows[-1].get(metric_name))
+    submitted_value = _number_or_none(metric.get("value"))
+    if actual_value is None or submitted_value is None:
+        return False, f"experiment.metric.value и значение {metric_name} в последней строке должны быть конечными числами"
+    tolerance = float(check.get("metric_abs_tolerance", 0.0005))
+    if abs(submitted_value - actual_value) > tolerance:
+        return False, (f"experiment.metric.value={submitted_value:g}; последняя строка {csv_rel} содержит "
+                       f"{metric_name}={actual_value:g} (допуск {tolerance:g})")
+    return True, (f"README согласован с {args_rel}, {weights_rel} и {metric_name}={actual_value:g} "
+                  f"из последней строки {csv_rel}")
+
+
+def _number_or_none(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def check_task(
