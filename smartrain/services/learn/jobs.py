@@ -229,7 +229,7 @@ class JobManager:
                     job["task_id"], track=job["track"], unit_id=job["unit_id"],
                     attempt_id=job.get("attempt_id"), phase=job["phase"],
                     expected_input_fingerprint=job.get("input_fingerprint"),
-                    device=device, answers=answers, cancel_event=self._cancel[job_id],
+                    device=device, answers=answers, job_id=job_id, cancel_event=self._cancel[job_id],
                 )
                 state = ("cancelled" if result.get("skipped") and self._cancel[job_id].is_set()
                          else "skipped" if result.get("skipped")

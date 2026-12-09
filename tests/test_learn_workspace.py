@@ -101,6 +101,23 @@ def test_check_stays_bound_to_the_attempt_phase_and_inputs_from_start(tmp_path) 
     assert workspace.unit_view("ml_01_neural_networks", "operator")["needs_recheck"] is True
 
 
+def test_check_result_uses_the_async_job_id_for_its_result_directory(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.create_project("ml_01_neural_networks", "operator")
+    job_id = "a" * 32
+
+    result = workspace.run_check(
+        "ml_01_neural_networks_practice", track="operator", unit_id="ml_01_neural_networks",
+        phase="practice", job_id=job_id,
+        answers={"tensor_batch": "a", "normalization": "a", "conv_edge": "a",
+                 "small_detail": "a", "inference": "a", "confidence": "b"},
+    )
+
+    assert result["job_id"] == job_id
+    assert Path(result["result_path"]) == workspace.state_dir / "results" / job_id
+    assert (workspace.state_dir / "results" / job_id / "job.json").is_file()
+
+
 def test_changed_lesson_version_requires_full_quiz_again(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     folder = workspace.create_project("ml_01_neural_networks", "operator")

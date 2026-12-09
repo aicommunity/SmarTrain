@@ -812,6 +812,7 @@ class LearningWorkspace:
         phase: str | None = None,
         expected_input_fingerprint: str | None = None,
         answers: dict[str, Any] | None = None,
+        job_id: str | None = None,
         cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         data = self.load_progress()
@@ -846,7 +847,7 @@ class LearningWorkspace:
             if not folder.is_dir():
                 raise LearningError("Папка попытки больше недоступна")
         before = self._source_fingerprint(folder, unit)
-        job_id = uuid.uuid4().hex
+        job_id = job_id or uuid.uuid4().hex
         result_dir = self.state_dir / "results" / job_id
         result = check_task(task_id, folder, device=device, answers=answers,
                             workdir=result_dir, record_workdir=True,
