@@ -2,6 +2,7 @@ import "./lesson.js";
 import { createLearnApi } from "./api.js";
 import { cleanLogLines, parseProgress, renderLog as renderJobLog } from "./log.js";
 import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js";
+import { createEditorController } from "./editor.js";
 
 (() => {
 "use strict";
@@ -16,10 +17,10 @@ import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js
   const lineNumbers = $("line-numbers");
   const BASE_TITLE = document.title;
   let catalogUnits = [], activeTrack = "operator", currentId = null, currentUnit = null, currentPath = "";
-  let editorBaseline = "", codeMeta = { sha256: "", editable: false, path: "" }, activeJob = null;
+  let codeMeta = { sha256: "", editable: false, path: "" }, activeJob = null;
   let activeJobKind = null, activeJobState = null, actionPending = false;
   let loadSequence = 0, pollTimer = null, currentConflict = null, imageUrls = [];
-  let skillNames = {}, lastProgress = null, lastLogText = null, escArmed = false;
+  let skillNames = {}, lastProgress = null, lastLogText = null;
 
   // ------------------------------------------------------------------ service link (U22)
   const { request: api, service } = createLearnApi({
@@ -32,6 +33,21 @@ import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js
     make, api, fetchResultText, isJobBusy,
     showResultTab: (name) => showResultTab(name),
     resultsCard: $("results-card"), jobSummary: $("job-summary"),
+  });
+  const editorController = createEditorController({
+    editor, lineNumbers, highlights: $("editor-highlights"), make,
+    highlightInto: window.LearnLesson.highlightInto,
+    getLanguage: () => {
+      const name = (currentPath || codeMeta.relative_path || "").toLowerCase();
+      if (name.endsWith(".py")) return "python";
+      if (name.endsWith(".yaml") || name.endsWith(".yml")) return "yaml";
+      return "";
+    },
+    onChange: updateDirty,
+    onSave: () => withActionLock(() => saveCode()).catch(showError),
+    onRun: (target) => startJob(target).catch(showError),
+    getRunAction: () => $("btn-run").hidden ? "check" : "run",
+    isBusy: isJobBusy,
   });
   function serviceFailed() {
     service.failures += 1;
@@ -89,8 +105,7 @@ import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js
     document.querySelectorAll("[data-attempt-activate]").forEach((button) => { button.disabled = busy; });
     document.querySelectorAll("[data-attempt-view]").forEach((button) => { button.disabled = busy; });
     $("file-select").disabled = busy || $("file-select").options.length < 2;
-    editor.readOnly = busy || !codeMeta.editable;
-    editor.closest(".editor-code").classList.toggle("readonly", editor.readOnly);
+    editorController.setBusy(busy);
     $("btn-stop").disabled = !["queued", "running"].includes(activeJobState);
     $("stdin-value").disabled = !(activeJobKind === "run" && activeJobState === "running");
     const submit = $("stdin-form").querySelector('button[type="submit"]');
@@ -429,47 +444,7 @@ import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js
   }
 
   // ------------------------------------------------------------------ editor (U15)
-  function editorLanguage() {
-    const name = (currentPath || codeMeta.relative_path || "").toLowerCase();
-    if (name.endsWith(".py")) return "python";
-    if (name.endsWith(".yaml") || name.endsWith(".yml")) return "yaml";
-    return "";
-  }
-  function renderEditorLines() {
-    const lines = editor.value.split(/\r?\n/), gutter = document.createDocumentFragment();
-    const overlay = document.createDocumentFragment(), highlighted = new Set();
-    // JS \b is ASCII-oriented; match Russian marker words directly.
-    const marker = /(?:ИЗМЕНИТЬ|НАСТРОИТЬ|ЗАМЕНИТЬ|УКАЖИТЕ|TODO)/i;
-    const isComment = (line) => /^(?:#|\/\/|\/\*|\*|<!--)/.test(line.trim());
-    lines.forEach((line, index) => {
-      if (!marker.test(line)) return;
-      if (isComment(line) && line.indexOf(marker.exec(line)[0]) > line.search(/\S/)) {
-        for (let next = index + 1; next < lines.length; next += 1) {
-          if (!lines[next].trim() || isComment(lines[next])) continue;
-          highlighted.add(next); break;
-        }
-      } else highlighted.add(index);
-    });
-    const language = lines.length <= 3000 ? editorLanguage() : "";
-    lines.forEach((line, index) => {
-      const number = make("span", "", String(index + 1));
-      const source = make("span");
-      if (line && language) window.LearnLesson.highlightInto(source, line, language);
-      else source.textContent = line || "​";
-      if (highlighted.has(index)) {
-        number.className = "target-line"; number.title = "Строка, которую нужно изменить для задания";
-        source.className = "target-line";
-      }
-      gutter.append(number); overlay.append(source);
-    });
-    lineNumbers.replaceChildren(gutter); $("editor-highlights").replaceChildren(overlay);
-    syncEditorScroll();
-  }
-  function syncEditorScroll() {
-    lineNumbers.scrollTop = editor.scrollTop;
-    $("editor-highlights").scrollTop = editor.scrollTop; $("editor-highlights").scrollLeft = editor.scrollLeft;
-  }
-  function isDirty() { return Boolean(codeMeta.editable && editor.value !== editorBaseline); }
+  function isDirty() { return editorController.isDirty(); }
   function phaseLabel(unit, dirty = false) {
     if (dirty || unit.needs_recheck) return "Нужна повторная проверка";
     if (unit.mastered) return "Навык подтверждён";
@@ -492,14 +467,14 @@ import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js
   async function loadCode(path = null) {
     const query = new URLSearchParams({ id: currentId, track: activeTrack }); if (path) query.set("path", path);
     const code = await api(`/api/code?${query}`); codeMeta = code; currentPath = code.relative_path || "";
-    editor.value = code.content || ""; editorBaseline = editor.value; editor.readOnly = !code.editable;
+    editorController.setContent(code.content || "", { editable: code.editable });
     renderProjectPath(currentUnit.project_dir || code.path || "");
     const select = $("file-select"); select.replaceChildren();
     (code.files || []).filter((item) => item.editable).forEach((item) => {
       const option = make("option", "", item.path); option.value = item.path;
       option.selected = item.path === currentPath; select.append(option);
     });
-    $("file-select").disabled = select.options.length < 2; renderEditorLines(); updateDirty(); updateActionAvailability();
+    $("file-select").disabled = select.options.length < 2; updateDirty(); updateActionAvailability();
   }
 
   // ------------------------------------------------------------------ unit view
@@ -642,7 +617,7 @@ import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js
     $("first-step").textContent = unit.first_step || "";
     $("result-location").textContent = unit.result_location || "";
     $("more-actions").open = false;
-    if (quiz) { editor.value = ""; editorBaseline = ""; codeMeta = { editable: false, sha256: "", path: "" }; }
+    if (quiz) { editorController.setContent("", { editable: false }); codeMeta = { editable: false, sha256: "", path: "" }; }
     else await loadCode();
     setFeedback(unit.phase === "transfer" ? "Практика пройдена. Подтвердите навык на новом варианте." : "Начните с текущего задания.");
     await refreshCatalog();
@@ -665,7 +640,7 @@ import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js
       const saved = await api("/api/code/save", { method: "POST", body: JSON.stringify({
         id: currentId, track: activeTrack, path: currentPath, content: editor.value, expected_sha256: codeMeta.sha256,
       }) });
-      codeMeta = Object.assign({}, codeMeta, saved); editorBaseline = editor.value;
+      codeMeta = Object.assign({}, codeMeta, saved); editorController.acceptCurrent();
       $("conflict-panel").hidden = true; currentConflict = null; updateDirty();
       try {
         currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
@@ -689,7 +664,7 @@ import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js
     if (!codeMeta.editable || isDirty()) return;
     const latest = await api(`/api/code?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}&path=${encodeURIComponent(currentPath)}`);
     if (latest.sha256 !== codeMeta.sha256) {
-      codeMeta = latest; editor.value = latest.content; editorBaseline = latest.content; renderEditorLines(); updateDirty();
+      codeMeta = latest; editorController.setContent(latest.content, { editable: latest.editable }); updateDirty();
       setFeedback("Файл изменился извне. Перед действием загружена актуальная версия.");
     }
   }
@@ -1096,8 +1071,8 @@ import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js
   async function chooseDiskVersion() {
     if (!currentConflict) return;
     const code = await api(`/api/code?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}&path=${encodeURIComponent(currentPath)}`);
-    codeMeta = code; editor.value = code.content; editorBaseline = code.content; currentConflict = null;
-    $("conflict-panel").hidden = true; renderEditorLines(); updateDirty(); setFeedback("Загружена актуальная версия файла с диска.");
+    codeMeta = code; editorController.setContent(code.content, { editable: code.editable }); currentConflict = null;
+    $("conflict-panel").hidden = true; updateDirty(); setFeedback("Загружена актуальная версия файла с диска.");
   }
   async function branchDraft() {
     if (!currentConflict) return;
@@ -1217,31 +1192,6 @@ import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js
     });
   });
   $("log-important").addEventListener("change", () => { $("log-important").dataset.changed = "1"; renderLog(lastLogText || "", false); });
-
-  editor.addEventListener("input", () => { renderEditorLines(); updateDirty(); });
-  editor.addEventListener("scroll", syncEditorScroll);
-  editor.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") { escArmed = true; return; }
-    if (event.key === "Tab") {
-      // Esc, then Tab leaves the editor, so keyboard users are never trapped.
-      if (escArmed || editor.readOnly) { escArmed = false; return; }
-      event.preventDefault();
-      const start = editor.selectionStart, end = editor.selectionEnd;
-      if (event.shiftKey) {
-        const lineStart = editor.value.lastIndexOf("\n", start - 1) + 1;
-        const indent = /^ {1,4}/.exec(editor.value.slice(lineStart))?.[0] || "";
-        if (indent) { editor.setRangeText("", lineStart, lineStart + indent.length, "preserve"); editor.setSelectionRange(Math.max(lineStart, start - indent.length), Math.max(lineStart, end - indent.length)); }
-      } else editor.setRangeText("    ", start, end, "end");
-      editor.dispatchEvent(new Event("input")); return;
-    }
-    escArmed = false;
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); if (!isJobBusy()) withActionLock(() => saveCode()).catch(showError); }
-    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-      event.preventDefault();
-      const target = event.shiftKey || $("btn-run").hidden ? "check" : "run";
-      if (!isJobBusy()) startJob(target).catch(showError);
-    }
-  });
 
   $("btn-theme").addEventListener("click", () => {
     const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
