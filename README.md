@@ -18,7 +18,7 @@ profile and verifies each file by SHA-256.
   Learn data are stored under the current user's `Documents\SmarTrain` folder and remain after
   update or uninstall.
 
-The Full offline bundle is being prepared separately and is not included in release 0.0.8.
+The Full offline bundle is being prepared separately and is not included in release 0.0.9.
 
 ## Install from PyPI on Linux
 

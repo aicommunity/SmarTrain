@@ -22,7 +22,7 @@ import build as installer_build  # noqa: E402
 
 
 def test_installer_version_matches_smartrain_package_metadata() -> None:
-    assert version.version_string(ROOT) == "0.0.8"
+    assert version.version_string(ROOT) == "0.0.9"
     assert version.numeric("1.2.3rc1") == "1.2.3.0"
 
 
