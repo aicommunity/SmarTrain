@@ -724,6 +724,40 @@ def test_stdout_marker_does_not_pass_when_process_exits_nonzero(tmp_path, monkey
     assert result["exit_code"] == 7
 
 
+def test_empty_check_run_cannot_reuse_previous_artifacts(tmp_path, monkeypatch) -> None:
+    from smartrain.services.learn import checking as ch
+
+    project = tmp_path / "project"
+    stale_weights = project / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
+    stale_weights.parent.mkdir(parents=True)
+    stale_weights.write_bytes(b"old checkpoint from the practice run")
+    (project / "train.py").write_text("print('TRAIN_OK')\n", encoding="utf-8")
+
+    check = {
+        "synthetic_fresh_output": {
+            "kind": "script_and_artifacts",
+            "script": "train.py",
+            "expect_files": ["runs/detect/learn_train/weights/best.pt"],
+        },
+    }
+    monkeypatch.setattr(ch, "load_checks", lambda: check)
+    result_dir = tmp_path / "result"
+    result = ch.check_task(
+        "synthetic_fresh_output",
+        project,
+        device="cpu",
+        workdir=result_dir,
+        record_workdir=True,
+        clean_paths=["runs"],
+    )
+
+    assert result["exit_code"] == 0
+    assert result["ok"] is False
+    assert "best.pt" in result["detail"]
+    assert not (result_dir / "project" / "runs").exists()
+    assert stale_weights.read_bytes() == b"old checkpoint from the practice run"
+
+
 @pytest.mark.parametrize("source", [
     "raise SystemExit(17)\ndef target(): return 1\n",
     "import time\ndef target(): time.sleep(30)\n",
