@@ -83,7 +83,25 @@ function lineChart(title, rows, series) {
   return svg;
 }
 
-export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, showResultTab, resultsCard, jobSummary }) {
+const NEAR_ZERO = 0.05;
+const REFERENCE_KEYS = { "metrics/mAP50(B)": "map50", "metrics/mAP50-95(B)": "map50_95" };
+
+// Explanations under a metric card: why a value near zero is expected after a short run, and what the
+// course reference reaches on its own held-out test, so the learner has a sense of scale (U29).
+export function metricNotes(metricKey, value, reference, epochs) {
+  const notes = [];
+  if (Number.isFinite(value) && value < NEAR_ZERO) {
+    const run = Number.isFinite(epochs) && epochs > 0 ? `${epochs} ${epochs === 1 ? "эпохи" : "эпох"}` : "короткого обучения";
+    notes.push(`Почти ноль — это не поломка. После ${run} на нескольких кадрах модель ещё не научилась уверенно находить объекты. Больше эпох и кадров (профиль CUDA) поднимают это число.`);
+  }
+  const field = REFERENCE_KEYS[metricKey];
+  if (field && reference && Number.isFinite(reference[field])) {
+    notes.push(`Эталон курса: ${reference[field].toFixed(3)} на своём test (${reference.test_frames} кадров, ${reference.test_objects} объектов) после ${reference.epochs} эпох на ${reference.train_frames} кадрах. Это ориентир масштаба: данные и split другие, поэтому сравнивайте порядок, а не сотые.`);
+  }
+  return notes;
+}
+
+export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, showResultTab, resultsCard, jobSummary, getReference = () => null }) {
   async function renderSummary(files, jobId, job, target) {
     target.replaceChildren();
     target.dataset.jobId = jobId;
@@ -129,6 +147,7 @@ export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, s
           card.append(make("div", `delta ${delta > 0.0005 ? "up" : delta < -0.0005 ? "down" : ""}`, `${delta >= 0 ? "+" : ""}${delta.toFixed(3)} к прошлому сопоставимому запуску`));
         }
         card.append(make("p", "", metric.about));
+        metricNotes(metric.key, value, getReference(), epochs).forEach((note) => card.append(make("p", "metric-note", note)));
         cards.append(card);
       });
       section.append(cards);
@@ -137,7 +156,7 @@ export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, s
       const quality = lineChart("Качество на val", run.rows, [{ key: "metrics/mAP50(B)", label: "mAP50", color: "#16845c" }, { key: "metrics/mAP50-95(B)", label: "mAP50-95", color: "#b7791f" }]);
       [loss, quality].filter(Boolean).forEach((chart) => charts.append(chart));
       section.append(charts);
-      if (run.rows.length < 3) section.append(make("p", "metric-note", "Эпох слишком мало, чтобы увидеть тренд: на графике отдельные точки. Учебные метрики после короткого обучения на синтетике близки к нулю — это ожидаемо."));
+      if (run.rows.length < 3) section.append(make("p", "metric-note", "Эпох слишком мало, чтобы увидеть тренд: на графике отдельные точки."));
       target.append(section);
     });
     if (job && job.metrics_comparison) {

@@ -10,8 +10,8 @@ from smartrain.services.learn.workspace import LearningConflict, LearningError, 
 
 pytestmark = pytest.mark.learn
 
-ULT01_LABEL = "dataset/test/labels/test_5.txt"
-ULT01_ROW = "1 0.5625 0.4414 0.2031 0.2266\n"
+ULT01_LABEL = "dataset/test/labels/test_8.txt"
+ULT01_ROW = "1 0.7422 0.6133 0.1719 0.1953\n"
 
 
 def test_manifest_selects_explicit_editor_file_and_run_command(tmp_path) -> None:
@@ -273,7 +273,7 @@ def test_transfer_edit_keeps_transfer_phase_and_requires_its_check(tmp_path) -> 
     assert practice["ok"]
 
     label = workspace.read_code("ult_01_dataset", "operator", ULT01_LABEL)
-    workspace.save_code("ult_01_dataset", ULT01_ROW, label["sha256"], "operator", ULT01_LABEL)
+    workspace.save_code("ult_01_dataset", label["content"] + ULT01_ROW, label["sha256"], "operator", ULT01_LABEL)
     view = workspace.unit_view("ult_01_dataset", "operator")
     assert view["phase"] == "transfer"
     assert view["task_id"] == "ult_01_dataset_transfer"
@@ -307,8 +307,10 @@ def test_dataset_practice_and_transfer_validate_saved_yaml_without_syncing_resul
     assert workspace.unit_view("ult_01_dataset", "operator")["mastered"] is False
 
     label = workspace.read_code("ult_01_dataset", "operator", ULT01_LABEL)
-    assert label["content"] == ""
-    workspace.save_code("ult_01_dataset", ULT01_ROW, label["sha256"], "operator", ULT01_LABEL)
+    # The frame keeps its helmet rows; only the vest row is missing and must be appended.
+    rows = label["content"].splitlines()
+    assert rows and all(row.startswith("0 ") for row in rows)
+    workspace.save_code("ult_01_dataset", label["content"] + ULT01_ROW, label["sha256"], "operator", ULT01_LABEL)
     transfer = workspace.run_check("ult_01_dataset_transfer", track="operator", unit_id="ult_01_dataset")
     assert transfer["ok"] is True
     assert workspace.unit_view("ult_01_dataset", "operator")["mastered"] is True

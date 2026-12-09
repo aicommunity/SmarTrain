@@ -33,6 +33,7 @@ import { createEditorController } from "./editor.js";
     make, api, fetchResultText, isJobBusy,
     showResultTab: (name) => showResultTab(name),
     resultsCard: $("results-card"), jobSummary: $("job-summary"),
+    getReference: () => service.reference,
   });
   const editorController = createEditorController({
     editor, lineNumbers, highlights: $("editor-highlights"), make,
@@ -1150,6 +1151,7 @@ import { createEditorController } from "./editor.js";
     const progress = await api("/api/progress"); activeTrack = progress.track || "operator";
     skillNames = progress.skill_names || {};
     const status = await api("/api/status"); service.instance = status.instance_id || "";
+    service.reference = status.reference || null;
     $("service-id").textContent = `${status.instance_id} · ${status.ui_version}`;
     const pathWarning = status.paths && !status.paths.ok ? status.paths.message : "";
     $("path-warning").textContent = pathWarning || ""; $("path-warning").hidden = !pathWarning;

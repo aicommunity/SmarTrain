@@ -96,13 +96,13 @@ source = "ultralytics/ult_01_dataset.md"
 starter = "starters/ult_01_dataset"
 task = "ult_01_dataset_practice"
 transfer_task = "ult_01_dataset_transfer"
-transfer_prompt = "В кадре dataset/test/images/test_5.jpg (128 × 128 пикселей) жилет остался без разметки. Его рамка в пикселях: x1 = 59, y1 = 42, x2 = 85, y2 = 71. Рассчитайте строку YOLO для класса vest и допишите её в dataset/test/labels/test_5.txt, затем снова проверьте набор."
+transfer_prompt = "В кадре dataset/test/images/test_8.jpg (128 × 128 пикселей) жилет остался без разметки. Его рамка в пикселях: x1 = 84, y1 = 66, x2 = 106, y2 = 91. Рассчитайте строку YOLO для класса vest и допишите её в dataset/test/labels/test_8.txt, затем снова проверьте набор."
 skills = ["ult_dataset"]
 operator_intro = "Почините пути в data.yaml у готового мини-датасета."
 engineer_intro = "Разберитесь, как Ultralytics читает path/train/val/names."
 self_check = "ult_01_dataset_self"
-version = 3
-project = { interaction = "code", default_file = "dataset/data.yaml", editable_files = ["dataset/data.yaml", "dataset/test/labels/test_5.txt"], generated_files = ["dataset/test/labels/test_5.txt"], run = { kind = "python", target = "fix.py" }, artifact_patterns = ["dataset/data.yaml"], first_step = "Исправьте пути и имена классов в dataset/data.yaml.", result_location = "Сообщение валидатора появится в выводе; YAML останется в проекте.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = [] }
+version = 4
+project = { interaction = "code", default_file = "dataset/data.yaml", editable_files = ["dataset/data.yaml", "dataset/test/labels/test_8.txt"], generated_files = ["dataset/test/labels/test_8.txt"], run = { kind = "python", target = "fix.py" }, artifact_patterns = ["dataset/data.yaml"], first_step = "Исправьте пути и имена классов в dataset/data.yaml.", result_location = "Сообщение валидатора появится в выводе; YAML останется в проекте.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = [] }
 
 [[units]]
 id = "ult_02_train"

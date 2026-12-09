@@ -47,3 +47,26 @@ def reference_model_path() -> Path:
     if digest.hexdigest() != checkpoint.get("sha256"):
         raise ValueError("SHA-256 эталонной модели не совпадает с манифестом курса")
     return resolved
+
+
+def reference_summary() -> dict[str, Any] | None:
+    """Headline test numbers of the packaged reference for the UI, or None when it is unavailable."""
+    try:
+        manifest = reference_model_manifest()
+    except (FileNotFoundError, ValueError):
+        return None
+    metrics = manifest.get("test_metrics") or {}
+    dataset = manifest.get("dataset") or {}
+    training = manifest.get("training") or {}
+    objects = manifest.get("test_objects") or (dataset.get("class_counts") or {}).get("test") or {}
+    try:
+        return {
+            "map50": float(metrics["map50"]),
+            "map50_95": float(metrics["map50_95"]),
+            "test_frames": int((dataset.get("split_counts") or {})["test"]),
+            "test_objects": int(sum(int(value) for value in objects.values())),
+            "train_frames": int((dataset.get("split_counts") or {})["train"]),
+            "epochs": int(training["epochs"]),
+        }
+    except (KeyError, TypeError, ValueError):
+        return None

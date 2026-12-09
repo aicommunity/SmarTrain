@@ -25,6 +25,7 @@ from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, _evalua
 from smartrain.services.learn.lesson_markup import glossary_refs
 from smartrain.services.learn.progress import ProgressError, default_progress, load_progress, save_progress
 from smartrain.services.learn.resources import course_resource, course_resource_path
+from smartrain.core.training.course_reference_model import reference_summary
 from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir, path_budget
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 
@@ -92,7 +93,7 @@ def _assignment_prompt(source: str) -> str:
 
 # The ult_01 transfer asks the learner to label one object by hand: the vest on this test frame
 # is removed from its label file, and the assignment gives its pixel box instead.
-ULT01_TRANSFER_FRAME = "test/labels/test_5.txt"
+ULT01_TRANSFER_FRAME = "test/labels/test_8.txt"
 ULT01_TRANSFER_CLASS_ID = 1
 
 
@@ -1246,6 +1247,7 @@ class LearningWorkspace:
             "next_unit": nxt,
             "last_device": data.get("last_device"),
             "paths": self.path_budget(),
+            "reference": reference_summary(),
         }
 
     def path_budget(self) -> dict[str, Any]:
