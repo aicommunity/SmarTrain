@@ -83,6 +83,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             expect(page.locator("#result-output")).to_be_hidden()
             expect(page.locator("#stdin-form")).to_be_hidden()
             assert not page.locator(".track-picker").count()
+            assert page.locator('input[name="track"]').count() == 0
             page.set_viewport_size({"width": 390, "height": 844})
             expect(page.locator("#quiz .quiz-stimulus-table-wrap").first).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")

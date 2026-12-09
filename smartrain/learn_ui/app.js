@@ -7,7 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const unitsEl = $("units"), titleEl = $("unit-title"), introEl = $("unit-intro"), mdEl = $("markdown");
   const assignmentEl = $("assignment"), quizEl = $("quiz"), editor = $("editor"), feedback = $("feedback");
-  const logEl = $("log"), trackInputs = Array.from(document.querySelectorAll('input[name="track"]'));
+  const logEl = $("log");
   const lineNumbers = $("line-numbers");
   const BASE_TITLE = document.title;
   let catalogUnits = [], activeTrack = "operator", currentId = null, currentUnit = null, currentPath = "";
@@ -96,7 +96,6 @@
     $("file-select").disabled = busy || $("file-select").options.length < 2;
     editor.readOnly = busy || !codeMeta.editable;
     editor.closest(".editor-code").classList.toggle("readonly", editor.readOnly);
-    trackInputs.forEach((input) => { input.disabled = busy; });
     $("btn-stop").disabled = !["queued", "running"].includes(activeJobState);
     $("stdin-value").disabled = !(activeJobKind === "run" && activeJobState === "running");
     const submit = $("stdin-form").querySelector('button[type="submit"]');
@@ -118,7 +117,6 @@
     try { await action(); }
     finally { actionPending = false; updateActionAvailability(); }
   }
-  function selectTrack(track) { trackInputs.forEach((input) => { input.checked = input.value === track; }); }
   function routeProgress(progress, track = activeTrack) {
     return (progress.tracks && progress.tracks[track]) || (track === progress.track ? progress : {});
   }
@@ -714,21 +712,6 @@
     }
     if (!await prepareAction()) return;
     await openUnit(id, activeTrack, options);
-  }
-  async function switchTrack(nextTrack) {
-    if (nextTrack === activeTrack || isJobBusy()) return;
-    const previousTrack = activeTrack;
-    try {
-      if (!await prepareAction()) { selectTrack(previousTrack); return; }
-      const progress = await api("/api/track", { method: "POST", body: JSON.stringify({ track: nextTrack }) });
-      activeTrack = nextTrack; selectTrack(activeTrack);
-      const catalog = await refreshCatalog(), available = new Set(catalog.units.map((unit) => unit.id));
-      const savedCurrent = (routeProgress(progress, nextTrack) || {}).current_unit;
-      const target = currentId && available.has(currentId) ? currentId : savedCurrent && available.has(savedCurrent) ? savedCurrent : (catalog.units[0] && catalog.units[0].id);
-      if (target) await openUnit(target, nextTrack);
-    } catch (error) {
-      activeTrack = previousTrack; selectTrack(previousTrack); showError(error);
-    }
   }
   function quizAnswers() {
     const answers = {};
@@ -1402,7 +1385,7 @@
   // ------------------------------------------------------------------ start
   async function initialize() {
     applyTheme(initialTheme());
-    const progress = await api("/api/progress"); activeTrack = progress.track || "operator"; selectTrack(activeTrack);
+    const progress = await api("/api/progress"); activeTrack = progress.track || "operator";
     skillNames = progress.skill_names || {};
     const status = await api("/api/status"); service.instance = status.instance_id || "";
     $("service-id").textContent = `${status.instance_id} · ${status.ui_version}`;
@@ -1504,7 +1487,6 @@
     });
   });
   $("log-important").addEventListener("change", () => { $("log-important").dataset.changed = "1"; renderLog(lastLogText || "", false); });
-  trackInputs.forEach((input) => input.addEventListener("change", () => { if (input.checked) switchTrack(input.value); }));
 
   editor.addEventListener("input", () => { renderEditorLines(); updateDirty(); });
   editor.addEventListener("scroll", syncEditorScroll);

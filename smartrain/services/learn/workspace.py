@@ -379,7 +379,7 @@ class LearningWorkspace:
                     "completed": unit["id"] in completed,
                     "mastered": unit["id"] in mastered,
                     "needs_recheck": needs_recheck,
-                    "intro": unit.get(f"{track}_intro") or "",
+                    "intro": unit.get("objective") or unit.get("operator_intro") or unit.get("engineer_intro") or "",
                     "skills": list(unit.get("skills") or []),
                 }
             )
@@ -470,7 +470,7 @@ class LearningWorkspace:
             "category": unit["category"],
             "duration_minutes": unit.get("duration_minutes"),
             "track": track,
-            "intro": unit.get(f"{track}_intro") or "",
+            "intro": unit.get("objective") or unit.get("operator_intro") or unit.get("engineer_intro") or "",
             "objective": unit.get("objective"),
             "markdown": lesson_markdown,
             "assignment": _assignment_prompt(source),

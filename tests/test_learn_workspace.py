@@ -20,6 +20,17 @@ def test_manifest_selects_explicit_editor_file_and_run_command(tmp_path) -> None
     assert workspace.run_argv("st_02_scan", "operator")[-1].endswith("setup_and_scan.py")
 
 
+def test_legacy_track_ids_resolve_to_one_shared_lesson_intro(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+
+    operator = workspace.unit_view("ml_02_vision_tasks", "operator")
+    engineer = workspace.unit_view("ml_02_vision_tasks", "engineer")
+
+    assert operator["intro"] == engineer["intro"] == operator["objective"]
+    assert operator["track"] == "operator"
+    assert engineer["track"] == "engineer"
+
+
 def test_declared_input_files_change_the_attempt_fingerprint(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     folder = workspace.create_project("st_02_scan", "operator")
