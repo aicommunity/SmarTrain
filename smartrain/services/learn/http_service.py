@@ -461,6 +461,9 @@ class LearningService:
                         # BaseHTTPRequestHandler must finish its response before shutdown starts.
                         threading.Thread(target=service.shutdown_server, name="learn-shutdown", daemon=True).start()
                         return
+                    if path == "/api/models/prepare":
+                        self._json(200, service.workspace.prepare_model(str(body.get("name") or "")))
+                        return
                     if path == "/api/code/save":
                         result = service.workspace.save_code(
                             body.get("id", ""),

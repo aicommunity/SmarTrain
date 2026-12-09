@@ -3,7 +3,7 @@
   "unit_id": "yolo_01_overview",
   "artifact_type": "course_reference_checkpoint",
   "created_at_epoch": 1796772920.6926546,
-  "elapsed_seconds": 357.31665535354614,
+  "elapsed_seconds": 362.2467405357361,
   "environment": {
     "python": "3.13.7",
     "platform": "Windows-10-10.0.19045-SP0",
@@ -21,8 +21,9 @@
     "batch": 16,
     "seed": 20261209,
     "dataset_profile": "extended",
-    "minimum_test_map50": 0.6,
-    "minimum_class_ap50": 0.4
+    "minimum_test_map50": 0.95,
+    "minimum_test_map50_95": 0.8,
+    "minimum_class_ap50": 0.9
   },
   "training_result": {
     "epochs_completed": 50,
@@ -72,6 +73,7 @@
   },
   "test_metrics": {
     "map50": 0.995,
+    "map50_95": 0.9085378328402367,
     "classes": {
       "helmet": {
         "ap50": 0.995
@@ -82,11 +84,13 @@
     }
   },
   "acceptance": {
-    "map50_minimum": 0.6,
-    "class_ap50_minimum": 0.4,
+    "map50_minimum": 0.95,
+    "map50_95_minimum": 0.8,
+    "class_ap50_minimum": 0.9,
     "map50_passed": true,
+    "map50_95_passed": true,
     "class_ap50_passed": true
   },
   "accepted": true,
-  "evaluation_recovered_at_epoch": 1796773471.8449528
+  "evaluation_recovered_at_epoch": 1796818900.9883542
 }

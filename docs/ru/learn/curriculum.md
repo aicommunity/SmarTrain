@@ -15,7 +15,7 @@
 
 ## B. Ultralytics на практике
 
-1. `ult_01_dataset` — структура YOLO-набора, `data.yaml`, формат строки разметки
+1. `ult_01_dataset` — структура YOLO-набора, `data.yaml`, формат строки разметки; перенос — рассчитать строку разметки по пиксельной рамке и дописать её в метку тестового кадра
 2. `ult_02_train` — `YOLO.train`, перенос обучения, журнал и `results.csv`
 3. `ult_03_val` — `YOLO.val`: IoU, precision, recall, mAP
 4. `ult_04_predict` — `YOLO.predict`: порог уверенности, NMS

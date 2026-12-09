@@ -54,6 +54,7 @@
               <p id="editor-help" class="editor-help">Строки задания отмечены жёлтым. Ctrl+S — сохранить, Ctrl+Enter — запустить, Esc, затем Tab — выйти из редактора.</p>
               <div class="editor-shell"><pre id="line-numbers" aria-hidden="true">1</pre><div class="editor-code"><pre id="editor-highlights" aria-hidden="true"></pre><textarea id="editor" aria-label="Редактор учебного файла" aria-describedby="editor-help" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div></div>
               <p id="run-preview" class="run-preview"></p>
+              <div id="model-status" class="model-status" role="status" aria-live="polite" hidden></div>
               <div class="actions"><button id="btn-check" type="button" class="primary" disabled>Проверить задание</button><button id="btn-run" type="button" class="secondary" disabled>Запустить</button><button id="btn-save" type="button" class="secondary" disabled>Сохранить</button><button id="btn-stop" type="button" class="danger" disabled>Остановить</button>
                 <details id="more-actions" class="more-actions"><summary aria-label="Другие действия">…</summary><div class="more-menu"><button id="btn-new-attempt" type="button" class="secondary" disabled>Новая попытка с чистого стартера</button><p class="muted">Текущая попытка сохранится в списке ниже.</p><div id="attempts" class="attempts"></div></div></details>
               </div>

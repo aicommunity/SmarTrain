@@ -500,6 +500,45 @@ import { createEditorController } from "./editor.js";
     target.hidden = false;
     target.append("«Запустить» выполнит ", make("code", "", command), " в папке урока. «Проверить задание» сохранит файлы и сверит результат с условием задания.");
   }
+  function formatMegabytes(bytes) {
+    return `${(Number(bytes || 0) / 1024 / 1024).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} МБ`;
+  }
+  function renderModelStatus(unit) {
+    const box = $("model-status"); box.replaceChildren();
+    const models = unit.interaction === "quiz" ? [] : unit.models || [];
+    box.hidden = !models.length;
+    const missing = models.filter((model) => !model.ready);
+    box.classList.toggle("missing", missing.length > 0);
+    if (!models.length) return;
+    if (!missing.length) {
+      const names = models.map((model) => model.name).join(", ");
+      box.append(make("p", "", `Предобученная модель ${names} уже на этом компьютере: запуск обойдётся без интернета.`));
+      return;
+    }
+    for (const model of missing) {
+      box.append(make("p", "", `Для урока нужна предобученная модель ${model.name} (${formatMegabytes(model.size_bytes)}, лицензия ${model.license || "см. THIRD_PARTY_NOTICES"}). `
+        + "Её ещё нет на компьютере. Подготовьте её заранее — один раз для всех уроков; иначе первый запуск сам скачает её из интернета в папку урока."));
+      const button = make("button", "secondary", `Подготовить модель ${model.name}`);
+      button.type = "button"; button.dataset.prepareModel = model.name;
+      button.addEventListener("click", () => prepareModel(model.name, button).catch(showError));
+      box.append(button);
+    }
+  }
+  async function prepareModel(name, button) {
+    const unitId = currentId;
+    button.disabled = true; button.textContent = `Скачиваем ${name}…`;
+    try {
+      await api("/api/models/prepare", { method: "POST", body: JSON.stringify({ name }) });
+    } catch (error) {
+      button.disabled = false; button.textContent = `Подготовить модель ${name}`;
+      throw error;
+    }
+    if (currentId !== unitId) return;
+    const unit = await api(`/api/unit?id=${encodeURIComponent(unitId)}&track=${encodeURIComponent(activeTrack)}`);
+    if (currentId !== unitId) return;
+    currentUnit = unit; renderModelStatus(unit);
+    setFeedback(`Модель ${name} подготовлена и проверена по контрольной сумме.`);
+  }
   function renderAssignment(unit) {
     const text = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
     window.LearnLesson.renderMarkdown(assignmentEl, text || "", { glossary: unit.glossary || {} });
@@ -621,7 +660,7 @@ import { createEditorController } from "./editor.js";
     window.LearnLesson.renderToc($("lesson-toc"), rendered.toc);
     renderSelfCheck(unit);
     renderAssignment(unit);
-    renderHints(unit); renderQuiz(unit); renderRunPreview(unit); renderAttempts(unit);
+    renderHints(unit); renderQuiz(unit); renderRunPreview(unit); renderModelStatus(unit); renderAttempts(unit);
     const quiz = unit.interaction === "quiz";
     document.querySelector(".results-card").classList.toggle("quiz-result-mode", quiz);
     $("workbench").hidden = quiz;

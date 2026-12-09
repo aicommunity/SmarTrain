@@ -222,12 +222,15 @@ success = "Датасет валиден, data.yaml на месте."
 
 [[checks]]
 id = "ult_01_dataset_transfer"
-version = 1
-kind = "dataset_config_valid"
-path = "dataset/data.yaml"
-expected_names = ["helmet", "vest"]
-required_splits = ["train", "val", "test"]
-success = "nc=2 после правки классов."
+version = 2
+kind = "script_and_artifacts"
+script = "fix.py"
+timeout_sec = 60
+expect_files = ["dataset/data.yaml", "dataset/test/labels/test_5.txt"]
+conditions = [
+  { kind = "yolo_label_row", path = "dataset/test/labels/test_5.txt", class_id = 1, box_px = [59, 42, 85, 71], image_size = 128, tolerance = 0.003 },
+]
+success = "Строка разметки жилета рассчитана верно, набор по-прежнему валиден."
 
 [[checks]]
 id = "ult_02_train_practice"

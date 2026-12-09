@@ -28,8 +28,12 @@ REFERENCE_CONFIG = {
     "batch": 16,
     "seed": DEFAULT_SEED,
     "dataset_profile": "extended",
-    "minimum_test_map50": 0.60,
-    "minimum_class_ap50": 0.40,
+    # Acceptance is tied to what this synthetic scene (generator v2) is expected to give. A rebuild
+    # that drifts far below it points to broken data or training, not to an acceptable model.
+    # Retune these together with the scene, never just to let a weaker rebuild pass.
+    "minimum_test_map50": 0.95,
+    "minimum_test_map50_95": 0.80,
+    "minimum_class_ap50": 0.90,
 }
 
 
@@ -83,10 +87,11 @@ def summarize_test_metrics(results: Any, model_names: dict[int, str] | None = No
         value = float(ap_values[metric_index])
         per_class[class_name] = {"ap50": value}
     mean_ap50 = float(box.map50)
-    values = [mean_ap50, *(row["ap50"] for row in per_class.values())]
+    mean_ap50_95 = float(getattr(box, "map", float("nan")))
+    values = [mean_ap50, mean_ap50_95, *(row["ap50"] for row in per_class.values())]
     if not values or any(not math.isfinite(value) for value in values):
-        raise ValueError("Test returned a missing or non-finite AP50 value")
-    return {"map50": mean_ap50, "classes": per_class}
+        raise ValueError("Test returned a missing or non-finite AP50 or mAP50-95 value")
+    return {"map50": mean_ap50, "map50_95": mean_ap50_95, "classes": per_class}
 
 
 def acceptance_result(metrics: dict[str, Any]) -> dict[str, Any]:
@@ -94,8 +99,10 @@ def acceptance_result(metrics: dict[str, Any]) -> dict[str, Any]:
     expected_classes = {"helmet", "vest"}
     return {
         "map50_minimum": REFERENCE_CONFIG["minimum_test_map50"],
+        "map50_95_minimum": REFERENCE_CONFIG["minimum_test_map50_95"],
         "class_ap50_minimum": REFERENCE_CONFIG["minimum_class_ap50"],
         "map50_passed": float(metrics["map50"]) >= REFERENCE_CONFIG["minimum_test_map50"],
+        "map50_95_passed": float(metrics.get("map50_95", float("nan"))) >= REFERENCE_CONFIG["minimum_test_map50_95"],
         "class_ap50_passed": expected_classes.issubset(class_values)
         and all(class_values[name] >= REFERENCE_CONFIG["minimum_class_ap50"] for name in expected_classes),
     }
@@ -241,7 +248,7 @@ def _write_report(output: Path, dataset: Path, dataset_manifest: dict[str, Any],
     if not math.isfinite(training_elapsed) or training_elapsed <= 0:
         raise ValueError("Training results.csv elapsed time is not finite and positive")
     acceptance = acceptance_result(metrics)
-    passed = acceptance["map50_passed"] and acceptance["class_ap50_passed"]
+    passed = all(acceptance[key] for key in ("map50_passed", "map50_95_passed", "class_ap50_passed"))
     result = {
         "schema_version": 1,
         "unit_id": "yolo_01_overview",
@@ -291,7 +298,7 @@ def _write_report(output: Path, dataset: Path, dataset_manifest: dict[str, Any],
         encoding="utf-8",
     )
     print(f"Reference checkpoint: {checkpoint_path}")
-    print(f"Independent test mAP50: {metrics['map50']:.4f}")
+    print(f"Independent test mAP50: {metrics['map50']:.4f}; mAP50-95: {metrics['map50_95']:.4f}")
     for class_name, class_metrics in metrics["classes"].items():
         print(f"Test AP50 {class_name}: {class_metrics['ap50']:.4f}")
     print("Acceptance: " + ("PASSED" if passed else "FAILED; improve data/training without lowering thresholds"))

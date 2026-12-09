@@ -10,6 +10,9 @@ from smartrain.services.learn.workspace import LearningConflict, LearningError, 
 
 pytestmark = pytest.mark.learn
 
+ULT01_LABEL = "dataset/test/labels/test_5.txt"
+ULT01_ROW = "1 0.5625 0.4414 0.2031 0.2266\n"
+
 
 def test_manifest_selects_explicit_editor_file_and_run_command(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
@@ -268,9 +271,8 @@ def test_transfer_edit_keeps_transfer_phase_and_requires_its_check(tmp_path) -> 
     practice = workspace.run_check("ult_01_dataset_practice", track="operator", unit_id="ult_01_dataset")
     assert practice["ok"]
 
-    transfer_content = content.replace("class_0", "helmet").replace("class_1", "vest")
-    current = workspace.read_code("ult_01_dataset", "operator")
-    workspace.save_code("ult_01_dataset", transfer_content, current["sha256"], "operator", "dataset/data.yaml")
+    label = workspace.read_code("ult_01_dataset", "operator", ULT01_LABEL)
+    workspace.save_code("ult_01_dataset", ULT01_ROW, label["sha256"], "operator", ULT01_LABEL)
     view = workspace.unit_view("ult_01_dataset", "operator")
     assert view["phase"] == "transfer"
     assert view["task_id"] == "ult_01_dataset_transfer"
@@ -298,6 +300,14 @@ def test_dataset_practice_and_transfer_validate_saved_yaml_without_syncing_resul
     assert project_file.read_bytes() == content.encode("utf-8")
     assert (Path(passed["result_path"]) / "dataset" / "data.yaml").is_file()
 
+    # The practice solution alone must not confirm the skill: the transfer needs a hand-made label row.
+    transfer = workspace.run_check("ult_01_dataset_transfer", track="operator", unit_id="ult_01_dataset")
+    assert transfer["ok"] is False
+    assert workspace.unit_view("ult_01_dataset", "operator")["mastered"] is False
+
+    label = workspace.read_code("ult_01_dataset", "operator", ULT01_LABEL)
+    assert label["content"] == ""
+    workspace.save_code("ult_01_dataset", ULT01_ROW, label["sha256"], "operator", ULT01_LABEL)
     transfer = workspace.run_check("ult_01_dataset_transfer", track="operator", unit_id="ult_01_dataset")
     assert transfer["ok"] is True
     assert workspace.unit_view("ult_01_dataset", "operator")["mastered"] is True

@@ -1,6 +1,7 @@
 {
   "metrics": {
     "map50": 0.995,
+    "map50_95": 0.9085378328402367,
     "classes": {
       "helmet": {
         "ap50": 0.995
@@ -11,9 +12,11 @@
     }
   },
   "acceptance": {
-    "map50_minimum": 0.6,
-    "class_ap50_minimum": 0.4,
+    "map50_minimum": 0.95,
+    "map50_95_minimum": 0.8,
+    "class_ap50_minimum": 0.9,
     "map50_passed": true,
+    "map50_95_passed": true,
     "class_ap50_passed": true
   },
   "accepted": true

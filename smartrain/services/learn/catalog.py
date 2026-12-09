@@ -196,6 +196,25 @@ def load_checks() -> dict[str, dict[str, Any]]:
     return checks
 
 
+def _model_requirement_problems(unit: dict[str, Any], pinned: dict[str, Any]) -> list[str]:
+    """A lesson whose starter loads a pinned model must say so, so the UI can offer to prepare it."""
+    declared = unit.get("requires_models") or []
+    if not isinstance(declared, list):
+        return [f"{unit['id']}: requires_models must be a list"]
+    problems = [f"{unit['id']}: requires_models names an unknown model {name}"
+                for name in declared if str(name).casefold() not in pinned]
+    starter = unit.get("starter")
+    if starter:
+        root = course_resource_path(str(starter))
+        sources = [root] if root.is_file() else list(root.rglob("*.py")) if root.is_dir() else []
+        text = "\n".join(path.read_text(encoding="utf-8") for path in sources
+                         if path.suffix == ".py" and "__pycache__" not in path.parts)
+        for name in pinned:
+            if name in text and name not in declared:
+                problems.append(f"{unit['id']}: starter loads {name}; declare it in requires_models")
+    return problems
+
+
 def validate_catalog_integrity() -> list[str]:
     """Return list of problems; empty means OK."""
     problems: list[str] = []
@@ -206,7 +225,10 @@ def validate_catalog_integrity() -> list[str]:
     except (CatalogError, OSError) as exc:
         return [str(exc)]
     illustration_users: dict[str, list[str]] = {}
+    from smartrain.core.training.managed_model_resolver import PINNED_MODELS
+
     for unit in units.values():
+        problems.extend(_model_requirement_problems(unit, PINNED_MODELS))
         self_check = unit.get("self_check")
         if self_check:
             if self_check not in checks:
@@ -275,9 +297,14 @@ def validate_catalog_integrity() -> list[str]:
                 problems.append(f"{unit['id']}: missing default file {project.get('default_file')}")
             if not editable:
                 problems.append(f"{unit['id']}: code project must declare editable_files")
+            generated = project.get("generated_files") or []
+            if not isinstance(generated, list) or any(rel not in editable for rel in generated):
+                problems.append(f"{unit['id']}: project.generated_files must list editable files")
+                generated = []
             for rel in editable:
                 path = safe_project_path(rel, "editable_files")
-                if path is not None and not path.is_file():
+                # Files written when the lesson folder is prepared (generated data) are not in the starter.
+                if path is not None and rel not in generated and not path.is_file():
                     problems.append(f"{unit['id']}: missing editable file {rel}")
             if project.get("default_file") not in editable:
                 problems.append(f"{unit['id']}: default_file must be in editable_files")

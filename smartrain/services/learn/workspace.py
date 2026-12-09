@@ -89,6 +89,34 @@ def _assignment_prompt(source: str) -> str:
     return m.group(1).strip()
 
 
+# The ult_01 transfer asks the learner to label one object by hand: the vest on this test frame
+# is removed from its label file, and the assignment gives its pixel box instead.
+ULT01_TRANSFER_FRAME = "test/labels/test_5.txt"
+ULT01_TRANSFER_CLASS_ID = 1
+
+
+def _hide_transfer_label(dataset: Path) -> None:
+    label = dataset / ULT01_TRANSFER_FRAME
+    rows = label.read_text(encoding="utf-8").splitlines()
+    kept = [row for row in rows if row.split()[:1] != [str(ULT01_TRANSFER_CLASS_ID)]]
+    if len(kept) != len(rows) - 1:
+        raise LearningError("Учебный кадр для переноса ult_01 должен содержать ровно один жилет")
+    label.write_text("".join(f"{row}\n" for row in kept), encoding="utf-8")
+    manifest_path = dataset / "dataset_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    rel = label.relative_to(dataset).as_posix()
+    for record in manifest.get("files") or []:
+        if record.get("label") == rel:
+            record["label_sha256"] = hashlib.sha256(label.read_bytes()).hexdigest()
+    names = manifest.get("class_names") or []
+    counts = (manifest.get("class_counts") or {}).get("test") or {}
+    if ULT01_TRANSFER_CLASS_ID < len(names) and counts.get(names[ULT01_TRANSFER_CLASS_ID]):
+        counts[names[ULT01_TRANSFER_CLASS_ID]] -= 1
+    manifest["unlabeled_for_exercise"] = [rel]
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                             encoding="utf-8")
+
+
 def _copy_starter(starter_rel: str, dest: Path) -> None:
     src = course_resource_path(starter_rel)
     if src.is_file():
@@ -103,6 +131,7 @@ def _copy_starter(starter_rel: str, dest: Path) -> None:
             from smartrain.services.learn.demo_dataset import write_yolo_split_dataset
 
             write_yolo_split_dataset(dest, name="dataset")
+            _hide_transfer_label(dest / "dataset")
             (dest / "dataset" / "data.yaml").write_text(
                 "# Путь считается от папки с этим файлом: укажите текущую папку точкой.\n"
                 "path: REPLACE_ME # ИЗМЕНИТЬ: замените на .\n"
@@ -504,11 +533,58 @@ class LearningWorkspace:
             "glossary": self._lesson_glossary(lesson_markdown),
             "self_check": self._self_check_view(unit, key),
             "available_demos": self.available_demos(unit),
+            "models": self.model_status(unit),
             "skills": [
                 {"id": skill, "name": self._catalog_data.get("skill_names", {}).get(skill, skill)}
                 for skill in unit.get("skills") or []
             ],
         }
+
+    def model_status(self, unit: dict[str, Any]) -> list[dict[str, Any]]:
+        """Report whether each pretrained model a lesson needs is already on this computer."""
+        from smartrain.core.training.managed_model_resolver import (
+            PINNED_MODELS,
+            managed_runtime_model,
+            verified_cached_model,
+        )
+
+        status = []
+        for name in unit.get("requires_models") or []:
+            spec = PINNED_MODELS.get(str(name).casefold())
+            if spec is None:
+                continue
+            runtime = managed_runtime_model(name)
+            cached = None if runtime is not None else verified_cached_model(name, self.root)
+            status.append({
+                "name": name,
+                "ready": runtime is not None or cached is not None,
+                "source": "managed-runtime" if runtime is not None else ("learn-cache" if cached else None),
+                "size_bytes": int(spec["size"]),
+                "license": spec.get("license"),
+            })
+        return status
+
+    def prepare_model(self, name: str) -> dict[str, Any]:
+        """Download one pinned model into the shared Learn cache (verified by size and SHA-256)."""
+        from smartrain.core.training.managed_model_resolver import PINNED_MODELS, prefetch_learn_model
+
+        key = str(name or "").strip().casefold()
+        if key not in PINNED_MODELS:
+            raise LearningError("Эта модель не входит в курс")
+        if not any(key == str(item).casefold() for unit in self.units.values()
+                   for item in unit.get("requires_models") or []):
+            raise LearningError("Эта модель не нужна ни одному уроку")
+        with self.lock:
+            try:
+                prefetch_learn_model(key, self.root)
+            except ValueError as exc:
+                raise LearningError(str(exc)) from exc
+            except OSError as exc:
+                raise LearningError(
+                    "Не удалось скачать модель: нет подключения к интернету или сервер недоступен. "
+                    f"Повторите позже или выполните `smartrain learn doctor --prefetch`. ({exc})"
+                ) from exc
+        return {"name": key, "ready": True, "source": "learn-cache"}
 
     def available_demos(self, unit: dict[str, Any]) -> list[dict[str, Any]]:
         """Return learner-safe status for the fixed, catalogued demonstrations."""

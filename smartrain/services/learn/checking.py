@@ -1487,6 +1487,8 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         pattern = str(check.get("pattern") or "")
         ok = re.search(pattern, text, re.MULTILINE) is not None
         return ok, "содержимое соответствует заданию" if ok else str(check.get("hint") or f"в {rel} нет нужного фрагмента")
+    if kind == "yolo_label_row":
+        return _yolo_label_row(check, project)
     if kind == "files_count_gte":
         pattern = str(check.get("pattern") or "")
         minimum = int(check.get("minimum") or 1)
@@ -1647,6 +1649,48 @@ def _execution_failure_status(run: dict[str, Any]) -> int:
     if "modulenotfounderror" in text or "no module named" in text or "importerror" in text:
         return STATUS_ERROR
     return STATUS_FAIL
+
+
+def _yolo_label_row(check: dict[str, Any], project: Path) -> tuple[bool, str]:
+    """Pass when a YOLO label file holds the row for a pixel box given in the assignment."""
+    rel = str(check.get("path") or "")
+    path = _safe_project_file(project, rel)
+    if not path.is_file():
+        return False, f"нет файла разметки {rel}"
+    size = float(check.get("image_size") or 0)
+    x1, y1, x2, y2 = (float(value) for value in check.get("box_px") or ())
+    if size <= 0 or not (x2 > x1 and y2 > y1):
+        raise ValueError("yolo_label_row needs image_size and box_px = [x1, y1, x2, y2]")
+    class_id = int(check.get("class_id", 0))
+    expected = ((x1 + x2) / 2 / size, (y1 + y2) / 2 / size, (x2 - x1) / size, (y2 - y1) / size)
+    tolerance = float(check.get("tolerance") or 0.003)
+    best: tuple[float, str] | None = None
+    for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        parts = line.split()
+        if not parts:
+            continue
+        if len(parts) != 5:
+            return False, f"{rel}, строка {number}: нужно пять чисел — класс и четыре координаты"
+        try:
+            row_class = int(parts[0])
+            values = tuple(float(part) for part in parts[1:])
+        except ValueError:
+            return False, f"{rel}, строка {number}: не удаётся прочитать числа"
+        if any(not 0.0 <= value <= 1.0 for value in values):
+            return False, f"{rel}, строка {number}: координаты YOLO должны быть долями от 0 до 1, а не пикселями"
+        if row_class != class_id:
+            continue
+        error = max(abs(actual - wanted) for actual, wanted in zip(values, expected))
+        if best is None or error < best[0]:
+            labels = ("x_center", "y_center", "width", "height")
+            worst = max(range(4), key=lambda index: abs(values[index] - expected[index]))
+            best = (error, labels[worst])
+    if best is None:
+        return False, f"в {rel} нет строки класса {class_id}"
+    if best[0] <= tolerance:
+        return True, f"строка класса {class_id} совпадает с рамкой (отклонение {best[0]:.4f})"
+    return False, (f"строка класса {class_id} не совпадает с рамкой: сильнее всего ошибка в {best[1]} "
+                   f"(отклонение {best[0]:.4f}, допустимо {tolerance})")
 
 
 def _validate_readme(project: Path, check: dict[str, Any]) -> tuple[bool, str]:

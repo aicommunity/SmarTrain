@@ -512,8 +512,35 @@ def test_file_and_yaml_and_dataset_kinds(tmp_path) -> None:
     config = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
     config["path"] = str((project / "dataset").resolve())
     yaml_path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
-    result = check_task("ult_01_dataset_transfer", project)
-    assert result["status"] == STATUS_OK
+    from smartrain.services.learn.checking import _evaluate_static
+
+    ok, detail = _evaluate_static({"kind": "dataset_config_valid", "path": "dataset/data.yaml",
+                                   "expected_names": ["helmet", "vest"],
+                                   "required_splits": ["train", "val", "test"]}, project, {})
+    assert ok, detail
+
+
+@pytest.mark.parametrize(
+    ("row", "ok", "reason"),
+    [
+        ("", False, "нет строки класса 1"),
+        ("0 0.5625 0.4414 0.2031 0.2266", False, "нет строки класса 1"),
+        ("1 72 56.5 26 29", False, "долями"),
+        ("1 0.4609 0.4414 0.2031 0.2266", False, "x_center"),
+        ("1 0.5625 0.4414 0.2031", False, "пять чисел"),
+        ("1 0.5625 0.4414 0.2031 0.2266", True, "совпадает"),
+        ("0 0.1 0.1 0.1 0.1\n1 0.5625 0.4414 0.2031 0.2266", True, "совпадает"),
+    ],
+)
+def test_yolo_label_row_checks_each_coordinate_with_tolerance(tmp_path, row, ok, reason) -> None:
+    from smartrain.services.learn.checking import _evaluate_static
+
+    (tmp_path / "label.txt").write_text(row + "\n", encoding="utf-8")
+    check = {"kind": "yolo_label_row", "path": "label.txt", "class_id": 1,
+             "box_px": [59, 42, 85, 71], "image_size": 128, "tolerance": 0.003}
+    passed, detail = _evaluate_static(check, tmp_path, {})
+    assert passed is ok
+    assert reason in detail
 
 
 def test_dataset_config_without_optional_path_uses_yaml_directory(tmp_path) -> None:
