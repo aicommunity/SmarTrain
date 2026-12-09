@@ -227,3 +227,87 @@ def compare_metric_summaries(current: dict[str, Any], previous_jobs: list[dict[s
                     "previous_created_at": previous.get("created_at"), "runs": comparisons}
     base["reason"] = "Предыдущий запуск использует другие метрики или другой split; сравнение не показано."
     return base
+
+
+def compare_selected_metric_summaries(current: dict[str, Any], selected: dict[str, Any]) -> dict[str, Any]:
+    """Compare two explicitly selected attempts only when data and metric meaning match."""
+    unavailable = {"status": "unavailable", "reason": "Результаты нельзя сопоставить.", "runs": []}
+    if current.get("unit_id") != selected.get("unit_id") or current.get("track") != selected.get("track"):
+        unavailable["reason"] = "Можно сравнивать только один и тот же урок и маршрут."
+        return unavailable
+    if current.get("attempt_id") == selected.get("attempt_id"):
+        unavailable["reason"] = "Выберите задание из другой попытки этого урока."
+        return unavailable
+    current_version = current.get("unit_version", 1)
+    selected_version = selected.get("unit_version", 1)
+    if current_version != selected_version or current_version != current.get("current_unit_version", current_version):
+        unavailable["reason"] = "Версии урока различаются; сравнение не показано."
+        return unavailable
+    current_result = current.get("result")
+    selected_result = selected.get("result")
+    if (isinstance(current_result, dict) and current_result.get("stale")
+            or isinstance(selected_result, dict) and selected_result.get("stale")):
+        unavailable["reason"] = "Один из результатов устарел относительно исходников."
+        return unavailable
+    if not current.get("data_fingerprint") or current.get("data_fingerprint") != selected.get("data_fingerprint"):
+        unavailable["reason"] = "Входные данные попыток различаются; изменение метрик нельзя приписать обучению."
+        return unavailable
+    raw_current_runs = current.get("metric_summaries")
+    raw_selected_runs = selected.get("metric_summaries")
+    current_runs = [item for item in raw_current_runs if isinstance(item, dict)] if isinstance(raw_current_runs, list) else []
+    selected_runs = [item for item in raw_selected_runs if isinstance(item, dict)] if isinstance(raw_selected_runs, list) else []
+    if not current_runs or not selected_runs:
+        unavailable["reason"] = "В одном из заданий нет сохранённых числовых метрик."
+        return unavailable
+
+    selected_by_id = {item.get("run_id"): item for item in selected_runs
+                      if isinstance(item, dict) and item.get("run_id")}
+    pairs = [(item, selected_by_id[item.get("run_id")]) for item in current_runs
+             if isinstance(item, dict) and item.get("run_id") in selected_by_id]
+    if not pairs and len(current_runs) == len(selected_runs) == 1:
+        pairs = [(current_runs[0], selected_runs[0])]
+    comparisons = []
+    for current_run, selected_run in pairs:
+        current_metrics = current_run.get("metrics") or {}
+        selected_metrics = selected_run.get("metrics") or {}
+        if not isinstance(current_metrics, dict) or not isinstance(selected_metrics, dict):
+            continue
+        values = {}
+        for name in current_metrics.keys() & selected_metrics.keys():
+            metric, previous = current_metrics[name], selected_metrics[name]
+            if not isinstance(metric, dict) or not isinstance(previous, dict):
+                continue
+            split, previous_split = metric.get("split"), previous.get("split")
+            source, previous_source = metric.get("source"), previous.get("source")
+            if (not isinstance(split, str) or not split or split != previous_split
+                    or not isinstance(source, str) or not source or source != previous_source):
+                continue
+            current_value, previous_value = metric.get("value"), previous.get("value")
+            if (isinstance(current_value, bool) or not isinstance(current_value, (int, float))
+                    or isinstance(previous_value, bool) or not isinstance(previous_value, (int, float))
+                    or not math.isfinite(current_value) or not math.isfinite(previous_value)):
+                continue
+            values[name] = {
+                "current": current_value,
+                "previous": previous_value,
+                "delta": current_value - previous_value,
+                "split": split,
+                "source": source,
+            }
+        if values:
+            comparisons.append({
+                "run_id": current_run.get("run_id"),
+                "previous_run_id": selected_run.get("run_id"),
+                "metrics": values,
+            })
+    if not comparisons:
+        unavailable["reason"] = "Нет общих метрик с одинаковым split и источником; сравнение не показано."
+        return unavailable
+    return {
+        "status": "comparable",
+        "reason": "Версия урока, входные данные, split и источник метрик совпадают.",
+        "previous_job_id": selected.get("job_id"),
+        "previous_attempt_id": selected.get("attempt_id"),
+        "previous_created_at": selected.get("created_at"),
+        "runs": comparisons,
+    }

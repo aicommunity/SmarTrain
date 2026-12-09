@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -313,6 +314,8 @@ class JobManager:
                     lease.release()
 
     def get(self, job_id: str) -> dict[str, Any]:
+        if not isinstance(job_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):
+            raise LearningError("Некорректный идентификатор задания")
         with self._lock:
             if job_id not in self._jobs:
                 path = self._dir / f"{job_id}.json"

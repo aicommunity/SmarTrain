@@ -1216,6 +1216,7 @@
   }
   async function renderMetricSummary(files, jobId, job) {
     const target = $("metric-summary"); target.replaceChildren();
+    target.dataset.jobId = jobId;
     const csvFiles = files.filter((file) => /(^|\/)results\.csv$/i.test(file.path)).slice(0, 4);
     if (!csvFiles.length) return;
     const runs = [];
@@ -1294,6 +1295,77 @@
       open.addEventListener("click", () => { showResultTab("metrics"); $("results-card").scrollIntoView({ block: "start", behavior: "smooth" }); });
       $("job-summary").append(" ", open);
     }
+    await renderCrossAttemptChooser(job, target);
+  }
+  async function renderCrossAttemptChooser(job, target) {
+    if (!job || job.state !== "passed" || !(job.metric_summaries || []).length) return;
+    let response;
+    try {
+      response = await api(`/api/jobs/comparison-options?job_id=${encodeURIComponent(job.job_id)}`);
+    } catch (error) {
+      if (target.isConnected && target.dataset.jobId === job.job_id) {
+        target.append(make("p", "metric-note", `Не удалось получить список других попыток: ${error.message}`));
+      }
+      return;
+    }
+    if (!target.isConnected || target.dataset.jobId !== job.job_id) return;
+    const section = make("section", "cross-attempt-comparison");
+    section.append(make("h4", "", "Сравнить с другой попыткой"));
+    section.append(make("p", "metric-note", "Сравнение выполняется только после явного выбора. При других данных или split сервис покажет причину и не будет оценивать изменение как улучшение."));
+    const jobs = response.jobs || [];
+    if (!jobs.length) {
+      section.append(make("p", "muted", "В других попытках пока нет завершённых заданий с метриками."));
+      target.append(section);
+      return;
+    }
+    const controls = make("div", "cross-attempt-controls"), label = make("label", "", "Предыдущий результат");
+    const select = make("select"); select.setAttribute("aria-label", "Выберите результат другой попытки");
+    const placeholder = make("option", "", "Выберите попытку для сравнения"); placeholder.value = ""; select.append(placeholder);
+    jobs.forEach((item) => {
+      const option = make("option"); option.value = item.job_id;
+      const when = item.created_at ? new Date(item.created_at * 1000).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "дата неизвестна";
+      option.textContent = `Попытка ${item.attempt_number} · ${when} · ${item.kind === "check" ? "проверка" : "запуск"}`;
+      select.append(option);
+    });
+    label.append(select);
+    const button = make("button", "secondary", "Сравнить результаты"); button.type = "button"; button.disabled = true;
+    const output = make("div", "cross-attempt-output"); output.setAttribute("role", "status"); output.setAttribute("aria-live", "polite");
+    select.addEventListener("change", () => { button.disabled = !select.value || isJobBusy(); output.replaceChildren(); });
+    button.addEventListener("click", async () => {
+      if (!select.value || isJobBusy()) return;
+      button.disabled = true; output.replaceChildren(make("p", "muted", "Сверяем данные и метрики…"));
+      try {
+        const comparison = await api(`/api/jobs/compare?job_id=${encodeURIComponent(job.job_id)}&against=${encodeURIComponent(select.value)}`);
+        if (output.isConnected) renderSelectedComparison(output, comparison);
+      } catch (error) {
+        if (output.isConnected) output.replaceChildren(make("p", "metric-note", error.message));
+      } finally {
+        if (button.isConnected) button.disabled = !select.value || isJobBusy();
+      }
+    });
+    controls.append(label, button); section.append(controls, output); target.append(section);
+  }
+  function renderSelectedComparison(target, comparison) {
+    target.replaceChildren();
+    if (comparison.status !== "comparable") {
+      target.append(make("p", "metric-note", comparison.reason || "Эти результаты нельзя сопоставить."));
+      return;
+    }
+    target.append(make("p", "metric-note", comparison.reason));
+    const labels = new Map(METRICS.map((metric) => [metric.key, metric.label]));
+    const table = make("table", "compare-table"), head = make("tr");
+    ["Запуск", "Метрика", "Другая попытка", "Текущая", "Разница", "Источник"].forEach((value) => head.append(make("th", "", value)));
+    table.append(head);
+    (comparison.runs || []).forEach((run) => Object.entries(run.metrics || {}).forEach(([name, value]) => {
+      const row = make("tr");
+      const cells = [run.run_id || "запуск", labels.get(name) || name,
+        Number(value.previous).toFixed(3), Number(value.current).toFixed(3),
+        `${value.delta >= 0 ? "+" : ""}${Number(value.delta).toFixed(3)}`,
+        `${value.split} · ${value.source}`];
+      cells.forEach((cell) => row.append(make("td", "", cell)));
+      table.append(row);
+    }));
+    target.append(table);
   }
 
   // ------------------------------------------------------------------ conflicts and errors

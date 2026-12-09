@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, TextIO
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from smartrain.services.learn.job_metrics import compare_selected_metric_summaries
 from smartrain.services.learn.jobs import JobManager
 from smartrain.services.learn.resources import course_asset_bytes, ui_resource
 from smartrain.services.learn.run_session import RunSession
@@ -171,6 +172,68 @@ class LearningService:
             })
         return {"unit_id": unit_id, "track": track, "active_attempt_id": active_id, "attempts": attempts}
 
+    def compare_jobs(self, job_id: str, selected_job_id: str) -> dict[str, Any]:
+        current = self.jobs.get(job_id)
+        selected = self.jobs.get(selected_job_id)
+        if current.get("kind") not in {"run", "check"} or selected.get("kind") not in {"run", "check"}:
+            raise LearningError("Сравнивать можно только результаты запуска или проверки")
+        if current.get("state") != "passed" or selected.get("state") != "passed":
+            raise LearningError("Оба задания должны завершиться успешно")
+        if current.get("unit_id") != selected.get("unit_id") or current.get("track") != selected.get("track"):
+            raise LearningError("Выберите задания одного урока и маршрута")
+        unit_id, track = str(current.get("unit_id") or ""), str(current.get("track") or "")
+        unit = self.workspace.get_unit(unit_id)
+        if track not in unit["tracks"]:
+            raise LearningError("Маршрут не соответствует выбранному уроку")
+        if current.get("attempt_id") == selected.get("attempt_id"):
+            raise LearningError("Выберите задание из другой попытки")
+        progress = self.workspace.load_progress()
+        registered = {
+            str(item.get("id"))
+            for item in (progress.get("attempts") or {}).get(f"{track}:{unit_id}", [])
+            if isinstance(item, dict) and item.get("id")
+        }
+        if current.get("attempt_id") not in registered or selected.get("attempt_id") not in registered:
+            raise LearningError("Попытка одного из заданий не зарегистрирована для этого урока")
+        result = compare_selected_metric_summaries(
+            {**current, "current_unit_version": unit.get("version", 1)}, selected,
+        )
+        return {
+            **result,
+            "unit_id": unit_id,
+            "track": track,
+            "current_job_id": current.get("job_id"),
+            "current_attempt_id": current.get("attempt_id"),
+        }
+
+    def comparison_options(self, job_id: str) -> dict[str, Any]:
+        current = self.jobs.get(job_id)
+        if current.get("state") != "passed" or current.get("kind") not in {"run", "check"}:
+            raise LearningError("Сначала выберите успешное задание с результатами")
+        unit_id, track = str(current.get("unit_id") or ""), str(current.get("track") or "")
+        unit = self.workspace.get_unit(unit_id)
+        if track not in unit["tracks"]:
+            raise LearningError("Маршрут не соответствует выбранному уроку")
+        progress = self.workspace.load_progress()
+        attempts = (progress.get("attempts") or {}).get(f"{track}:{unit_id}", [])
+        numbers = {str(item.get("id")): index for index, item in enumerate(attempts, start=1)
+                   if isinstance(item, dict) and item.get("id")}
+        if current.get("attempt_id") not in numbers:
+            raise LearningError("Попытка задания не зарегистрирована для этого урока")
+        options = []
+        for job in self.jobs.list_jobs(unit_id=unit_id, track=track, state="passed", limit=500):
+            attempt_id = job.get("attempt_id")
+            if (job.get("kind") not in {"run", "check"} or attempt_id == current.get("attempt_id")
+                    or attempt_id not in numbers or not job.get("metric_summaries")
+                    or isinstance(job.get("result"), dict) and job["result"].get("stale")):
+                continue
+            options.append({
+                "job_id": job.get("job_id"), "attempt_id": attempt_id,
+                "attempt_number": numbers[attempt_id], "created_at": job.get("created_at"),
+                "kind": job.get("kind"), "unit_version": job.get("unit_version", 1),
+            })
+        return {"unit_id": unit_id, "track": track, "jobs": options}
+
     def _unit_view(self, unit_id: str, track: str) -> dict[str, Any]:
         view = self.workspace.unit_view(unit_id, track)
         key = f"{track}:{unit_id}"
@@ -299,6 +362,17 @@ class LearningService:
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, {"files": service.workspace.project_files(ident, track)})
+                    elif path == "/api/jobs/compare":
+                        current_id = query.get("job_id", [""])[0]
+                        selected_id = query.get("against", [""])[0]
+                        if not current_id or not selected_id:
+                            raise LearningError("Укажите job_id и against")
+                        self._json(200, service.compare_jobs(current_id, selected_id))
+                    elif path == "/api/jobs/comparison-options":
+                        current_id = query.get("job_id", [""])[0]
+                        if not current_id:
+                            raise LearningError("Укажите job_id")
+                        self._json(200, service.comparison_options(current_id))
                     elif path.startswith("/api/jobs/"):
                         job_id = path.rsplit("/", 1)[-1]
                         self._json(200, service.jobs.get(job_id))

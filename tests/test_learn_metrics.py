@@ -4,7 +4,11 @@ import hashlib
 
 import pytest
 
-from smartrain.services.learn.job_metrics import collect_metric_summaries, compare_metric_summaries
+from smartrain.services.learn.job_metrics import (
+    collect_metric_summaries,
+    compare_metric_summaries,
+    compare_selected_metric_summaries,
+)
 
 pytestmark = pytest.mark.learn
 
@@ -92,4 +96,38 @@ def test_metric_reader_ignores_external_result_path_and_non_finite_cells(tmp_pat
     assert len(summaries) == 1
     assert "metrics/precision(B)" not in summaries[0]["metrics"]
     assert "metrics/recall(B)" not in summaries[0]["metrics"]
+
+
+def test_selected_attempt_comparison_requires_compatible_data_version_split_and_source() -> None:
+    run_a = {"run_id": "runs/a", "split": "val", "source": "results.csv:last", "metrics": {
+        "metrics/mAP50(B)": {"value": 0.6, "split": "val", "source": "results.csv:last"},
+    }}
+    run_b = {"run_id": "runs/a", "split": "val", "source": "results.csv:last", "metrics": {
+        "metrics/mAP50(B)": {"value": 0.4, "split": "val", "source": "results.csv:last"},
+    }}
+    current = {"job_id": "job-current", "unit_id": "ult_02_train", "track": "operator",
+               "attempt_id": "attempt-2", "unit_version": 5, "current_unit_version": 5,
+               "data_fingerprint": "same-data", "result": {"stale": False}, "metric_summaries": [run_a]}
+    previous = {"job_id": "job-previous", "unit_id": "ult_02_train", "track": "operator",
+                "attempt_id": "attempt-1", "unit_version": 5,
+                "data_fingerprint": "same-data", "result": {"stale": False}, "metric_summaries": [run_b]}
+
+    comparable = compare_selected_metric_summaries(current, previous)
+
+    assert comparable["status"] == "comparable"
+    assert comparable["previous_job_id"] == "job-previous"
+    assert comparable["runs"][0]["metrics"]["metrics/mAP50(B)"]["delta"] == pytest.approx(0.2)
+    assert compare_selected_metric_summaries(
+        {**current, "data_fingerprint": "other-data"}, previous,
+    )["status"] == "unavailable"
+    assert "данные попыток различаются" in compare_selected_metric_summaries(
+        {**current, "data_fingerprint": "other-data"}, previous,
+    )["reason"]
+    assert compare_selected_metric_summaries(
+        {**current, "current_unit_version": 6}, previous,
+    )["status"] == "unavailable"
+    different_split = {**previous, "metric_summaries": [{
+        **run_b, "metrics": {"metrics/mAP50(B)": {"value": 0.4, "split": "test", "source": "test_metrics.csv:last"}},
+    }]}
+    assert compare_selected_metric_summaries(current, different_split)["status"] == "unavailable"
 

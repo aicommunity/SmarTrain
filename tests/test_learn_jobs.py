@@ -68,6 +68,14 @@ def test_job_manager_restores_completed_history_and_filters_by_context(tmp_path)
     assert restarted.list_jobs(track="operator", attempt_id=record["attempt_id"]) == [record]
 
 
+def test_job_manager_rejects_path_like_job_ids(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    manager = JobManager(workspace, RunSession(workspace.state_dir / "inspector.json"))
+
+    with pytest.raises(LearningError, match="идентификатор задания"):
+        manager.get("..\\outside")
+
+
 def test_job_manager_marks_interrupted_jobs_as_terminal_history(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     first = JobManager(workspace, RunSession(workspace.state_dir / "first.json"))

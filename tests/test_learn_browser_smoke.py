@@ -383,3 +383,91 @@ def test_browser_renders_persisted_server_metric_comparison(tmp_path) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_browser_can_explicitly_compare_metrics_across_attempts(tmp_path) -> None:
+    playwright_api = pytest.importorskip("playwright.sync_api", reason="install the ui-test extra")
+    PlaywrightError = playwright_api.Error
+    expect = playwright_api.expect
+    sync_playwright = playwright_api.sync_playwright
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    first_project = workspace.create_project("ult_02_train", "operator")
+    first_attempt = workspace.load_progress()["active_attempts"]["operator:ult_02_train"]
+    second_attempt = workspace.new_attempt("ult_02_train", "operator")["attempt_id"]
+    second_project = workspace.project_dir("ult_02_train", "operator")
+    unit = workspace.get_unit("ult_02_train")
+    for project in (first_project, second_project):
+        image = project / "dataset" / "train" / "images" / "frame.jpg"
+        image.parent.mkdir(parents=True, exist_ok=True)
+        image.write_bytes(b"same declared dataset input")
+    fingerprint = workspace._data_fingerprint(first_project, unit)
+    result_paths = [
+        workspace.state_dir / "results" / "browser-cross-attempt-old" / "project",
+        workspace.state_dir / "results" / "browser-cross-attempt-current" / "project",
+    ]
+    values = (0.4, 0.6)
+    jobs = []
+    for index, (attempt_id, project, result_path, value) in enumerate(
+        zip((first_attempt, second_attempt), (first_project, second_project), result_paths, values, strict=True),
+        start=1,
+    ):
+        run = result_path / "runs" / "detect" / "learn_train"
+        run.mkdir(parents=True)
+        (run / "results.csv").write_text(
+            "epoch,metrics/mAP50(B)\n1," + str(value) + "\n", encoding="utf-8",
+        )
+        (run / "args.yaml").write_text("imgsz: 64\nepochs: 1\n", encoding="utf-8")
+        job_id = f"browser-cross-attempt-{index}"
+        job = {
+            "job_id": job_id, "kind": "run", "unit_id": "ult_02_train", "track": "operator",
+            "attempt_id": attempt_id, "phase": "practice", "project_path": str(project),
+            "input_fingerprint": fingerprint, "data_fingerprint": fingerprint,
+            "unit_version": unit["version"], "command": ["python", "train.py"], "device": "cpu",
+            "state": "passed", "created_at": float(index * 10), "started_at": float(index * 10),
+            "finished_at": float(index * 10 + 1), "exit_code": 0, "log": "TRAIN_OK",
+            "log_truncated": False, "detail": "done",
+            "result": {"exit_code": 0, "outcome": "success", "result_path": str(result_path)},
+        }
+        job["metric_summaries"] = collect_metric_summaries(result_path, workspace.state_dir / "results")
+        service.jobs._jobs[job_id] = job
+        service.jobs._write(job)
+        jobs.append(job)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server.expected_host = "127.0.0.1"
+    server.origin = "http://127.0.0.1"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    errors: list[str] = []
+    try:
+        with sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch(headless=True)
+            except PlaywrightError as exc:
+                pytest.skip(f"Playwright browser is not installed: {exc}")
+            page = browser.new_page()
+            page.set_default_timeout(10000)
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(f"http://127.0.0.1:{server.server_address[1]}/#/unit/ult_02_train", wait_until="networkidle")
+            page.locator("#tab-metrics").click()
+            comparison = page.locator(".cross-attempt-comparison")
+            expect(comparison).to_be_visible()
+            button = comparison.get_by_role("button", name="Сравнить результаты")
+            expect(button).to_be_disabled()
+            select = comparison.get_by_label("Выберите результат другой попытки")
+            expect(select.locator("option")).to_have_count(2)
+            expect(select).to_contain_text("Попытка 1")
+            select.select_option(jobs[0]["job_id"])
+            expect(button).to_be_enabled()
+            button.click()
+            output = comparison.locator(".cross-attempt-output")
+            expect(output).to_contain_text("совпадают")
+            expect(output).to_contain_text("mAP50")
+            expect(output).to_contain_text("+0.200")
+            assert not errors, "browser errors: " + "; ".join(errors)
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)

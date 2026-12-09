@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from smartrain.services.learn.http_service import LearningService
+from smartrain.services.learn.job_metrics import collect_metric_summaries
 from smartrain.services.learn.workspace import LearningWorkspace
 
 pytestmark = pytest.mark.learn
@@ -220,6 +221,75 @@ def test_http_yolo_info_demo_accepts_only_registered_demo_and_persists_result(tm
         assert Path(job["result"]["result_path"], "demo_report.json").is_file()
         files = service._result_files(started["job_id"])
         assert any(item["path"] == "demo_report.json" for item in files["files"])
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_http_cross_attempt_metric_comparison_is_explicit_and_checks_compatibility(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    project = workspace.create_project("ult_02_train", "operator")
+    first_attempt = workspace.load_progress()["active_attempts"]["operator:ult_02_train"]
+    second_attempt = workspace.new_attempt("ult_02_train", "operator")["attempt_id"]
+    unit = workspace.get_unit("ult_02_train")
+    for attempt in (first_attempt, second_attempt):
+        project_path = workspace.project_dir("ult_02_train", "operator", attempt)
+        image = project_path / "dataset" / "train" / "images" / "frame.jpg"
+        image.parent.mkdir(parents=True, exist_ok=True)
+        image.write_bytes(b"same declared dataset input")
+    project = workspace.project_dir("ult_02_train", "operator", first_attempt)
+    input_fingerprint = workspace._data_fingerprint(project, unit)
+    version = unit["version"]
+    summaries = []
+    for index, value in enumerate((0.4, 0.6), start=1):
+        result = workspace.state_dir / "results" / f"cross-attempt-{index}" / "project"
+        run = result / "runs" / "detect" / "learn_train"
+        run.mkdir(parents=True)
+        (run / "results.csv").write_text(
+            "epoch,metrics/mAP50(B)\n1," + str(value) + "\n", encoding="utf-8",
+        )
+        (run / "args.yaml").write_text("imgsz: 64\nepochs: 1\n", encoding="utf-8")
+        summaries.append(collect_metric_summaries(result, workspace.state_dir / "results"))
+    base = {
+        "kind": "run", "unit_id": "ult_02_train", "track": "operator", "unit_version": version,
+        "data_fingerprint": input_fingerprint, "state": "passed", "result": {"stale": False},
+        "metric_summaries": summaries[0],
+    }
+    first = {**base, "job_id": "cross-attempt-job-1", "attempt_id": first_attempt, "created_at": 10}
+    second = {**base, "job_id": "cross-attempt-job-2", "attempt_id": second_attempt,
+              "created_at": 20, "metric_summaries": summaries[1]}
+    service.jobs._jobs[first["job_id"]] = first
+    service.jobs._jobs[second["job_id"]] = second
+    service.jobs._write(first)
+    service.jobs._write(second)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server.expected_host = "127.0.0.1"
+    server.origin = "http://127.0.0.1"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        def compare():
+            conn = HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+            conn.request("GET", "/api/jobs/compare?job_id=cross-attempt-job-2&against=cross-attempt-job-1",
+                         headers={"Host": "127.0.0.1", "X-ST-Token": service.token})
+            response = conn.getresponse()
+            return response.status, json.loads(response.read().decode("utf-8"))
+
+        status, comparison = compare()
+        assert status == 200
+        assert comparison["status"] == "comparable"
+        metric = comparison["runs"][0]["metrics"]["metrics/mAP50(B)"]
+        assert metric["previous"] == 0.4 and metric["current"] == 0.6
+
+        second["data_fingerprint"] = "changed-data"
+        service.jobs._write(second)
+        status, comparison = compare()
+        assert status == 200
+        assert comparison["status"] == "unavailable"
+        assert "данные попыток различаются" in comparison["reason"]
     finally:
         server.shutdown()
         server.server_close()
