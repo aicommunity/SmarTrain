@@ -1,6 +1,7 @@
 import "./lesson.js";
 import { createLearnApi } from "./api.js";
 import { cleanLogLines, parseProgress, renderLog as renderJobLog } from "./log.js";
+import { createMetricsRenderer, renderCsv as renderCsvTable } from "./metrics.js";
 
 (() => {
 "use strict";
@@ -26,6 +27,11 @@ import { cleanLogLines, parseProgress, renderLog as renderJobLog } from "./log.j
     onFailure: serviceFailed,
     onRestarted: serviceRestarted,
     onSuccess: serviceOk,
+  });
+  const metricsRenderer = createMetricsRenderer({
+    make, api, fetchResultText, isJobBusy,
+    showResultTab: (name) => showResultTab(name),
+    resultsCard: $("results-card"), jobSummary: $("job-summary"),
   });
   function serviceFailed() {
     service.failures += 1;
@@ -1030,7 +1036,7 @@ import { cleanLogLines, parseProgress, renderLog as renderJobLog } from "./log.j
     try {
       const data = await api(`/api/results/${encodeURIComponent(jobId)}/files`);
       renderArtifactList(data.files || [], jobId);
-      await renderMetricSummary(data.files || [], jobId, job);
+      await metricsRenderer.renderSummary(data.files || [], jobId, job, $("metric-summary"));
     } catch (_) {
       $("file-list").replaceChildren(); $("image-list").replaceChildren(); $("metric-preview").textContent = "Для этого задания пока нет файловых результатов.";
     }
@@ -1076,7 +1082,7 @@ import { cleanLogLines, parseProgress, renderLog as renderJobLog } from "./log.j
     }
     const data = await response.json();
     if (data.text !== undefined) {
-      if (kind === "table" || relative.toLowerCase().endsWith(".csv")) renderCsv($("metric-preview"), data.text, data.truncated);
+      if (kind === "table" || relative.toLowerCase().endsWith(".csv")) renderCsvTable($("metric-preview"), data.text, data.truncated, make);
       else {
         const pre = make("pre", "log", data.text + (data.truncated ? "\n…файл сокращён до 512 КиБ" : ""));
         const target = /\.(json|ya?ml)$/i.test(relative) ? $("metric-preview") : $("file-preview"); target.replaceChildren(pre);
@@ -1086,218 +1092,6 @@ import { cleanLogLines, parseProgress, renderLog as renderJobLog } from "./log.j
       const target = kind === "model" ? $("metric-preview") : $("file-preview"); target.replaceChildren(p);
     }
   }
-  function parseCsvLine(line) {
-    const cells = []; let cell = "", quoted = false;
-    for (let i = 0; i < line.length; i += 1) { const ch = line[i]; if (ch === '"' && line[i + 1] === '"' && quoted) { cell += '"'; i += 1; } else if (ch === '"') quoted = !quoted; else if (ch === "," && !quoted) { cells.push(cell); cell = ""; } else cell += ch; }
-    cells.push(cell); return cells;
-  }
-  function parseCsv(text) {
-    const rows = String(text || "").split(/\r?\n/).filter((line) => line.trim()).map(parseCsvLine);
-    if (rows.length < 2) return null;
-    const header = rows[0].map((cell) => cell.trim());
-    return { header, rows: rows.slice(1).map((row) => Object.fromEntries(header.map((name, index) => [name, Number(row[index])]))) };
-  }
-  function renderCsv(target, source, truncated) {
-    const rows = source.split(/\r?\n/).filter(Boolean).map(parseCsvLine); target.replaceChildren();
-    const table = make("table", "metric-table");
-    rows.forEach((row, rowIndex) => { const tr = make("tr"); row.forEach((value) => tr.append(make(rowIndex === 0 ? "th" : "td", "", value))); table.append(tr); });
-    target.append(table); if (truncated) target.append(make("p", "muted", "Показаны первые 200 строк."));
-  }
-
-  const METRICS = [
-    { key: "metrics/precision(B)", label: "Precision", about: "Доля найденных рамок, которые оказались верными." },
-    { key: "metrics/recall(B)", label: "Recall", about: "Доля настоящих объектов, которые модель нашла." },
-    { key: "metrics/mAP50(B)", label: "mAP50", about: "Качество поиска при пороге совпадения рамок IoU 0.5." },
-    { key: "metrics/mAP50-95(B)", label: "mAP50-95", about: "То же при строгих порогах IoU: насколько точны границы рамок." },
-  ];
-  const SVG_NS = "http://www.w3.org/2000/svg";
-  function svgNode(tag, attrs = {}, text) {
-    const node = document.createElementNS(SVG_NS, tag);
-    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, String(value)));
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-  function lineChart(title, rows, series) {
-    const width = 360, height = 190, left = 40, right = 10, top = 26, bottom = 30;
-    const svg = svgNode("svg", { viewBox: `0 0 ${width} ${height}`, class: "metric-chart", role: "img", "aria-label": title });
-    svg.append(svgNode("text", { x: left, y: 15, "font-weight": 700 }, title));
-    const xs = rows.map((row, index) => Number.isFinite(row.epoch) ? row.epoch : index + 1);
-    const values = series.flatMap((item) => rows.map((row) => row[item.key])).filter(Number.isFinite);
-    if (!values.length) return null;
-    let low = Math.min(...values), high = Math.max(...values);
-    if (high - low < 1e-9) { low -= 0.5 * (Math.abs(low) || 1); high += 0.5 * (Math.abs(high) || 1); }
-    const minX = Math.min(...xs), maxX = Math.max(...xs);
-    const sx = (x) => left + (maxX === minX ? (width - left - right) / 2 : (x - minX) / (maxX - minX) * (width - left - right));
-    const sy = (y) => top + (1 - (y - low) / (high - low)) * (height - top - bottom);
-    for (let i = 0; i <= 3; i += 1) {
-      const value = low + (high - low) * i / 3, y = sy(value);
-      svg.append(svgNode("line", { x1: left, x2: width - right, y1: y, y2: y, class: "grid" }));
-      svg.append(svgNode("text", { x: left - 4, y: y + 3, "text-anchor": "end" }, value.toFixed(value >= 10 ? 0 : 2)));
-    }
-    svg.append(svgNode("text", { x: (width + left) / 2, y: height - 6, "text-anchor": "middle" }, maxX === minX ? `эпоха ${minX}` : `эпохи ${minX}–${maxX}`));
-    series.forEach((item, index) => {
-      const points = rows.map((row, i) => [sx(xs[i]), row[item.key]]).filter(([, y]) => Number.isFinite(y)).map(([x, y]) => [x, sy(y)]);
-      if (points.length > 1) svg.append(svgNode("polyline", { points: points.map((p) => p.join(",")).join(" "), fill: "none", stroke: item.color, "stroke-width": 2 }));
-      points.forEach(([x, y]) => svg.append(svgNode("circle", { cx: x, cy: y, r: 3, fill: item.color })));
-      svg.append(svgNode("rect", { x: left + 6 + index * 120, y: top - 2, width: 10, height: 3, fill: item.color }));
-      svg.append(svgNode("text", { x: left + 20 + index * 120, y: top + 2 }, item.label));
-    });
-    return svg;
-  }
-  async function renderMetricSummary(files, jobId, job) {
-    const target = $("metric-summary"); target.replaceChildren();
-    target.dataset.jobId = jobId;
-    const csvFiles = files.filter((file) => /(^|\/)results\.csv$/i.test(file.path)).slice(0, 4);
-    if (!csvFiles.length) return;
-    const runs = [];
-    for (const file of csvFiles) {
-      const text = await fetchResultText(jobId, file.path);
-      const parsed = text && parseCsv(text);
-      if (parsed && parsed.rows.length) runs.push({ path: file.path, name: file.path.split("/").slice(-2, -1)[0] || file.path, ...parsed });
-    }
-    if (!runs.length) return;
-    runs.forEach((run) => {
-      const last = run.rows[run.rows.length - 1];
-      const saved = (job && job.metric_summaries || []).find((item) => item.path === run.path);
-      const comparison = saved && job && job.metrics_comparison && job.metrics_comparison.status === "comparable"
-        ? (job.metrics_comparison.runs || []).find((item) => item.run_id === saved.run_id) : null;
-      const params = saved && saved.parameters && saved.parameters.args || {};
-      const epochs = saved ? saved.epoch_count : run.rows.length;
-      const section = make("section");
-      section.append(make("h4", "", `Запуск ${run.name}: ${epochs} ${epochs === 1 ? "эпоха" : epochs < 5 ? "эпохи" : "эпох"}`));
-      if (saved) {
-        const parameterText = ["imgsz", "epochs", "batch", "device"]
-          .filter((name) => params[name] !== undefined && params[name] !== null)
-          .map((name) => `${name}=${params[name]}`).join(" · ");
-        const provenance = `${saved.split === "test" ? "test" : saved.split === "val" ? "val" : "split не указан"} · ${saved.source}`;
-        section.append(make("p", "metric-note", [provenance, parameterText].filter(Boolean).join(" · ")));
-        if (saved.best_by && saved.best && Number.isFinite(saved.best[saved.best_by])) {
-          section.append(make("p", "metric-note", `Лучшая строка по ${saved.best_by}: ${Number(saved.best[saved.best_by]).toFixed(3)}.`));
-        }
-      }
-      const cards = make("div", "metric-cards");
-      METRICS.forEach((metric) => {
-        const record = saved && saved.metrics && saved.metrics[metric.key];
-        const value = record && Number.isFinite(record.value) ? record.value : last[metric.key];
-        const card = make("div", "metric-card");
-        card.append(make("div", "label", metric.label), make("div", "value", Number.isFinite(value) ? value.toFixed(3) : "—"));
-        if (!Number.isFinite(value)) card.append(make("div", "delta", "нет данных"));
-        const deltaRecord = comparison && comparison.metrics && comparison.metrics[metric.key];
-        if (deltaRecord && Number.isFinite(deltaRecord.delta)) {
-          const delta = deltaRecord.delta;
-          card.append(make("div", `delta ${delta > 0.0005 ? "up" : delta < -0.0005 ? "down" : ""}`, `${delta >= 0 ? "+" : ""}${delta.toFixed(3)} к прошлому сопоставимому запуску`));
-        }
-        card.append(make("p", "", metric.about)); cards.append(card);
-      });
-      section.append(cards);
-      const charts = make("div", "metric-charts");
-      const loss = lineChart("Потери: box_loss", run.rows, [{ key: "train/box_loss", label: "train", color: "#2f7fc1" }, { key: "val/box_loss", label: "val", color: "#d1495b" }]);
-      const quality = lineChart("Качество на val", run.rows, [{ key: "metrics/mAP50(B)", label: "mAP50", color: "#16845c" }, { key: "metrics/mAP50-95(B)", label: "mAP50-95", color: "#b7791f" }]);
-      [loss, quality].filter(Boolean).forEach((chart) => charts.append(chart));
-      section.append(charts);
-      if (run.rows.length < 3) section.append(make("p", "metric-note", "Эпох слишком мало, чтобы увидеть тренд: на графике отдельные точки. Учебные метрики после короткого обучения на синтетике близки к нулю — это ожидаемо."));
-      target.append(section);
-    });
-    if (job && job.metrics_comparison) {
-      const note = job.metrics_comparison.status === "comparable"
-        ? "Показана разница с предыдущим успешным заданием этой попытки на том же наборе данных и с тем же смыслом метрик."
-        : job.metrics_comparison.reason;
-      if (note) target.prepend(make("p", "metric-note", note));
-    }
-    if (runs.length > 1) {
-      const table = make("table", "compare-table"), head = make("tr");
-      head.append(make("th", "", "Метрика"));
-      runs.forEach((run) => head.append(make("th", "", run.name)));
-      table.append(head);
-      METRICS.forEach((metric) => {
-        const row = make("tr"); row.append(make("td", "", metric.label));
-        const values = runs.map((run) => run.rows[run.rows.length - 1][metric.key]);
-        const best = Math.max(...values.filter(Number.isFinite));
-        values.forEach((value) => row.append(make("td", Number.isFinite(value) && value === best && values.length > 1 ? "best" : "", Number.isFinite(value) ? value.toFixed(3) : "—")));
-        table.append(row);
-      });
-      target.prepend(make("p", "metric-note", "Разница меньше нескольких сотых на маленьком наборе — обычно шум. Чтобы делать вывод, повторите запуски."));
-      target.prepend(table);
-      target.prepend(make("h4", "", "Сравнение запусков этого задания"));
-    }
-    if (job && job.state === "passed") {
-      const open = make("button", "secondary", "Графики и метрики"); open.type = "button";
-      open.addEventListener("click", () => { showResultTab("metrics"); $("results-card").scrollIntoView({ block: "start", behavior: "smooth" }); });
-      $("job-summary").append(" ", open);
-    }
-    await renderCrossAttemptChooser(job, target);
-  }
-  async function renderCrossAttemptChooser(job, target) {
-    if (!job || job.state !== "passed" || !(job.metric_summaries || []).length) return;
-    let response;
-    try {
-      response = await api(`/api/jobs/comparison-options?job_id=${encodeURIComponent(job.job_id)}`);
-    } catch (error) {
-      if (target.isConnected && target.dataset.jobId === job.job_id) {
-        target.append(make("p", "metric-note", `Не удалось получить список других попыток: ${error.message}`));
-      }
-      return;
-    }
-    if (!target.isConnected || target.dataset.jobId !== job.job_id) return;
-    const section = make("section", "cross-attempt-comparison");
-    section.append(make("h4", "", "Сравнить с другой попыткой"));
-    section.append(make("p", "metric-note", "Сравнение выполняется только после явного выбора. При других данных или split сервис покажет причину и не будет оценивать изменение как улучшение."));
-    const jobs = response.jobs || [];
-    if (!jobs.length) {
-      section.append(make("p", "muted", "В других попытках пока нет завершённых заданий с метриками."));
-      target.append(section);
-      return;
-    }
-    const controls = make("div", "cross-attempt-controls"), label = make("label", "", "Предыдущий результат");
-    const select = make("select"); select.setAttribute("aria-label", "Выберите результат другой попытки");
-    const placeholder = make("option", "", "Выберите попытку для сравнения"); placeholder.value = ""; select.append(placeholder);
-    jobs.forEach((item) => {
-      const option = make("option"); option.value = item.job_id;
-      const when = item.created_at ? new Date(item.created_at * 1000).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "дата неизвестна";
-      option.textContent = `Попытка ${item.attempt_number} · ${when} · ${item.kind === "check" ? "проверка" : "запуск"}`;
-      select.append(option);
-    });
-    label.append(select);
-    const button = make("button", "secondary", "Сравнить результаты"); button.type = "button"; button.disabled = true;
-    const output = make("div", "cross-attempt-output"); output.setAttribute("role", "status"); output.setAttribute("aria-live", "polite");
-    select.addEventListener("change", () => { button.disabled = !select.value || isJobBusy(); output.replaceChildren(); });
-    button.addEventListener("click", async () => {
-      if (!select.value || isJobBusy()) return;
-      button.disabled = true; output.replaceChildren(make("p", "muted", "Сверяем данные и метрики…"));
-      try {
-        const comparison = await api(`/api/jobs/compare?job_id=${encodeURIComponent(job.job_id)}&against=${encodeURIComponent(select.value)}`);
-        if (output.isConnected) renderSelectedComparison(output, comparison);
-      } catch (error) {
-        if (output.isConnected) output.replaceChildren(make("p", "metric-note", error.message));
-      } finally {
-        if (button.isConnected) button.disabled = !select.value || isJobBusy();
-      }
-    });
-    controls.append(label, button); section.append(controls, output); target.append(section);
-  }
-  function renderSelectedComparison(target, comparison) {
-    target.replaceChildren();
-    if (comparison.status !== "comparable") {
-      target.append(make("p", "metric-note", comparison.reason || "Эти результаты нельзя сопоставить."));
-      return;
-    }
-    target.append(make("p", "metric-note", comparison.reason));
-    const labels = new Map(METRICS.map((metric) => [metric.key, metric.label]));
-    const table = make("table", "compare-table"), head = make("tr");
-    ["Запуск", "Метрика", "Другая попытка", "Текущая", "Разница", "Источник"].forEach((value) => head.append(make("th", "", value)));
-    table.append(head);
-    (comparison.runs || []).forEach((run) => Object.entries(run.metrics || {}).forEach(([name, value]) => {
-      const row = make("tr");
-      const cells = [run.run_id || "запуск", labels.get(name) || name,
-        Number(value.previous).toFixed(3), Number(value.current).toFixed(3),
-        `${value.delta >= 0 ? "+" : ""}${Number(value.delta).toFixed(3)}`,
-        `${value.split} · ${value.source}`];
-      cells.forEach((cell) => row.append(make("td", "", cell)));
-      table.append(row);
-    }));
-    target.append(table);
-  }
-
   // ------------------------------------------------------------------ conflicts and errors
   async function chooseDiskVersion() {
     if (!currentConflict) return;

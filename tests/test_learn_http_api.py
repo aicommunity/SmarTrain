@@ -56,6 +56,13 @@ def test_http_catalog_and_auth(tmp_path) -> None:
         assert service.token in body
 
         conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", "/metrics.js", headers={"Host": "127.0.0.1"})
+        res = conn.getresponse()
+        metrics_module = res.read().decode("utf-8")
+        assert res.status == 200
+        assert "createMetricsRenderer" in metrics_module
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
         conn.request(
             "GET",
             "/api/catalog",
