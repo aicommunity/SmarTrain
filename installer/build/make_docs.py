@@ -53,7 +53,7 @@ abbr[title] { text-decoration:underline dotted; cursor:help; }
 .hint { border:1px solid #e6ca82; background:#fff8df; border-radius:8px; padding:12px 16px; }
 .book-cover { padding:70px 20px; min-height:70vh; display:flex; flex-direction:column; justify-content:center; }
 @page { size:A4; margin:17mm 16mm 18mm; }
-@media print { body { max-width:none; padding:0; font-size:10.5pt; } nav,.search-panel { display:none !important; } h1,h2,h3 { break-after:avoid; } pre,table,img,blockquote { break-inside:avoid; } a { color:inherit; text-decoration:none; } .chapter { break-before:page; } .book-cover { break-after:page; min-height:250mm; } }
+@media print { body { max-width:none; padding:0; font-size:10.5pt; } nav,.search-panel { display:none !important; } h1,h2,h3 { break-after:avoid; } pre,table,img,blockquote,.quiz-question { break-inside:avoid; } details:not([open]) > :not(summary) { display:block !important; } a { color:inherit; text-decoration:none; } .chapter { break-before:page; } .book-cover { break-after:page; min-height:250mm; } }
 """
 
 PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -80,6 +80,68 @@ def load_course_units() -> list[dict]:
             continue
         units.extend(tomllib.loads(path.read_text(encoding="utf-8" )).get("units", []))
     return units
+
+
+def load_course_checks() -> dict[str, dict]:
+    raw = tomllib.loads((COURSE_ROOT / "checks.toml").read_text(encoding="utf-8"))
+    return {str(item["id"]): item for item in raw.get("checks", []) if isinstance(item, dict) and item.get("id")}
+
+
+def _markdown_cell(value) -> str:
+    return str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ").strip()
+
+
+def _offline_quiz_markdown(source_rel: str) -> str:
+    """Append quiz prompts and stimuli, deliberately omitting every answer key."""
+    source_path = PurePosixPath(source_rel)
+    units = [unit for unit in load_course_units()
+             if PurePosixPath("smartrain/courses") / unit.get("source", "") == source_path]
+    if not units:
+        return ""
+    unit = units[0]
+    project = unit.get("project") or {}
+    check_id = unit.get("task") if project.get("interaction") == "quiz" else unit.get("self_check")
+    check = load_course_checks().get(str(check_id or ""))
+    if not check or check.get("kind") != "quiz" or not check.get("questions"):
+        return ""
+
+    out = ["## Вопросы для самопроверки", "", "В печатной версии приведены задания и варианты без ключей правильных ответов.", ""]
+    stimuli = {str(item.get("id")): item for item in check.get("stimuli") or [] if isinstance(item, dict)}
+    used_stimuli: set[str] = set()
+    for question in check["questions"]:
+        stimulus_id = str(question.get("stimulus_id") or "")
+        if not stimulus_id or stimulus_id in used_stimuli or stimulus_id not in stimuli:
+            continue
+        used_stimuli.add(stimulus_id)
+        stimulus = stimuli[stimulus_id]
+        out.extend([f"### Материал: {_markdown_cell(stimulus.get('alt') or stimulus_id)}", ""])
+        image = str(stimulus.get("image") or "").replace("\\", "/")
+        image_path = PurePosixPath(image)
+        if (image_path.parts[:1] == ("illustrations",)
+                and not image_path.is_absolute() and ".." not in image_path.parts):
+            source_asset = COURSE_ROOT.joinpath(*image_path.parts).resolve()
+            if source_asset.is_file() and COURSE_IMAGE_ROOT.resolve() in source_asset.parents:
+                href = posixpath.relpath((PurePosixPath("smartrain/courses") / image_path).as_posix(), source_path.parent.as_posix())
+                out.extend([f"![{_markdown_cell(stimulus.get('alt') or stimulus_id)}]({href})", ""])
+        table = stimulus.get("table")
+        if isinstance(table, dict) and table.get("columns"):
+            columns = [_markdown_cell(value) for value in table["columns"]]
+            out.extend([f"**{_markdown_cell(table.get('caption') or 'Таблица')}**", "",
+                        "| " + " | ".join(columns) + " |",
+                        "| " + " | ".join("---" for _ in columns) + " |"])
+            for row in table.get("rows") or []:
+                values = [_markdown_cell(value) for value in row]
+                values.extend("" for _ in range(max(0, len(columns) - len(values))))
+                out.append("| " + " | ".join(values[:len(columns)]) + " |")
+            out.append("")
+
+    for index, question in enumerate(check["questions"], 1):
+        out.extend(['<div class="quiz-question" markdown="1">',
+                    f"### {index}. {_markdown_cell(question.get('prompt') or '')}", ""])
+        for option in question.get("options") or []:
+            out.append(f"- [ ] {_markdown_cell(option.get('text') or '')}")
+        out.extend(["", "</div>", ""])
+    return "\n".join(out)
 
 
 def _output_for_doc(source_rel: str) -> str:
@@ -384,6 +446,7 @@ def _render_page(source_rel: str, output_rel: str, mapping: dict[str, str], out_
                  mmdc: str | None) -> tuple[str, str, str]:
     source_text = (ROOT / source_rel).read_text(encoding="utf-8")
     if source_rel.startswith("smartrain/courses/"):
+        source_text += "\n\n" + _offline_quiz_markdown(source_rel)
         source_text = to_standard_markdown(source_text, _course_glossary())
     source_text = _render_mermaid(source_text, output_rel, out_dir, mmdc)
     source_text = rewrite_links(source_text, source_rel, output_rel, mapping, out_dir)
@@ -417,6 +480,11 @@ def _book_chapter(title: str, body: str) -> str:
     return f'<section class="chapter">{heading}{body}</section>'
 
 
+def _expand_details_for_print(body: str) -> str:
+    """Keep the interactive HTML collapsed while opening all details in PDF source."""
+    return re.sub(r"<details(?![^>]*\bopen\b)([^>]*)>", r"<details\1 open>", body, flags=re.IGNORECASE)
+
+
 def _build_books(manifest: dict, pages: list[tuple[str, str, str, str, str]], out_dir: Path, *, skip_pdf: bool) -> None:
     books_dir = out_dir / "_print"
     books_dir.mkdir(parents=True, exist_ok=True)
@@ -444,6 +512,7 @@ def _build_books(manifest: dict, pages: list[tuple[str, str, str, str, str]], ou
                 path = (out_dir / prefix / url.split("#", 1)[0]).resolve()
                 return f'{attr}="{path.as_uri()}' + ("#" + url.split("#", 1)[1] if "#" in url else "") + '"'
             body_abs = re.sub(r'(src|href)="([^"]+)"', absolutize, body)
+            body_abs = _expand_details_for_print(body_abs)
             parts.append(_book_chapter(chapter_title, body_abs))
         print_html = books_dir / ("user-guide.html" if key == "user_guide" else "learn.html")
         print_html.write_text(f'<!doctype html><html lang="ru"><meta charset="utf-8"><style>{CSS}</style><body>' +
