@@ -60,6 +60,18 @@ test("editor highlights requested lines and keeps dirty state while execution lo
   assert.equal(editor.readOnly, false);
 });
 
+test("editor ignores marker words outside comments and clears highlights on lesson changes", () => {
+  const { editor, lineNumbers, highlights, controller } = fixture();
+  controller.setContent('message = "TODO change later"\nplain = "ИЗМЕНИТЬ параметр"\nvalue = 1', { editable: true });
+  assert.equal(lineNumbers.children[0].children.filter((child) => child.className === "target-line").length, 0);
+
+  controller.setContent("# ИЗМЕНИТЬ: выберите размер\nimgsz = 64", { editable: true });
+  assert.equal(highlights.children[0].children[1].className, "target-line");
+  controller.setContent("value = 2", { editable: true });
+  assert.equal(lineNumbers.children[0].children.some((child) => child.className === "target-line"), false);
+  assert.equal(highlights.children[0].children.some((child) => child.className === "target-line"), false);
+});
+
 test("editor supports four-space Tab, escape then Tab, save, and run shortcuts", () => {
   const { editor, actions, controller, key } = fixture();
   controller.setContent("x = 1", { editable: true });

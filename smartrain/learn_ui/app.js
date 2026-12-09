@@ -19,7 +19,7 @@ import { createEditorController } from "./editor.js";
   let catalogUnits = [], activeTrack = "operator", currentId = null, currentUnit = null, currentPath = "";
   let codeMeta = { sha256: "", editable: false, path: "" }, activeJob = null;
   let activeJobKind = null, activeJobState = null, actionPending = false;
-  let loadSequence = 0, pollTimer = null, currentConflict = null, imageUrls = [];
+  let loadSequence = 0, codeLoadSequence = 0, pollTimer = null, currentConflict = null, imageUrls = [];
   let skillNames = {}, lastProgress = null, lastLogText = null;
 
   // ------------------------------------------------------------------ service link (U22)
@@ -464,9 +464,18 @@ import { createEditorController } from "./editor.js";
     const label = $("project-path"); label.textContent = shortPath(full); label.title = full || "";
     label.dataset.full = full || "";
   }
-  async function loadCode(path = null) {
-    const query = new URLSearchParams({ id: currentId, track: activeTrack }); if (path) query.set("path", path);
-    const code = await api(`/api/code?${query}`); codeMeta = code; currentPath = code.relative_path || "";
+  async function loadCode(path = null, unitSequence = loadSequence) {
+    const request = ++codeLoadSequence;
+    const requestedId = currentId, requestedTrack = activeTrack;
+    const query = new URLSearchParams({ id: requestedId, track: requestedTrack }); if (path) query.set("path", path);
+    let code;
+    try { code = await api(`/api/code?${query}`); }
+    catch (error) {
+      if (request !== codeLoadSequence || unitSequence !== loadSequence || requestedId !== currentId || requestedTrack !== activeTrack) return;
+      throw error;
+    }
+    if (request !== codeLoadSequence || unitSequence !== loadSequence || requestedId !== currentId || requestedTrack !== activeTrack) return;
+    codeMeta = code; currentPath = code.relative_path || "";
     editorController.setContent(code.content || "", { editable: code.editable });
     renderProjectPath(currentUnit.project_dir || code.path || "");
     const select = $("file-select"); select.replaceChildren();
@@ -539,12 +548,13 @@ import { createEditorController } from "./editor.js";
       box.append(row);
     });
   }
-  async function showSavedJob(jobId) {
+  async function showSavedJob(jobId, expectedUnitSequence = null) {
     if (isJobBusy() && jobId !== activeJob) {
       setFeedback("Сначала завершите текущее задание. Его журнал и контекст остаются на панели результатов.");
       return;
     }
     const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
+    if (expectedUnitSequence !== null && expectedUnitSequence !== loadSequence) return;
     activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
     if (["queued", "running"].includes(job.state)) localStorage.setItem("smartrain-learn-active-job", job.job_id);
     else localStorage.removeItem("smartrain-learn-active-job");
@@ -585,13 +595,18 @@ import { createEditorController } from "./editor.js";
   async function restoreUnitLatestJob(unit) {
     if (["queued", "running"].includes(activeJobState)) return;
     if (!unit.latest_job) { clearJobResult(); return; }
-    await showSavedJob(unit.latest_job.job_id);
+    await showSavedJob(unit.latest_job.job_id, loadSequence);
   }
 
   async function openUnit(id, track = activeTrack, { focusTask = false, history = "push", focus = true } = {}) {
     const sequence = ++loadSequence;
-    currentId = id; currentPath = ""; currentConflict = null; $("conflict-panel").hidden = true;
+    // Поздний ответ с кодом предыдущего урока не должен перерисовать новый редактор.
+    ++codeLoadSequence;
+    currentId = id; currentPath = ""; currentConflict = null; codeMeta = { editable: false, sha256: "", path: "" };
+    editorController.setContent("", { editable: false });
+    $("file-select").replaceChildren(); renderProjectPath(""); $("conflict-panel").hidden = true;
     await api("/api/workspace", { method: "POST", body: JSON.stringify({ id, track }) });
+    if (sequence !== loadSequence) return;
     const unit = await api(`/api/unit?id=${encodeURIComponent(id)}&track=${encodeURIComponent(track)}`);
     if (sequence !== loadSequence) return;
     currentUnit = unit;
@@ -618,10 +633,13 @@ import { createEditorController } from "./editor.js";
     $("result-location").textContent = unit.result_location || "";
     $("more-actions").open = false;
     if (quiz) { editorController.setContent("", { editable: false }); codeMeta = { editable: false, sha256: "", path: "" }; }
-    else await loadCode();
+    else await loadCode(null, sequence);
+    if (sequence !== loadSequence) return;
     setFeedback(unit.phase === "transfer" ? "Практика пройдена. Подтвердите навык на новом варианте." : "Начните с текущего задания.");
     await refreshCatalog();
+    if (sequence !== loadSequence) return;
     await restoreUnitLatestJob(unit);
+    if (sequence !== loadSequence) return;
     setExternalStatus("");
     if (!$("welcome").hidden) { updateActionAvailability(); return; }
     if (focusTask) {

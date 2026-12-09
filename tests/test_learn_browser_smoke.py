@@ -476,3 +476,56 @@ def test_browser_can_explicitly_compare_metrics_across_attempts(tmp_path) -> Non
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_browser_late_code_response_cannot_replace_the_selected_lesson(tmp_path) -> None:
+    playwright_api = pytest.importorskip("playwright.sync_api", reason="install the ui-test extra")
+    PlaywrightError = playwright_api.Error
+    expect = playwright_api.expect
+    sync_playwright = playwright_api.sync_playwright
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    delayed_code = threading.Event()
+    release_code = threading.Event()
+    base_handler = service.handler()
+
+    class DelayedHandler(base_handler):
+        def do_GET(self) -> None:
+            if self.path.startswith("/api/code?") and "id=ult_01_dataset" in self.path:
+                delayed_code.set()
+                release_code.wait(timeout=3)
+            super().do_GET()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), DelayedHandler)
+    server.expected_host = "127.0.0.1"
+    server.origin = "http://127.0.0.1"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch(headless=True)
+            except PlaywrightError as exc:
+                pytest.skip(f"Playwright browser is not installed: {exc}")
+            page = browser.new_page(viewport={"width": 1200, "height": 900})
+            page.set_default_timeout(10000)
+
+            page.goto(f"http://127.0.0.1:{server.server_address[1]}/", wait_until="networkidle")
+            page.locator("#btn-welcome-start").click()
+            expect(page.locator("#unit-title")).to_have_text("Как нейросеть видит изображение")
+            page.locator('[data-id="ult_01_dataset"]').click()
+            assert delayed_code.wait(timeout=3), "dataset code request did not start"
+            page.locator('[data-id="ult_02_train"]').click()
+            expect(page.locator("#unit-title")).to_have_text("Первое обучение Ultralytics")
+            expect(page.locator("#file-select")).to_have_value("train.py")
+            expect(page.locator("#editor")).to_have_value(re.compile("TRAIN_IMGSZ"))
+            release_code.set()
+            expect(page.locator("#editor")).not_to_have_value(re.compile("REPLACE_ME"))
+            expect(page.locator("#file-select")).to_have_value("train.py")
+            expect(page.locator("#editor-highlights .target-line")).to_have_count(1)
+            browser.close()
+    finally:
+        release_code.set()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)

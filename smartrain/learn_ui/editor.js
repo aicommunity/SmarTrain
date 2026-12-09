@@ -28,11 +28,12 @@ export function createEditorController({
   function renderLines() {
     const lines = editor.value.split(/\r?\n/), gutter = document.createDocumentFragment();
     const overlay = document.createDocumentFragment(), highlighted = new Set();
-    const marker = /(?:ИЗМЕНИТЬ|НАСТРОИТЬ|ЗАМЕНИТЬ|УКАЖИТЕ|TODO)/i;
+    // Подсвечиваем маркеры задания только в комментариях, а не внутри строк и обычного текста.
+    const marker = /(?:^|\s)(?:#|\/\/|<!--)[^\r\n]*?(?:ИЗМЕНИТЬ|НАСТРОИТЬ|ЗАМЕНИТЬ|УКАЖИТЕ|TODO)/i;
     const isComment = (line) => /^(?:#|\/\/|\/\*|\*|<!--)/.test(line.trim());
     lines.forEach((line, index) => {
       if (!marker.test(line)) return;
-      if (isComment(line) && line.indexOf(marker.exec(line)[0]) > line.search(/\S/)) {
+      if (isComment(line)) {
         for (let next = index + 1; next < lines.length; next += 1) {
           if (!lines[next].trim() || isComment(lines[next])) continue;
           highlighted.add(next); break;
