@@ -49,7 +49,7 @@ task = "ml_01b_training_practice"
 skills = ["nn_training"]
 operator_intro = "Разберите, что происходит при обучении и как понять по графикам, что оно идёт нормально."
 engineer_intro = "Свяжите loss, градиентный спуск, learning rate, батчи, эпохи и выбор best.pt по val."
-version = 3
+version = 4
 project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Ответьте на вопросы по теории обучения.", result_location = "Результат и пояснения появятся под вопросами." }
 
 [[units]]
@@ -65,7 +65,7 @@ task = "ml_02_vision_tasks_practice"
 skills = ["cv_tasks"]
 operator_intro = "Сопоставьте вопрос пользователя с типом результата, который должна показать модель."
 engineer_intro = "Сравните структуру предсказаний и требования к разметке для трёх задач."
-version = 5
+version = 6
 project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Выберите вид компьютерной задачи по требуемому результату.", result_location = "Результат и объяснение появятся под вопросами." }
 
 [[units]]
