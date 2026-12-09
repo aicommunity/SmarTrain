@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from smartrain.core.inference.ultralytics_metrics_pr import integrate_pr_curve
 from smartrain.core.runtime.path_portable import posix_relpath
 
 
@@ -182,7 +183,7 @@ def run_pr_curves(
                     rows: list[dict[str, Any]] = []
                     for class_id in range(y2d.shape[0]):
                         class_name = class_names.get(class_id, f"class_{class_id}")
-                        ap = float(np.trapz(y2d[class_id], rx))
+                        ap = integrate_pr_curve(y2d[class_id], rx)
                         for idx in range(len(rx)):
                             rows.append(
                                 {

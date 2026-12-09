@@ -32,6 +32,7 @@ from ultralytics.utils.metrics import ap_per_class
 from smartrain.core.inference.ultralytics_metrics_pr import (
     extract_pr_curve_from_ultralytics_metrics,
     extract_pr_curve_per_class_from_ultralytics_metrics,
+    integrate_pr_curve,
 )
 from smartrain.core.models import tensorrt_checks as trt_checks
 from smartrain.core.runtime.run_artifacts import (
@@ -1121,7 +1122,7 @@ def _finalize_ultralytics_pt_test_dir(
         rows: list[dict[str, Any]] = []
         for class_id in range(y2d.shape[0]):
             class_name = names_list[class_id] if class_id < len(names_list) else f"class_{class_id}"
-            ap = float(np.trapz(y2d[class_id], rx))
+            ap = integrate_pr_curve(y2d[class_id], rx)
             for idx in range(len(rx)):
                 rows.append(
                     {
