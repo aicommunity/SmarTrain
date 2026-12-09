@@ -7,6 +7,12 @@ from typing import Any
 import numpy as np
 
 
+def integrate_pr_curve(precision: np.ndarray, recall: np.ndarray) -> float:
+    """Integrate a precision-recall curve across NumPy 1.x and 2.x."""
+    trapezoid = getattr(np, "trapezoid", None) or getattr(np, "trapz")
+    return float(trapezoid(precision, recall))
+
+
 def extract_pr_curve_from_ultralytics_metrics(metrics_obj: Any) -> tuple[np.ndarray, np.ndarray] | None:
     """Try to extract all-classes PR curve from Ultralytics metrics object."""
     sources = [metrics_obj, getattr(metrics_obj, "box", None)]

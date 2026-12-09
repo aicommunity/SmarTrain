@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Две перекрывающиеся рамки-кандидата</title>
+  <desc id="desc">Для одного класса вокруг одного объекта предсказаны две перекрывающиеся рамки: первая с уверенностью 0.90, вторая с 0.82. При NMS обычно оставляют рамку с большей оценкой.</desc>
+  <rect width="800" height="320" rx="18" fill="#f8fafc"/>
+  <rect x="130" y="55" width="540" height="190" rx="12" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>
+  <circle cx="400" cy="150" r="52" fill="#60a5fa" stroke="#1e3a8a" stroke-width="3"/>
+  <rect x="325" y="75" width="160" height="145" fill="none" stroke="#16a34a" stroke-width="5"/>
+  <rect x="355" y="92" width="158" height="144" fill="none" stroke="#e11d48" stroke-width="4" stroke-dasharray="10 6"/>
+  <rect x="325" y="48" width="170" height="28" rx="6" fill="#16a34a"/><text x="410" y="68" font-size="16" text-anchor="middle" fill="#fff" font-weight="700">круг 0.90</text>
+  <rect x="470" y="222" width="170" height="28" rx="6" fill="#e11d48"/><text x="555" y="242" font-size="16" text-anchor="middle" fill="#fff" font-weight="700">круг 0.82</text>
+  <text x="400" y="285" text-anchor="middle" font-size="15" fill="#334155">Один класс и сильное перекрытие: NMS подавляет кандидата с меньшей оценкой</text>
+</svg>

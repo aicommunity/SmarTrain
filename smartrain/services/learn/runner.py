@@ -12,13 +12,19 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from smartrain.services.learn import LEARN_CHECK_ENV
 from smartrain.services.learn.safe_paths import is_link_or_junction
 
 
-def copy_project(src: Path, destination: Path | None = None) -> Path:
+def copy_project(
+    src: Path,
+    destination: Path | None = None,
+    *,
+    clean_paths: list[str] | tuple[str, ...] = (),
+    project_dirname: str = "project",
+) -> Path:
     if is_link_or_junction(Path(src)):
         raise ValueError(f"project root is a symbolic link or junction: {src}")
     src = Path(src).resolve()
@@ -36,9 +42,29 @@ def copy_project(src: Path, destination: Path | None = None) -> Path:
         "*.pyc",
         ".smartrain-learn",
         ".git",
+        # Attempts are siblings of the active project's files in older progress layouts.
+        # They must not be copied into another attempt's verification snapshot.
+        "attempts",
     )
-    shutil.copytree(src, dst / "project", ignore=ignore, dirs_exist_ok=True)
-    return dst / "project"
+    if project_dirname in {"", ".", ".."} or "/" in project_dirname or "\\" in project_dirname:
+        raise ValueError(f"unsafe check copy folder name: {project_dirname!r}")
+    shutil.copytree(src, dst / project_dirname, ignore=ignore, dirs_exist_ok=True)
+    project = dst / project_dirname
+    for relative in clean_paths:
+        normalized = str(relative).replace("\\", "/")
+        parts = normalized.split("/")
+        if (not normalized or normalized.startswith("/") or ":" in parts[0]
+                or any(part in {"", ".", ".."} for part in parts)):
+            raise ValueError(f"unsafe generated path in learn manifest: {relative}")
+        target = project.joinpath(*parts)
+        resolved = target.resolve(strict=False)
+        if project.resolve() not in resolved.parents and resolved != project.resolve():
+            raise ValueError(f"generated path escapes the verification project: {relative}")
+        if target.is_dir():
+            shutil.rmtree(target)
+        elif target.exists():
+            target.unlink()
+    return project
 
 
 def run_command(
@@ -48,6 +74,7 @@ def run_command(
     timeout_sec: float,
     env_extra: dict[str, str] | None = None,
     cancel_event: Any | None = None,
+    output_callback: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
@@ -80,6 +107,11 @@ def run_command(
                         if len(output[key]) > 1_000_000:
                             output[key] = output[key][-1_000_000:]
                             truncated[key] = True
+                    if output_callback is not None:
+                        try:
+                            output_callback(key, decoded)
+                        except Exception:  # noqa: BLE001 - display callbacks cannot fail execution
+                            pass
             tail = decoder.decode(b"", final=True)
             if tail:
                 with output_lock:
@@ -172,12 +204,13 @@ def run_python_script(
     env_extra: dict[str, str] | None = None,
     extra_args: list[str] | None = None,
     cancel_event: Any | None = None,
+    output_callback: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     args = [sys.executable, str(script)]
     if extra_args:
         args.extend(extra_args)
     return run_command(args, cwd=cwd, timeout_sec=timeout_sec, env_extra=env_extra,
-                       cancel_event=cancel_event)
+                       cancel_event=cancel_event, output_callback=output_callback)
 
 
 def cleanup_dir(path: Path) -> None:

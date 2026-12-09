@@ -16,14 +16,17 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from smartrain.services.learn import DEFAULT_LEARN_ROOT_NAME, LEARN_ROOT_ENV, TRACKS
 from smartrain.services.learn.activity import ActivityJournal, make_event
-from smartrain.services.learn.catalog import load_catalog, load_checks
-from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, check_task
+from smartrain.services.learn.catalog import load_catalog, load_checks, load_glossary
+from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, _evaluate_quiz, check_task
+from smartrain.services.learn.lesson_markup import glossary_refs
 from smartrain.services.learn.progress import ProgressError, default_progress, load_progress, save_progress
 from smartrain.services.learn.resources import course_resource, course_resource_path
+from smartrain.core.training.course_reference_model import reference_summary
+from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir, path_budget
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 
 
@@ -88,6 +91,34 @@ def _assignment_prompt(source: str) -> str:
     return m.group(1).strip()
 
 
+# The ult_01 transfer asks the learner to label one object by hand: the vest on this test frame
+# is removed from its label file, and the assignment gives its pixel box instead.
+ULT01_TRANSFER_FRAME = "test/labels/test_8.txt"
+ULT01_TRANSFER_CLASS_ID = 1
+
+
+def _hide_transfer_label(dataset: Path) -> None:
+    label = dataset / ULT01_TRANSFER_FRAME
+    rows = label.read_text(encoding="utf-8").splitlines()
+    kept = [row for row in rows if row.split()[:1] != [str(ULT01_TRANSFER_CLASS_ID)]]
+    if len(kept) != len(rows) - 1:
+        raise LearningError("Учебный кадр для переноса ult_01 должен содержать ровно один жилет")
+    label.write_text("".join(f"{row}\n" for row in kept), encoding="utf-8")
+    manifest_path = dataset / "dataset_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    rel = label.relative_to(dataset).as_posix()
+    for record in manifest.get("files") or []:
+        if record.get("label") == rel:
+            record["label_sha256"] = hashlib.sha256(label.read_bytes()).hexdigest()
+    names = manifest.get("class_names") or []
+    counts = (manifest.get("class_counts") or {}).get("test") or {}
+    if ULT01_TRANSFER_CLASS_ID < len(names) and counts.get(names[ULT01_TRANSFER_CLASS_ID]):
+        counts[names[ULT01_TRANSFER_CLASS_ID]] -= 1
+    manifest["unlabeled_for_exercise"] = [rel]
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                             encoding="utf-8")
+
+
 def _copy_starter(starter_rel: str, dest: Path) -> None:
     src = course_resource_path(starter_rel)
     if src.is_file():
@@ -101,7 +132,10 @@ def _copy_starter(starter_rel: str, dest: Path) -> None:
         if starter_rel.replace("\\", "/").endswith("starters/ult_01_dataset"):
             from smartrain.services.learn.demo_dataset import write_yolo_split_dataset
 
-            write_yolo_split_dataset(dest, name="dataset")
+            # The anatomy lesson reads files, it does not train: the small CPU-profile set is enough and
+            # an explicit profile avoids importing torch to probe the device (≈ 9 s on the first open).
+            write_yolo_split_dataset(dest, name="dataset", profile="cpu")
+            _hide_transfer_label(dest / "dataset")
             (dest / "dataset" / "data.yaml").write_text(
                 "# Путь считается от папки с этим файлом: укажите текущую папку точкой.\n"
                 "path: REPLACE_ME # ИЗМЕНИТЬ: замените на .\n"
@@ -276,7 +310,9 @@ class LearningWorkspace:
         attempts = (self.load_progress().get("attempts") or {}).get(key, [])
         number = len(attempts) + 1
         new_id = f"{key}:attempt-{number}"
-        folder = self.root / "work" / track / ident / "attempts" / f"attempt-{number:02d}"
+        # New attempts use a short folder (attempts/02): SmarTrain runs inside it go deep (result_layout).
+        # Attempts created earlier keep their recorded attempts/attempt-NN paths.
+        folder = self.root / "work" / track / ident / "attempts" / f"{number:02d}"
         _copy_starter(unit["starter"], folder)
         learner_lesson = _HINT_RE.sub("", course_resource(unit["source"])).strip()
         (folder / "lesson.md").write_text(learner_lesson, encoding="utf-8")
@@ -305,6 +341,37 @@ class LearningWorkspace:
         code = self.read_code(ident, track)
         return {"attempt_id": new_id, "path": str(folder), "branched": branch,
                 "code": code, "unit": self.unit_view(ident, track)}
+
+    def activate_attempt(self, ident: str, track: str, attempt_id: str) -> dict[str, Any]:
+        unit = self.get_unit(ident)
+        if track not in unit["tracks"]:
+            raise LearningError(f"unit {ident} not in track {track}")
+        key = f"{track}:{ident}"
+        with self.lock:
+            data = self.load_progress()
+            attempt = next((item for item in (data.get("attempts") or {}).get(key, [])
+                            if item.get("id") == attempt_id), None)
+            if attempt is None:
+                raise LearningError("Попытка не зарегистрирована для этого урока и маршрута")
+            raw_path = Path(str(attempt.get("path") or ""))
+            candidate = raw_path if raw_path.is_absolute() else self.root / raw_path
+            candidate = Path(os.path.abspath(candidate))
+            if has_link_component(self.root, candidate):
+                raise LearningError("Папка попытки содержит символическую ссылку или находится вне обучения")
+            try:
+                folder = candidate.resolve(strict=True)
+            except OSError as exc:
+                raise LearningError("Папка попытки больше недоступна") from exc
+            if self.root not in folder.parents or not folder.is_dir():
+                raise LearningError("Папка попытки больше недоступна")
+            data.setdefault("active_attempts", {})[key] = attempt_id
+            data.setdefault("projects", {})[key] = {"path": str(folder)}
+            data["track"] = track
+            data["tracks"][track]["current_unit"] = ident
+            self.save_progress(data)
+        self._activity("attempt_activated", track=track, unit_id=ident, attempt_id=attempt_id)
+        return {"unit_id": ident, "track": track, "attempt_id": attempt_id,
+                "path": str(folder), "active": True}
 
     def set_track(self, track: str) -> dict[str, Any]:
         if track not in TRACKS:
@@ -347,7 +414,8 @@ class LearningWorkspace:
                     "completed": unit["id"] in completed,
                     "mastered": unit["id"] in mastered,
                     "needs_recheck": needs_recheck,
-                    "intro": unit.get(f"{track}_intro") or "",
+                    "intro": unit.get("objective") or unit.get("operator_intro") or unit.get("engineer_intro") or "",
+                    "skills": list(unit.get("skills") or []),
                 }
             )
         return result
@@ -374,16 +442,20 @@ class LearningWorkspace:
         folder = self.project_dir(ident, track)
         key = f"{track}:{ident}"
         active_attempt_id = (data.get("active_attempts") or {}).get(key)
+        verified_check = self.checks.get(str(verification.get("task_id") or ""), {})
+        check_version_current = verification.get("check_version", 1) == verified_check.get("version", 1)
         has_history = ident in state["completed"] or ident in state["mastered"]
         needs_recheck = has_history and (
             not verification
             or verification.get("unit_version") != unit.get("version", 1)
+            or not check_version_current
             or verification.get("input_fingerprint") != self._source_fingerprint(folder, unit)
             or verification.get("attempt_id") != active_attempt_id
         )
         verification_context_valid = (
             bool(verification)
             and verification.get("unit_version") == unit.get("version", 1)
+            and check_version_current
             and verification.get("attempt_id") == active_attempt_id
         )
         in_transfer = (
@@ -397,6 +469,7 @@ class LearningWorkspace:
         if unit.get("check_level") == "transfer":
             task_id = unit.get("task")
         quiz_questions = []
+        quiz_stimuli = []
         quiz_history = {}
         quiz_question_start = 1
         quiz_question_total = 0
@@ -410,22 +483,29 @@ class LearningWorkspace:
             quiz_question_total = len(practice_questions) + len(transfer_questions)
             history = (data.get("quiz_history") or {}).get(key) or {}
             for history_phase, entry in history.items():
-                if (history_phase in {"practice", "transfer"} and isinstance(entry, dict)
+                if not isinstance(entry, dict):
+                    continue
+                history_check = self.checks.get(str(entry.get("task_id") or ""), {})
+                if (history_phase in {"practice", "transfer"}
                         and entry.get("attempt_id") == active_attempt_id
-                        and entry.get("unit_version") == unit.get("version", 1)):
+                        and entry.get("unit_version") == unit.get("version", 1)
+                        and entry.get("check_version", 1) == history_check.get("version", 1)):
                     quiz_history[history_phase] = entry
             quiz_questions = [
                 {"id": q.get("id"), "prompt": q.get("prompt"),
+                 "stimulus_id": q.get("stimulus_id"),
                  "options": [{"id": option.get("id"), "text": option.get("text")}
                              for option in q.get("options") or []]}
                 for q in check.get("questions") or []
             ]
+            quiz_stimuli = self._public_stimuli(check)
         return {
             "id": ident,
             "title": unit["title"],
             "category": unit["category"],
+            "duration_minutes": unit.get("duration_minutes"),
             "track": track,
-            "intro": unit.get(f"{track}_intro") or "",
+            "intro": unit.get("objective") or unit.get("operator_intro") or unit.get("engineer_intro") or "",
             "objective": unit.get("objective"),
             "markdown": lesson_markdown,
             "assignment": _assignment_prompt(source),
@@ -446,11 +526,156 @@ class LearningWorkspace:
             "first_step": manifest.get("first_step", ""),
             "result_location": manifest.get("result_location", ""),
             "quiz_questions": quiz_questions,
+            "quiz_stimuli": quiz_stimuli,
             "quiz_question_start": quiz_question_start,
             "quiz_question_total": quiz_question_total,
             "quiz_history": quiz_history,
             "project_dir": str(folder),
+            "attempts": [
+                {"id": item.get("id"), "created_at": item.get("created_at"),
+                 "active": item.get("id") == active_attempt_id}
+                for item in (data.get("attempts") or {}).get(key, [])
+            ],
+            "glossary": self._lesson_glossary(lesson_markdown),
+            "self_check": self._self_check_view(unit, key),
+            "available_demos": self.available_demos(unit),
+            "models": self.model_status(unit),
+            "skills": [
+                {"id": skill, "name": self._catalog_data.get("skill_names", {}).get(skill, skill)}
+                for skill in unit.get("skills") or []
+            ],
         }
+
+    def model_status(self, unit: dict[str, Any]) -> list[dict[str, Any]]:
+        """Report whether each pretrained model a lesson needs is already on this computer."""
+        from smartrain.core.training.managed_model_resolver import (
+            PINNED_MODELS,
+            managed_runtime_model,
+            verified_cached_model,
+        )
+
+        status = []
+        for name in unit.get("requires_models") or []:
+            spec = PINNED_MODELS.get(str(name).casefold())
+            if spec is None:
+                continue
+            runtime = managed_runtime_model(name)
+            cached = None if runtime is not None else verified_cached_model(name, self.root)
+            status.append({
+                "name": name,
+                "ready": runtime is not None or cached is not None,
+                "source": "managed-runtime" if runtime is not None else ("learn-cache" if cached else None),
+                "size_bytes": int(spec["size"]),
+                "license": spec.get("license"),
+            })
+        return status
+
+    def prepare_model(self, name: str) -> dict[str, Any]:
+        """Download one pinned model into the shared Learn cache (verified by size and SHA-256)."""
+        from smartrain.core.training.managed_model_resolver import PINNED_MODELS, prefetch_learn_model
+
+        key = str(name or "").strip().casefold()
+        if key not in PINNED_MODELS:
+            raise LearningError("Эта модель не входит в курс")
+        if not any(key == str(item).casefold() for unit in self.units.values()
+                   for item in unit.get("requires_models") or []):
+            raise LearningError("Эта модель не нужна ни одному уроку")
+        with self.lock:
+            try:
+                prefetch_learn_model(key, self.root)
+            except ValueError as exc:
+                raise LearningError(str(exc)) from exc
+            except OSError as exc:
+                raise LearningError(
+                    "Не удалось скачать модель: нет подключения к интернету или сервер недоступен. "
+                    f"Повторите позже или выполните `smartrain learn doctor --prefetch`. ({exc})"
+                ) from exc
+        return {"name": key, "ready": True, "source": "learn-cache"}
+
+    def available_demos(self, unit: dict[str, Any]) -> list[dict[str, Any]]:
+        """Return learner-safe status for the fixed, catalogued demonstrations."""
+        demos = []
+        for demo_id in unit.get("demos") or []:
+            if demo_id != "yolo_info" or unit.get("id") != "yolo_01_overview":
+                continue
+            from smartrain.core.training.managed_model_resolver import (
+                managed_runtime_model,
+                verified_cached_model,
+            )
+
+            model_path = managed_runtime_model("yolo11n.pt") or verified_cached_model("yolo11n.pt", self.root)
+            demos.append({
+                "id": demo_id,
+                "title": "Посмотреть сведения о готовой модели",
+                "ready": model_path is not None,
+                "model": "yolo11n.pt",
+                "message": ("Закреплённая модель готова к локальной демонстрации." if model_path else
+                            "Модель ещё не подготовлена. Выполните `smartrain learn doctor --prefetch`, "
+                            "затем повторите демонстрацию."),
+            })
+        return demos
+
+    @staticmethod
+    def _public_questions(check: dict[str, Any]) -> list[dict[str, Any]]:
+        return [
+            {"id": q.get("id"), "prompt": q.get("prompt"),
+             "stimulus_id": q.get("stimulus_id"),
+             "options": [{"id": option.get("id"), "text": option.get("text")} for option in q.get("options") or []]}
+            for q in check.get("questions") or []
+        ]
+
+    @staticmethod
+    def _public_stimuli(check: dict[str, Any]) -> list[dict[str, Any]]:
+        """Return only learner-facing visual material, never quiz keys or rationale."""
+        public = []
+        for item in check.get("stimuli") or []:
+            table = item.get("table") or {}
+            public.append({
+                "id": item.get("id"), "image": item.get("image"),
+                "alt": item.get("alt"),
+                "table": {
+                    "caption": table.get("caption"),
+                    "columns": list(table.get("columns") or []),
+                    "rows": [list(row) for row in table.get("rows") or []],
+                },
+            })
+        return public
+
+    def _lesson_glossary(self, markdown: str) -> dict[str, dict[str, str]]:
+        glossary = load_glossary()
+        return {ref: glossary[ref] for ref in dict.fromkeys(glossary_refs(markdown)) if ref in glossary}
+
+    def _self_check_view(self, unit: dict[str, Any], key: str) -> dict[str, Any] | None:
+        check = self.checks.get(str(unit.get("self_check") or ""))
+        if not check or check.get("kind") != "quiz":
+            return None
+        last = ((self.load_progress().get("self_checks") or {}).get(key) or {})
+        if last.get("unit_version") != unit.get("version", 1):
+            last = {}
+        return {"questions": self._public_questions(check),
+                "stimuli": self._public_stimuli(check), "last": last or None}
+
+    def self_check(self, ident: str, track: str | None, answers: dict[str, Any] | None) -> dict[str, Any]:
+        """Grade the lesson's self-check quiz. It never changes completion or mastery."""
+        unit = self.get_unit(ident)
+        check = self.checks.get(str(unit.get("self_check") or ""))
+        if not check or check.get("kind") != "quiz":
+            raise LearningError(f"у урока {ident} нет вопросов для самопроверки")
+        ok, diagnostics = _evaluate_quiz(check, answers)
+        correct = sum(bool(item["correct"]) for item in diagnostics)
+        with self.lock:
+            data = self.load_progress()
+            track = track or data["track"]
+            if track not in TRACKS:
+                raise LearningError("track must be operator or engineer")
+            entry = {
+                "unit_version": unit.get("version", 1), "ok": ok, "correct": correct,
+                "total": len(diagnostics), "diagnostics": diagnostics,
+                "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            }
+            data.setdefault("self_checks", {})[f"{track}:{ident}"] = entry
+            self.save_progress(data)
+        return {"unit_id": ident, "track": track, **entry}
 
     def reveal_hint(self, ident: str | None = None, track: str | None = None) -> dict[str, Any]:
         data = self.load_progress()
@@ -713,6 +938,102 @@ class LearningWorkspace:
             result.append(([command, "--reuse-window", file_path], "Visual Studio Code"))
         return result
 
+    def _exercise_artifacts(self, result_root: Path, unit_id: str) -> list[dict[str, Any]]:
+        root = result_root.resolve()
+        patterns = self.project_manifest(unit_id).get("artifact_patterns") or []
+        artifacts: dict[str, dict[str, Any]] = {}
+        for raw_pattern in patterns:
+            pattern = str(raw_pattern).replace("\\", "/")
+            parts = pattern.split("/")
+            if not pattern or pattern.startswith("/") or ":" in parts[0] or any(part == ".." for part in parts):
+                continue
+            try:
+                matches = root.glob(pattern)
+            except (OSError, ValueError):
+                continue
+            for match in matches:
+                if is_link_or_junction(match) or has_link_component(root, match):
+                    continue
+                candidates = [match] if match.is_file() else match.rglob("*") if match.is_dir() else []
+                for path in candidates:
+                    if len(artifacts) >= 2000:
+                        break
+                    if is_link_or_junction(path) or has_link_component(root, path) or not path.is_file():
+                        continue
+                    try:
+                        relative = path.resolve().relative_to(root).as_posix()
+                        digest = hashlib.sha256()
+                        with path.open("rb") as stream:
+                            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                                digest.update(chunk)
+                        artifacts[relative] = {
+                            "path": relative, "size": path.stat().st_size, "sha256": digest.hexdigest(),
+                        }
+                    except (OSError, ValueError):
+                        continue
+        return [artifacts[key] for key in sorted(artifacts)]
+
+    def _write_exercise_report(
+        self,
+        *,
+        result: dict[str, Any],
+        result_dir: Path,
+        result_root: Path,
+        unit: dict[str, Any],
+        ident: str,
+        track: str,
+        attempt_id: str,
+        phase: str,
+        task_id: str,
+        source_fingerprint: str,
+        expected_input_fingerprint: str | None,
+    ) -> Path:
+        from smartrain.services.learn.job_metrics import collect_metric_summaries
+
+        base = result_dir.resolve()
+        root = result_root.resolve()
+        if root != base and base not in root.parents:
+            root = base
+        root.mkdir(parents=True, exist_ok=True)
+        report_path = root / "learn-result.json"
+        report = {
+            "schema_version": 1,
+            "job_id": result["job_id"],
+            "unit_id": ident,
+            "track": track,
+            "attempt_id": attempt_id,
+            "phase": phase,
+            "task_id": task_id,
+            "exercise_version": unit.get("version", 1),
+            "check_version": result.get("check_version", self.checks.get(task_id, {}).get("version", 1)),
+            "parameters": {
+                "device": result.get("device"),
+                "execution_profile": result.get("execution_profile"),
+            },
+            "inputs": {
+                "source_fingerprint": source_fingerprint,
+                "expected_input_fingerprint": expected_input_fingerprint,
+                "data_fingerprint": self._data_fingerprint(self.project_dir(ident, track, attempt_id), unit),
+                "editable_files": list(unit.get("project", {}).get("editable_files") or []),
+                "input_patterns": list(unit.get("project", {}).get("input_patterns") or []),
+            },
+            "artifacts": self._exercise_artifacts(root, ident),
+            "metrics": collect_metric_summaries(root, self.state_dir / "results"),
+            "observations": {
+                "status": result.get("status"),
+                "ok": bool(result.get("ok")),
+                "skipped": bool(result.get("skipped")),
+                "stale": bool(result.get("stale")),
+                "exit_code": result.get("exit_code"),
+                "message": result.get("message") or result.get("detail"),
+                "diagnostics": result.get("diagnostics") or [],
+            },
+        }
+        report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        public_root = Path(result.get("result_path") or result_dir).resolve()
+        result["exercise_report"] = report_path.relative_to(public_root).as_posix()
+        return report_path
+
     def run_check(
         self,
         task_id: str | None = None,
@@ -724,7 +1045,9 @@ class LearningWorkspace:
         phase: str | None = None,
         expected_input_fingerprint: str | None = None,
         answers: dict[str, Any] | None = None,
+        job_id: str | None = None,
         cancel_event: threading.Event | None = None,
+        output_callback: Callable[[str, str], None] | None = None,
     ) -> dict[str, Any]:
         data = self.load_progress()
         track = track or data["track"]
@@ -758,16 +1081,21 @@ class LearningWorkspace:
             if not folder.is_dir():
                 raise LearningError("Папка попытки больше недоступна")
         before = self._source_fingerprint(folder, unit)
-        job_id = uuid.uuid4().hex
-        result_dir = self.state_dir / "results" / job_id
+        job_id = job_id or uuid.uuid4().hex
+        # Short folder names keep SmarTrain's deep run files under the Windows path limit (result_layout).
+        result_dir = new_result_dir(self.state_dir / "results", job_id)
         result = check_task(task_id, folder, device=device, answers=answers,
-                            workdir=result_dir, record_workdir=True, cancel_event=cancel_event)
+                            workdir=result_dir, record_workdir=True,
+                            learn_root=self.root, project_dirname=RESULT_PROJECT_DIRNAME,
+                            clean_paths=unit.get("project", {}).get("check_clean_paths", []),
+                            cancel_event=cancel_event, output_callback=output_callback)
         after = self._source_fingerprint(folder, unit)
         stale = before != after or (
             expected_input_fingerprint is not None and before != expected_input_fingerprint
         )
         result.update({"job_id": job_id, "unit_id": ident, "track": track, "phase": phase,
                        "attempt_id": attempt_id,
+                       "unit_version": unit.get("version", 1),
                        "stale": stale, "input_fingerprint": before,
                        "result_path": result.get("workdir") or str(result_dir)})
         if stale:
@@ -775,9 +1103,22 @@ class LearningWorkspace:
             result["detail"] = "Исходники изменились во время проверки. Результат сохранён для старой версии; повторите проверку."
         try:
             result_dir.mkdir(parents=True, exist_ok=True)
+            self._write_exercise_report(
+                result=result,
+                result_dir=result_dir,
+                result_root=Path(result.get("workdir") or (result_dir / RESULT_PROJECT_DIRNAME)),
+                unit=unit,
+                ident=ident,
+                track=track,
+                attempt_id=attempt_id,
+                phase=phase,
+                task_id=task_id,
+                source_fingerprint=before,
+                expected_input_fingerprint=expected_input_fingerprint,
+            )
             (result_dir / "job.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         except OSError:
-            pass
+            result["exercise_report_error"] = "Не удалось сохранить структурированный отчёт задания."
         level = "transfer" if phase == "transfer" or unit.get("check_level") == "transfer" else "practice"
         with self.lock:
             data = self.load_progress()
@@ -788,6 +1129,7 @@ class LearningWorkspace:
                 history_key = f"{track}:{ident}"
                 data.setdefault("quiz_history", {}).setdefault(history_key, {})[phase] = {
                     "task_id": task_id,
+                    "check_version": result.get("check_version", self.checks.get(task_id, {}).get("version", 1)),
                     "unit_version": unit.get("version", 1),
                     "attempt_id": attempt_id,
                     "ok": bool(result.get("ok")),
@@ -798,6 +1140,7 @@ class LearningWorkspace:
                 key = f"{track}:{ident}"
                 data.setdefault("verified_files", {})[key] = {
                     "task_id": task_id,
+                    "check_version": result.get("check_version", self.checks.get(task_id, {}).get("version", 1)),
                     "unit_version": unit.get("version", 1),
                     "input_fingerprint": before,
                     "result_id": job_id,
@@ -850,9 +1193,42 @@ class LearningWorkspace:
     def _source_fingerprint(self, folder: Path, unit: dict[str, Any]) -> str:
         digest = hashlib.sha256()
         manifest = unit.get("project") or {}
-        for rel in sorted(manifest.get("editable_files") or []):
+        selected: dict[str, Path] = {}
+        for rel in manifest.get("editable_files") or []:
             path = self._project_file(folder, str(rel))
-            digest.update(str(rel).encode("utf-8"))
+            selected[str(rel).replace("\\", "/")] = path
+        for pattern in manifest.get("input_patterns") or []:
+            for path in folder.glob(str(pattern)):
+                if not path.is_file() or is_link_or_junction(path) or has_link_component(folder, path):
+                    continue
+                rel = path.relative_to(folder).as_posix()
+                selected[rel] = self._project_file(folder, rel)
+        for rel, path in sorted(selected.items()):
+            digest.update(rel.encode("utf-8"))
+            try:
+                digest.update(path.read_bytes())
+            except OSError:
+                digest.update(b"<missing>")
+        return digest.hexdigest()
+
+    def _data_fingerprint(self, folder: Path, unit: dict[str, Any]) -> str | None:
+        """Fingerprint only declared data inputs, excluding editable parameters and outputs."""
+        manifest = unit.get("project") or {}
+        patterns = [str(pattern) for pattern in manifest.get("input_patterns") or []]
+        if not patterns:
+            return None
+        selected: dict[str, Path] = {}
+        for pattern in patterns:
+            for path in folder.glob(pattern):
+                if not path.is_file() or is_link_or_junction(path) or has_link_component(folder, path):
+                    continue
+                relative = path.relative_to(folder).as_posix()
+                selected[relative] = self._project_file(folder, relative)
+        if not selected:
+            return None
+        digest = hashlib.sha256()
+        for rel, path in sorted(selected.items()):
+            digest.update(rel.encode("utf-8"))
             try:
                 digest.update(path.read_bytes())
             except OSError:
@@ -872,9 +1248,22 @@ class LearningWorkspace:
             "current_unit": state.get("current_unit"),
             "next_unit": nxt,
             "last_device": data.get("last_device"),
+            "paths": self.path_budget(),
+            "reference": reference_summary(),
         }
 
-    def doctor(self) -> dict[str, Any]:
+    def path_budget(self) -> dict[str, Any]:
+        """Whether SmarTrain's deepest lesson files fit under this Learn root on Windows."""
+        return path_budget(self.root, self.units, tracks=TRACKS)
+
+    def doctor(self, *, prefetch: bool = False) -> dict[str, Any]:
+        from smartrain.core.training.managed_model_resolver import (
+            PINNED_MODELS,
+            learn_model_cache_dir,
+            managed_runtime_model,
+            prefetch_learn_model,
+            verified_cached_model,
+        )
         from smartrain.services.learn.device_policy import doctor_device_report
 
         ultra = None
@@ -895,15 +1284,54 @@ class LearningWorkspace:
         from smartrain.services.learn.catalog import validate_catalog_integrity
 
         problems.extend(validate_catalog_integrity())
+        model_problems: list[str] = []
+        model_report: list[dict[str, Any]] = []
+        for name, spec in PINNED_MODELS.items():
+            cached = verified_cached_model(name, self.root)
+            runtime_model = managed_runtime_model(name) if cached is None else None
+            prefetched_now = False
+            if cached is None and runtime_model is None and prefetch:
+                try:
+                    cached = prefetch_learn_model(name, self.root)
+                    prefetched_now = True
+                except Exception as exc:  # noqa: BLE001 - expose download failures as doctor diagnostics
+                    model_problems.append(f"{name}: {exc}")
+            model_report.append({
+                "name": name,
+                "version": spec["version"],
+                "license": spec["license"],
+                "available": cached is not None or runtime_model is not None,
+                "source": "learn-cache" if cached is not None else (
+                    "managed-runtime" if runtime_model is not None else None
+                ),
+                "path": str(cached or runtime_model or (learn_model_cache_dir(self.root) / name)),
+                "sha256": spec["sha256"],
+                "prefetched": prefetched_now,
+            })
+        paths = self.path_budget()
         return {
             "python": sys_version(),
             "smartrain_learn_root": str(self.root),
             "ultralytics": ultra,
             "optional_dependencies": {"onnx": {"available": onnx_version is not None, "version": onnx_version}},
+            "models": model_report,
+            "model_problems": model_problems,
             "device": doctor_device_report(),
             "catalog_problems": problems,
-            "ok": not problems,
+            "paths": paths,
+            "ok": not problems and not model_problems and paths["ok"],
         }
+
+    def set_activity_enabled(self, enabled: bool) -> dict[str, Any]:
+        """Turn the local pilot journal on or off; nothing is recorded unless a teacher enables it."""
+        data = self.load_progress()
+        data["activity_enabled"] = bool(enabled)
+        self.save_progress(data)
+        return {"activity_enabled": bool(enabled), "journal": str(self.activity_journal.path),
+                "events": self.activity_journal.count()}
+
+    def record_activity(self, event: str, **fields: Any) -> None:
+        self._activity(event, **fields)
 
     def _activity(self, event: str, **fields: Any) -> None:
         data = self.load_progress()

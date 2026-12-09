@@ -16,6 +16,7 @@ def ensure_workspace(root: Path) -> None:
 
 
 def run_st(root: Path, argv: list[str]) -> None:
+    # Все команды CLI выполняются в изолированном workspace текущей попытки.
     os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
     os.environ["SMART_TRAIN_FORCE_NON_INTERACTIVE"] = "1"
     cmd = [sys.executable, "-m", "smartrain", *argv]
@@ -26,9 +27,14 @@ root = Path(__file__).resolve().parent
 # Сначала создаём workspace и его индекс, затем объединяем выбранные классы.
 ensure_workspace(root)
 run_st(root, ["scan"])
-# Merge the indexed dataset into a distinct dataset with the selected classes.
-run_st(root, ["merge", "--dataset", "learn_demo", "--classes", "helmet,vest"])  # ИЗМЕНИТЬ: выберите классы для merged dataset
-configs = list((root / "datasets").glob("**/data.yaml"))
-if not configs:
-    raise RuntimeError("merge did not create a dataset/data.yaml")
+# Merge создаёт отдельный набор datasets/merged_demo только с выбранными классами.
+# ИЗМЕНИТЬ: список --classes задаёт состав и порядок классов нового набора (ID = позиция в списке).
+CLASSES = "helmet,vest"
+print(f"MERGE_CLASSES={CLASSES}", flush=True)
+run_st(root, ["merge", "--dataset", "learn_demo", "--classes", CLASSES, "--output-name", "merged_demo"])
+merged_yaml = root / "datasets" / "merged_demo" / "data.yaml"
+# Проверяем файл набора и показываем его настройки для разбора результата.
+if not merged_yaml.is_file():
+    raise RuntimeError("merge did not create datasets/merged_demo/data.yaml")
+print(merged_yaml.read_text(encoding="utf-8"))
 print("MERGE_OK")

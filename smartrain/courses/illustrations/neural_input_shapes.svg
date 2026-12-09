@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Преобразование изображения RGB в форму тензора</title>
+  <desc id="desc">Четыре RGB-изображения высотой и шириной 128 после перестановки каналов и добавления оси пакета имеют форму 4 на 3 на 128 на 128.</desc>
+  <rect width="960" height="360" rx="20" fill="#f8fafc"/>
+  <g font-size="19" font-weight="700" fill="#0f172a" text-anchor="middle">
+    <text x="150" y="44">Изображение</text><text x="480" y="44">Каналы</text><text x="810" y="44">Пакет для модели</text>
+  </g>
+  <g fill="#fff" stroke="#cbd5e1" stroke-width="2">
+    <rect x="45" y="72" width="210" height="190" rx="14"/><rect x="375" y="72" width="210" height="190" rx="14"/><rect x="705" y="72" width="210" height="190" rx="14"/>
+  </g>
+  <g>
+    <rect x="80" y="105" width="56" height="56" rx="7" fill="#ef4444"/><rect x="146" y="105" width="56" height="56" rx="7" fill="#22c55e"/>
+    <rect x="80" y="171" width="56" height="56" rx="7" fill="#3b82f6"/><rect x="146" y="171" width="56" height="56" rx="7" fill="#facc15"/>
+    <rect x="421" y="103" width="118" height="32" rx="6" fill="#fee2e2"/><rect x="421" y="145" width="118" height="32" rx="6" fill="#dcfce7"/><rect x="421" y="187" width="118" height="32" rx="6" fill="#dbeafe"/>
+    <rect x="755" y="101" width="142" height="34" rx="6" fill="#fee2e2"/><rect x="755" y="143" width="142" height="34" rx="6" fill="#dcfce7"/><rect x="755" y="185" width="142" height="34" rx="6" fill="#dbeafe"/>
+  </g>
+  <g font-size="14" fill="#334155" text-anchor="middle">
+    <text x="150" y="286">4 кадра × 128 × 128 × 3</text><text x="480" y="286">R, G, B × 128 × 128</text><text x="810" y="286">4 × 3 × 128 × 128</text>
+    <text x="480" y="326">HWC → CHW → BCHW: сначала переставили каналы, затем добавили размер пакета</text>
+  </g>
+</svg>

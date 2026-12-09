@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 330" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Обучение и тестирование — разные этапы</title>
+  <desc id="desc">Train использует train и val; test оценивает готовые веса на отложенном наборе и в нужных форматах.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="330" rx="24" fill="#f8fafc"/>
+  <rect x="40" y="60" width="400" height="200" fill="#dbeafe" rx="16" stroke="#60a5fa" stroke-width="2" />
+  <text x="240" y="88" font-size="17" font-weight="700" fill="#1e3a8a" text-anchor="middle">smartrain train</text>
+  <text x="240" y="120" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle">читает train и val</text>
+  <text x="240" y="140.2" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle">меняет веса</text>
+  <text x="240" y="160.5" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle">пишет run: веса, results.csv,</text>
+  <text x="240" y="180.8" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle">training_metadata.json</text>
+  <rect x="540" y="60" width="400" height="200" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="740" y="88" font-size="17" font-weight="700" fill="#166534" text-anchor="middle">smartrain test --formats pt</text>
+  <text x="740" y="120" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle">читает готовые веса</text>
+  <text x="740" y="140.2" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle">веса не меняет</text>
+  <text x="740" y="160.5" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle">оценивает на test</text>
+  <text x="740" y="180.8" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle">пишет tests/test_metrics.csv</text>
+  <path d="M446 160L534 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="490" y="300" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Одинаковые числа в train и test не обязательны: test — независимый взгляд на модель.</text>
+</svg>

@@ -127,6 +127,7 @@ def default_progress(track: str = "operator") -> dict[str, Any]:
         "attempts": {},
         "active_attempts": {},
         "quiz_history": {},
+        "self_checks": {},
         "activity_enabled": False,
         "last_device": None,
         "updated_at": None,
@@ -153,6 +154,7 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
     normalized.setdefault("attempts", {})
     normalized.setdefault("active_attempts", {})
     normalized.setdefault("quiz_history", {})
+    normalized.setdefault("self_checks", {})
     normalized.setdefault("activity_enabled", False)
     normalized.setdefault("last_device", None)
     normalized.setdefault("updated_at", None)

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 360" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Сводная таблица запусков</title>
+  <desc id="desc">analyze export-table собирает параметры и метрики запусков в одну таблицу для сравнения.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="360" rx="24" fill="#f8fafc"/>
+  <rect x="105" y="60" width="210" height="42" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="210" y="87" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">run</text>
+  <rect x="315" y="60" width="160" height="42" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="395" y="87" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">dataset</text>
+  <rect x="475" y="60" width="90" height="42" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="520" y="87" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">epochs</text>
+  <rect x="565" y="60" width="90" height="42" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="610" y="87" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">imgsz</text>
+  <rect x="655" y="60" width="110" height="42" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="710" y="87" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">mAP50</text>
+  <rect x="765" y="60" width="110" height="42" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="820" y="87" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">время</text>
+  <rect x="105" y="102" width="210" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="210" y="129" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">2026-12-01_train_a</text>
+  <rect x="315" y="102" width="160" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="395" y="129" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">learn_demo v1</text>
+  <rect x="475" y="102" width="90" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="520" y="129" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">30</text>
+  <rect x="565" y="102" width="90" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="610" y="129" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">640</text>
+  <rect x="655" y="102" width="110" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="710" y="129" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.712</text>
+  <rect x="765" y="102" width="110" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="820" y="129" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">18 мин</text>
+  <rect x="105" y="144" width="210" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="210" y="171" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">2026-12-02_train_b</text>
+  <rect x="315" y="144" width="160" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="395" y="171" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">learn_demo v1</text>
+  <rect x="475" y="144" width="90" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="520" y="171" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">30</text>
+  <rect x="565" y="144" width="90" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="610" y="171" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">960</text>
+  <rect x="655" y="144" width="110" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="710" y="171" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.748</text>
+  <rect x="765" y="144" width="110" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="820" y="171" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">41 мин</text>
+  <rect x="105" y="186" width="210" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="210" y="213" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">2026-12-03_train_c</text>
+  <rect x="315" y="186" width="160" height="42" fill="#fef3c7" stroke="#cbd5e1" stroke-width="1" />
+  <text x="395" y="213" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">learn_demo v2</text>
+  <rect x="475" y="186" width="90" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="520" y="213" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">30</text>
+  <rect x="565" y="186" width="90" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="610" y="213" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">640</text>
+  <rect x="655" y="186" width="110" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="710" y="213" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.801</text>
+  <rect x="765" y="186" width="110" height="42" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="820" y="213" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">19 мин</text>
+  <text x="490" y="265" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">a и b сравнимы: тот же набор, отличается только imgsz → +0.036 mAP50 ценой ×2 времени.</text>
+  <text x="490" y="283.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">c нельзя сравнивать с a «в лоб»: другая версия данных (жёлтая ячейка).</text>
+  <text x="490" y="302.8" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Таблица показывает разницу, но не объясняет причину — нужна гипотеза и повтор.</text>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Как YOLO находит объекты за один проход</title>
+  <desc id="desc">Сеть делит кадр на сетку, в каждой ячейке предсказывает рамки с уверенностью; NMS оставляет по одной рамке на объект.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="420" rx="24" fill="#f8fafc"/>
+  <text x="200" y="40" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">1. Сетка и кандидаты</text>
+  <image x="60" y="60" width="280" height="280" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAACDElEQVR42u3bIUsDYQCA4ZssDJOIGP0VBhExCBrFZF4SsShYZhAEQUEU1CBiWjaJUWFBRAzizzCIwSSLhsGhc4fnebfbds+bxnY7x/fsu+/O09LV80ug/BoyBAAACAAAAQAgAAAEAIAAABAAAMq+cu6fYO5jtu2ZxvAdgBzG/edLRZAY6rXRT7AZgExGvyAGkYegx8uL8PHU8kouox++pS+ORclGzFlQYRbh/xxMWu8dyDXZDADgENSd2g4gU+9Xvy9rI0tmQCbFGf34mwEQAAACACD+VXu80xtnQRpcgF+/3UX4+gdBUKrVdnL88RsL4x2fP755dSXcjVoD/ZWhOEPfK/eECzjo3QbYrtRT3NtuszpQa0DUf0mmeEds/no6xU98u/gQDNAdsUxmwFn9/hvAaIY7X6vOOA0VAAACAEAAXIh16G31Kc3d7TXMAAEAoL5ZA8bOJ1Pd34EZIAAABACAXAmbAQIAQL21BrTdKE/3Snit+mAGCAAAAQCgvrgSDv+ac39zveMGW0cn4eM425gBAgBAAAAIAAABACAAAJSo8kvjNOKlSvgoept0irP/rD9DGiUZschfxk2MNX09/1SyEXMIsgYAEAAAyqnS2WHNKJgBAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAMfsEz5hupeoNjGQAAAAASUVORK5CYII="/>
+  <rect x="60" y="60" width="280" height="280" fill="none" stroke="#cbd5e1" stroke-width="2" />
+  <path d="M130 60L130 340" stroke="#ffffffaa" stroke-width="1.5" fill="none"/>
+  <path d="M60 130L340 130" stroke="#ffffffaa" stroke-width="1.5" fill="none"/>
+  <path d="M200 60L200 340" stroke="#ffffffaa" stroke-width="1.5" fill="none"/>
+  <path d="M60 200L340 200" stroke="#ffffffaa" stroke-width="1.5" fill="none"/>
+  <path d="M270 60L270 340" stroke="#ffffffaa" stroke-width="1.5" fill="none"/>
+  <path d="M60 270L340 270" stroke="#ffffffaa" stroke-width="1.5" fill="none"/>
+  <rect x="133.6" y="141.3" width="54" height="62.3" fill="none" stroke="#db2777" stroke-width="2" />
+  <rect x="143.4" y="146.2" width="54" height="62.3" fill="none" stroke="#db2777" stroke-width="2" stroke-dasharray="6 4" />
+  <rect x="125.2" y="137.1" width="54" height="62.3" fill="none" stroke="#db2777" stroke-width="2" stroke-dasharray="6 4" />
+  <rect x="137.8" y="95.5" width="45.7" height="18.7" fill="none" stroke="#2563eb" stroke-width="2" />
+  <rect x="147.6" y="100.4" width="45.7" height="18.7" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" />
+  <rect x="129.4" y="91.3" width="45.7" height="18.7" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" />
+  <rect x="270" y="233.6" width="42" height="44.8" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4" />
+  <rect x="269" y="215.6" width="76.6" height="18" fill="#64748b" rx="3" />
+  <text x="274" y="229.1" font-size="12" font-weight="700" fill="#fff" text-anchor="start">vest 0.08</text>
+  <text x="720" y="40" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">2. После порога conf и NMS</text>
+  <image x="580" y="60" width="280" height="280" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAACDElEQVR42u3bIUsDYQCA4ZssDJOIGP0VBhExCBrFZF4SsShYZhAEQUEU1CBiWjaJUWFBRAzizzCIwSSLhsGhc4fnebfbds+bxnY7x/fsu+/O09LV80ug/BoyBAAACAAAAQAgAAAEAIAAABAAAMq+cu6fYO5jtu2ZxvAdgBzG/edLRZAY6rXRT7AZgExGvyAGkYegx8uL8PHU8kouox++pS+ORclGzFlQYRbh/xxMWu8dyDXZDADgENSd2g4gU+9Xvy9rI0tmQCbFGf34mwEQAAACACD+VXu80xtnQRpcgF+/3UX4+gdBUKrVdnL88RsL4x2fP755dSXcjVoD/ZWhOEPfK/eECzjo3QbYrtRT3NtuszpQa0DUf0mmeEds/no6xU98u/gQDNAdsUxmwFn9/hvAaIY7X6vOOA0VAAACAEAAXIh16G31Kc3d7TXMAAEAoL5ZA8bOJ1Pd34EZIAAABACAXAmbAQIAQL21BrTdKE/3Snit+mAGCAAAAQCgvrgSDv+ac39zveMGW0cn4eM425gBAgBAAAAIAAABACAAAJSo8kvjNOKlSvgoept0irP/rD9DGiUZschfxk2MNX09/1SyEXMIsgYAEAAAyqnS2WHNKJgBAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAMfsEz5hupeoNjGQAAAAASUVORK5CYII="/>
+  <rect x="580" y="60" width="280" height="280" fill="none" stroke="#cbd5e1" stroke-width="2" />
+  <rect x="653.6" y="141.3" width="54" height="62.3" fill="none" stroke="#db2777" stroke-width="3" />
+  <rect x="652.1" y="123.3" width="76.6" height="18" fill="#db2777" rx="3" />
+  <text x="657.6" y="136.8" font-size="12" font-weight="700" fill="#fff" text-anchor="start">vest 0.91</text>
+  <rect x="657.8" y="95.5" width="45.7" height="18.7" fill="none" stroke="#2563eb" stroke-width="3" />
+  <rect x="656.3" y="77.5" width="91.4" height="18" fill="#2563eb" rx="3" />
+  <text x="661.8" y="91" font-size="12" font-weight="700" fill="#fff" text-anchor="start">helmet 0.91</text>
+  <path d="M360 200L560 200" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="460" y="120" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">отбросить conf &lt; 0.25</text>
+  <text x="460" y="137.6" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">оставить лучшую рамку</text>
+  <text x="460" y="155.1" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">среди перекрывающихся</text>
+  <text x="490" y="380" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">Десятки кандидатов → по одной рамке на объект. Всё это — один прямой проход сети плюс постобработка.</text>
+</svg>

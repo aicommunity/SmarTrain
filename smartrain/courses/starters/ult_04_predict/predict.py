@@ -1,45 +1,100 @@
+"""Compare two confidence thresholds on the same held-out frames and checkpoint."""
+
 import argparse
-import os
+import hashlib
+import json
 from pathlib import Path
-from smartrain.services.learn.demo_dataset import seed_demo_into_project
+
+from smartrain.core.training.course_reference_model import reference_model_path
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
+from smartrain.services.learn.demo_dataset import seed_demo_into_project
+from smartrain.services.learn.execution_profile import configure_learn_execution
 
 parser = argparse.ArgumentParser()
-# ИЗМЕНИТЬ: conf — порог уверенности; меньший порог оставляет больше рамок.
+# ИЗМЕНИТЬ: порог для второго прогона; baseline всегда остаётся равным 0.25.
 parser.add_argument("--conf", type=float, default=0.25)
 args = parser.parse_args()
-print(f"PREDICT_CONF={args.conf}")
+execution = configure_learn_execution()
+# Для всех трёх прогонов фиксируем один набор кадров и выбранное устройство.
 root = Path(__file__).resolve().parent
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
-device = (os.environ.get("SMART_TRAIN_LEARN_DEVICE") or "cpu").strip() or "cpu"
-print(f"learn.device={device}")
+device = execution["device"]
+print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
 from ultralytics import YOLO
+
+# Проверочная копия не содержит прежних запусков; если нужно, обучаем модель для задания.
 if not weights.is_file():
     model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
     model.train(
-        data=str(ds / "data.yaml"),
-        epochs=1,
-        imgsz=64,
-        batch=1,
-        device=device,
-        project=str(root / "runs" / "detect"),
-        name="learn_train",
-        exist_ok=True,
-        verbose=False,
+        data=str(ds / "data.yaml"), epochs=execution["epochs"], imgsz=64, batch=1, device=device,
+        project=str(root / "runs" / "detect"), name="learn_train", exist_ok=True, verbose=False,
     )
+if not weights.is_file():
+    raise RuntimeError("Обучение не создало runs/detect/learn_train/weights/best.pt")
+
 model = YOLO(str(weights))
-source = ds / "train" / "images"
-# predict применяет готовый checkpoint к новым изображениям и сохраняет рамки.
-model.predict(
-    source=str(source),
-    conf=args.conf,
-    imgsz=64,
-    device=device,
-    project=str(root / "runs" / "detect"),
-    name="learn_predict",
-    exist_ok=True,
-    save=True,
-    verbose=False,
-)
+source = ds / "test" / "images"
+# Сравниваем те же test-кадры, а не случайные изображения из проекта.
+frames = sorted(path for path in source.iterdir() if path.suffix.casefold() in {".jpg", ".jpeg", ".png", ".webp"})
+if not frames:
+    raise RuntimeError("В test/images нет изображений для predict")
+checkpoint_hash = hashlib.sha256(weights.read_bytes()).hexdigest()
+frame_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in frames}
+
+
+def predict_at(selected_model, confidence: float, name: str) -> dict:
+    # Сохраняем картинку и считаем предсказания по кадрам и классам до агрегации.
+    results = selected_model.predict(
+        source=str(source), conf=confidence, imgsz=64, device=device,
+        project=str(root / "runs" / "detect"), name=name, exist_ok=True,
+        save=True, verbose=False,
+    )
+    per_frame = []
+    for result in results:
+        frame_name = Path(result.path).name
+        class_counts: dict[str, int] = {}
+        classes = result.boxes.cls.tolist() if result.boxes is not None else []
+        for value in classes:
+            key = str(int(value))
+            class_counts[key] = class_counts.get(key, 0) + 1
+        per_frame.append({
+            "name": frame_name,
+            "sha256": frame_hashes.get(frame_name),
+            "box_count": len(classes),
+            "class_counts": class_counts,
+        })
+    return {"conf": confidence, "imgsz": 64, "frames": per_frame, "output_dir": f"runs/detect/{name}"}
+
+
+# Базовый порог неизменен; второй прогон использует значение, выбранное учеником.
+baseline = predict_at(model, 0.25, "learn_predict_conf025")
+selected = predict_at(model, args.conf, "learn_predict_selected")
+# Эталон показывается отдельно и не подменяет checkpoint ученика.
+reference_path = reference_model_path()
+reference_model = YOLO(str(reference_path))
+reference = predict_at(reference_model, args.conf, "learn_predict_reference")
+report = {
+    "schema_version": 1,
+    "unit_id": "ult_04_predict",
+    "device": device,
+    "checkpoint": "runs/detect/learn_train/weights/best.pt",
+    "checkpoint_sha256": checkpoint_hash,
+    "reference": {
+        **reference,
+        "model": "SmarTrain Learn reference",
+        "checkpoint": "course:assets/learn_reference/checkpoint/smartrain-learn-reference.pt",
+        "checkpoint_sha256": hashlib.sha256(reference_path.read_bytes()).hexdigest(),
+    },
+    "baseline": baseline,
+    "selected": selected,
+}
+report_path = root / "runs" / "detect" / "learn_predict_comparison" / "prediction_report.json"
+# JSON связывает сравнение с хешами исходных кадров и обеих моделей.
+report_path.parent.mkdir(parents=True, exist_ok=True)
+report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+print(f"PREDICT_BASELINE_CONF={baseline['conf']}")
+print(f"PREDICT_SELECTED_CONF={selected['conf']}")
+print(f"PREDICT_FRAME_COUNT={len(frames)}")
+print(f"PREDICT_REPORT={report_path.relative_to(root).as_posix()}")
 print("PREDICT_OK")

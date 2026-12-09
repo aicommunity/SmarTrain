@@ -14,6 +14,10 @@ _ALLOWED = {
     "hint_used": {"track", "unit_id", "hint_index"},
     "check_result": {"track", "unit_id", "task_id", "level", "passed"},
     "run_result": {"track", "unit_id", "screen", "outcome"},
+    "attempt_activated": {"track", "unit_id", "attempt_id"},
+    # Pilot timing (K7): when a lesson was opened and how long each job kept the learner waiting.
+    "unit_opened": {"track", "unit_id"},
+    "job_finished": {"track", "unit_id", "kind", "phase", "device", "seconds", "state"},
 }
 
 
@@ -56,3 +60,98 @@ def make_event(event: str, session_id: str, **fields: Any) -> dict[str, Any]:
     row = {"timestamp": time.time(), "session_id": session_id, "event": event}
     row.update(fields)
     return row
+
+
+# ---------------------------------------------------------------- pilot report (K7)
+
+def device_class(device: str | None) -> str:
+    name = str(device or "").strip().lower()
+    if name.startswith("cuda") or name.isdigit():
+        return "cuda"
+    return "cpu" if name else "unknown"
+
+
+def learner_unit_times(rows: list[dict[str, Any]], *, idle_cap_seconds: float = 1200.0) -> dict[str, dict[str, Any]]:
+    """Per lesson for one learner: time with the lesson open, time spent waiting for jobs, checks and hints.
+
+    A lesson is "open" from its unit_opened event until the next unit_opened or the session's last
+    event. The journal has no keystrokes, so long pauses cannot be told from reading: each gap
+    between events counts at most ``idle_cap_seconds``. The result is an estimate to set next to
+    the teacher's own observation, not a stopwatch.
+    """
+    units: dict[str, dict[str, Any]] = {}
+
+    def entry(unit_id: str) -> dict[str, Any]:
+        return units.setdefault(unit_id, {"open_seconds": 0.0, "wait_seconds": 0.0, "checks": 0,
+                                          "checks_passed": 0, "hints": 0, "devices": set()})
+
+    sessions: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        if isinstance(row.get("timestamp"), (int, float)):
+            sessions.setdefault(str(row.get("session_id")), []).append(row)
+    for events in sessions.values():
+        events.sort(key=lambda row: row["timestamp"])
+        current: str | None = None
+        previous: float | None = None
+        for row in events:
+            now = float(row["timestamp"])
+            if current is not None and previous is not None:
+                entry(current)["open_seconds"] += min(max(0.0, now - previous), idle_cap_seconds)
+            previous = now
+            event, unit_id = row.get("event"), row.get("unit_id")
+            if event == "unit_opened" and unit_id:
+                current = str(unit_id)
+                entry(current)
+            elif event == "job_finished" and unit_id:
+                item = entry(str(unit_id))
+                item["wait_seconds"] += max(0.0, float(row.get("seconds") or 0))
+                if row.get("kind") in {"run", "check"}:
+                    item["devices"].add(device_class(row.get("device")))
+            elif event == "check_result" and unit_id:
+                item = entry(str(unit_id))
+                item["checks"] += 1
+                item["checks_passed"] += int(bool(row.get("passed")))
+            elif event == "hint_used" and unit_id:
+                entry(str(unit_id))["hints"] += 1
+    for item in units.values():
+        # Jobs can outlast the lesson window (the learner opened another lesson meanwhile).
+        item["open_seconds"] = max(item["open_seconds"], item["wait_seconds"])
+        item["active_seconds"] = item["open_seconds"] - item["wait_seconds"]
+        devices = item["devices"] - {"unknown"}
+        item["device"] = "cuda" if "cuda" in devices else "cpu" if devices else "none"
+        del item["devices"]
+    return units
+
+
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+
+
+def pilot_report(learners: list[list[dict[str, Any]]], catalog: dict[str, dict[str, Any]],
+                 *, idle_cap_seconds: float = 1200.0) -> dict[str, Any]:
+    """Medians across learners for each lesson and device class, next to the catalog estimate."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for rows in learners:
+        for unit_id, item in learner_unit_times(rows, idle_cap_seconds=idle_cap_seconds).items():
+            groups.setdefault((unit_id, item["device"]), []).append(item)
+    order = {unit_id: index for index, unit_id in enumerate(catalog)}
+    lessons = []
+    for (unit_id, device), items in sorted(groups.items(), key=lambda pair: (order.get(pair[0][0], 10**6), pair[0][1])):
+        total = _median([item["open_seconds"] / 60 for item in items])
+        lessons.append({
+            "unit_id": unit_id,
+            "title": (catalog.get(unit_id) or {}).get("title", unit_id),
+            "device": device,
+            "learners": len(items),
+            "median_minutes": round(total, 1),
+            "median_active_minutes": round(_median([item["active_seconds"] / 60 for item in items]), 1),
+            "median_wait_minutes": round(_median([item["wait_seconds"] / 60 for item in items]), 1),
+            "checks_per_learner": round(sum(item["checks"] for item in items) / len(items), 1),
+            "hints_per_learner": round(sum(item["hints"] for item in items) / len(items), 1),
+            "catalog_minutes": (catalog.get(unit_id) or {}).get("duration_minutes"),
+            # Round to 5 minutes, as the catalog does; too few learners give no suggestion.
+            "suggested_minutes": int(max(5, round(total / 5) * 5)) if len(items) >= 3 else None,
+        })
+    return {"learners": len(learners), "idle_cap_minutes": round(idle_cap_seconds / 60, 1), "lessons": lessons}

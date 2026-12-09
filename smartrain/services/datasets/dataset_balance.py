@@ -801,8 +801,38 @@ def main(argv=None):
         target_n = max(1, int(len(selected_pool) * max(0.1, min(1.0, args.target))))
         balanced_train = random.sample(selected_pool, min(target_n, len(selected_pool)))
     elif args.strategy == "oversample":
+        rng = random.Random(args.seed)
         target_n = max(len(selected_pool), int(len(selected_pool) * max(1.0, args.target)))
-        balanced_train = [random.choice(selected_pool) for _ in range(target_n)]
+        # Oversampling should increase the chance of selecting frames with rare
+        # classes. Uniform random.choice only duplicated frames at random and
+        # therefore did not implement the advertised class-aware behavior.
+        _bbox_count, image_presence, _img_to_classes = _build_balancing_stats(selected_pool, selected_classes)
+        most_common = max(image_presence.values(), default=0)
+        max_ratio = max(1.0, float(args.max_ratio))
+        class_weights = {
+            name: min(max_ratio, float(most_common) / max(1, int(count)))
+            for name, count in image_presence.items()
+        }
+        image_weights = _image_weights(
+            selected_pool,
+            class_weights,
+            agg=args.image_weight_agg,
+            clip_min=1.0,
+            clip_max=max_ratio,
+            selected_classes=selected_classes,
+        )
+        max_repeats = max(1, int(args.max_repeat_per_image))
+        # Do not let a target above the repeat cap leave the weighted sampler
+        # retrying forever when every image has reached its limit.
+        target_n = min(target_n, len(selected_pool) * max_repeats)
+        balanced_train = _weighted_sample_items(
+            selected_pool,
+            image_weights,
+            target_n,
+            replacement="on",
+            max_repeat_per_image=max_repeats,
+            rng=rng,
+        )
     else:
         rng = random.Random(args.seed)
         bbox_count, image_presence, img_to_classes = _build_balancing_stats(selected_pool, selected_classes)

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Изображение — это таблица чисел</title>
+  <desc id="desc">Фрагмент кадра с каской увеличен до отдельных пикселей; каждый пиксель хранит три числа R, G, B.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="420" rx="24" fill="#f8fafc"/>
+  <image x="30" y="60" width="280" height="280" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAACDElEQVR42u3bIUsDYQCA4ZssDJOIGP0VBhExCBrFZF4SsShYZhAEQUEU1CBiWjaJUWFBRAzizzCIwSSLhsGhc4fnebfbds+bxnY7x/fsu+/O09LV80ug/BoyBAAACAAAAQAgAAAEAIAAABAAAMq+cu6fYO5jtu2ZxvAdgBzG/edLRZAY6rXRT7AZgExGvyAGkYegx8uL8PHU8kouox++pS+ORclGzFlQYRbh/xxMWu8dyDXZDADgENSd2g4gU+9Xvy9rI0tmQCbFGf34mwEQAAACACD+VXu80xtnQRpcgF+/3UX4+gdBUKrVdnL88RsL4x2fP755dSXcjVoD/ZWhOEPfK/eECzjo3QbYrtRT3NtuszpQa0DUf0mmeEds/no6xU98u/gQDNAdsUxmwFn9/hvAaIY7X6vOOA0VAAACAEAAXIh16G31Kc3d7TXMAAEAoL5ZA8bOJ1Pd34EZIAAABACAXAmbAQIAQL21BrTdKE/3Snit+mAGCAAAAQCgvrgSDv+ac39zveMGW0cn4eM425gBAgBAAAAIAAABACAAAJSo8kvjNOKlSvgoept0irP/rD9DGiUZschfxk2MNX09/1SyEXMIsgYAEAAAyqnS2WHNKJgBAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAMfsEz5hupeoNjGQAAAAASUVORK5CYII="/>
+  <rect x="30" y="60" width="280" height="280" fill="none" stroke="#cbd5e1" stroke-width="2" />
+  <rect x="108.8" y="99.4" width="13.1" height="13.1" fill="none" stroke="#dc2626" stroke-width="3" />
+  <text x="170" y="40" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">Кадр 128 × 128 пикселей</text>
+  <path d="M127.9 105.9L362 200" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="484" y="40" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">Фрагмент 6 × 6</text>
+  <rect x="370" y="86" width="38" height="38" fill="#b0cee6" stroke="#fff" stroke-width="1" />
+  <rect x="408" y="86" width="38" height="38" fill="#b0cee6" stroke="#fff" stroke-width="1" />
+  <rect x="446" y="86" width="38" height="38" fill="#b0cee6" stroke="#fff" stroke-width="1" />
+  <rect x="484" y="86" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="522" y="86" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="560" y="86" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="370" y="124" width="38" height="38" fill="#b0cee6" stroke="#fff" stroke-width="1" />
+  <rect x="408" y="124" width="38" height="38" fill="#b0cee6" stroke="#fff" stroke-width="1" />
+  <rect x="446" y="124" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="484" y="124" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="522" y="124" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="560" y="124" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="370" y="162" width="38" height="38" fill="#b0cee6" stroke="#fff" stroke-width="1" />
+  <rect x="408" y="162" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="446" y="162" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="484" y="162" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="522" y="162" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="560" y="162" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="370" y="200" width="38" height="38" fill="#b0cee6" stroke="#fff" stroke-width="1" />
+  <rect x="408" y="200" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="446" y="200" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="484" y="200" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="522" y="200" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="560" y="200" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="370" y="238" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="408" y="238" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="446" y="238" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="484" y="238" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="522" y="238" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="560" y="238" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="370" y="276" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="408" y="276" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="446" y="276" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="484" y="276" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="522" y="276" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="560" y="276" width="38" height="38" fill="#f2c424" stroke="#fff" stroke-width="1" />
+  <rect x="484" y="86" width="38" height="38" fill="none" stroke="#dc2626" stroke-width="3" />
+  <path d="M526 105L640 160" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="790" y="40" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">Один пиксель = три числа</text>
+  <rect x="650" y="78" width="280" height="50" fill="#fff" rx="10" stroke="#dc2626" stroke-width="2" />
+  <text x="675" y="110" font-size="22" font-weight="800" fill="#dc2626" text-anchor="middle">R</text>
+  <text x="790" y="110" font-size="19" font-weight="600" fill="#0f172a" text-anchor="middle">242  из 0…255</text>
+  <rect x="650" y="140" width="280" height="50" fill="#fff" rx="10" stroke="#16a34a" stroke-width="2" />
+  <text x="675" y="172" font-size="22" font-weight="800" fill="#16a34a" text-anchor="middle">G</text>
+  <text x="790" y="172" font-size="19" font-weight="600" fill="#0f172a" text-anchor="middle">196  из 0…255</text>
+  <rect x="650" y="202" width="280" height="50" fill="#fff" rx="10" stroke="#2563eb" stroke-width="2" />
+  <text x="675" y="234" font-size="22" font-weight="800" fill="#2563eb" text-anchor="middle">B</text>
+  <text x="790" y="234" font-size="19" font-weight="600" fill="#0f172a" text-anchor="middle">36  из 0…255</text>
+  <text x="790" y="290" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">Весь кадр — тензор формы</text>
+  <text x="790" y="310.2" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">[3, 128, 128]: каналы × высота × ширина.</text>
+  <text x="790" y="330.5" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">Пачка из 8 кадров: [8, 3, 128, 128].</text>
+  <text x="490" y="400" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">Нейросеть получает только эти числа — смысла «каска» в них нет, его нужно выучить по примерам.</text>
+</svg>

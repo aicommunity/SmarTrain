@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 340" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Здоровое обучение на графиках results.png</title>
+  <desc id="desc">Потери на train и val падают, метрика mAP50 растёт и выходит на плато.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="340" rx="24" fill="#f8fafc"/>
+  <text x="195" y="42" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">box_loss</text>
+  <path d="M80 250L310 250" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M80 60L80 250" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M80 250L80 255" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="80" y="270" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">0</text>
+  <path d="M195 250L195 255" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="195" y="270" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">30</text>
+  <path d="M310 250L310 255" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="310" y="270" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">60</text>
+  <path d="M75 155L80 155" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M80 155L310 155" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="71" y="159" font-size="12" font-weight="400" fill="#475569" text-anchor="end">1.1</text>
+  <path d="M75 60L80 60" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M80 60L310 60" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="71" y="64" font-size="12" font-weight="400" fill="#475569" text-anchor="end">2.3</text>
+  <text x="195" y="292" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">эпоха</text>
+  <text transform="translate(34 155) rotate(-90)" font-size="13" fill="#475569" text-anchor="middle"></text>
+  <path d="M80 80.7L83.8 89.2L87.7 97.2L91.5 104.6L95.3 111.6L99.2 118.1L103 124.2L106.8 129.9L110.7 135.3L114.5 140.3L118.3 145L122.2 149.3L126 153.4L129.8 157.3L133.7 160.8L137.5 164.2L141.3 167.3L145.2 170.3L149 173L152.8 175.6L156.7 178L160.5 180.2L164.3 182.3L168.2 184.3L172 186.1L175.8 187.9L179.7 189.5L183.5 191L187.3 192.4L191.2 193.7L195 194.9L198.8 196.1L202.7 197.2L206.5 198.2L210.3 199.1L214.2 200L218 200.8L221.8 201.6L225.7 202.3L229.5 203L233.3 203.6L237.2 204.2L241 204.8L244.8 205.3L248.7 205.8L252.5 206.2L256.3 206.7L260.2 207.1L264 207.4L267.8 207.8L271.7 208.1L275.5 208.4L279.3 208.7L283.2 209L287 209.2L290.8 209.4L294.7 209.7L298.5 209.9L302.3 210.1L306.2 210.2L310 210.4" stroke="#2563eb" stroke-width="3" fill="none"/>
+  <path d="M80 64.1L83.8 73.2L87.7 81.7L91.5 89.6L95.3 97L99.2 103.9L103 110.4L106.8 116.5L110.7 122.2L114.5 127.5L118.3 132.5L122.2 137.1L126 141.5L129.8 145.5L133.7 149.3L137.5 152.9L141.3 156.2L145.2 159.4L149 162.3L152.8 165L156.7 167.5L160.5 169.9L164.3 172.2L168.2 174.3L172 176.2L175.8 178L179.7 179.8L183.5 181.4L187.3 182.8L191.2 184.2L195 185.6L198.8 186.8L202.7 187.9L206.5 189L210.3 190L214.2 190.9L218 191.8L221.8 192.6L225.7 193.4L229.5 194.1L233.3 194.8L237.2 195.4L241 196L244.8 196.6L248.7 197.1L252.5 197.6L256.3 198L260.2 198.4L264 198.8L267.8 199.2L271.7 199.6L275.5 199.9L279.3 200.2L283.2 200.5L287 200.7L290.8 201L294.7 201.2L298.5 201.4L302.3 201.6L306.2 201.8L310 202" stroke="#dc2626" stroke-width="3" fill="none" stroke-dasharray="6 4"/>
+  <text x="505" y="42" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">cls_loss</text>
+  <path d="M390 250L620 250" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M390 60L390 250" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M390 250L390 255" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="390" y="270" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">0</text>
+  <path d="M505 250L505 255" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="505" y="270" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">30</text>
+  <path d="M620 250L620 255" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="620" y="270" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">60</text>
+  <path d="M385 155L390 155" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M390 155L620 155" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="381" y="159" font-size="12" font-weight="400" fill="#475569" text-anchor="end">1.6</text>
+  <path d="M385 60L390 60" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M390 60L620 60" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="381" y="64" font-size="12" font-weight="400" fill="#475569" text-anchor="end">3.3</text>
+  <text x="505" y="292" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">эпоха</text>
+  <text transform="translate(344 155) rotate(-90)" font-size="13" fill="#475569" text-anchor="middle"></text>
+  <path d="M390 71.5L393.8 86.9L397.7 100.7L401.5 113.3L405.3 124.7L409.2 134.9L413 144.3L416.8 152.7L420.7 160.3L424.5 167.2L428.3 173.4L432.2 179.1L436 184.2L439.8 188.8L443.7 193L447.5 196.8L451.3 200.2L455.2 203.3L459 206.1L462.8 208.6L466.7 210.9L470.5 213L474.3 214.9L478.2 216.6L482 218.1L485.8 219.5L489.7 220.8L493.5 221.9L497.3 222.9L501.2 223.9L505 224.7L508.8 225.5L512.7 226.2L516.5 226.8L520.3 227.3L524.2 227.9L528 228.3L531.8 228.7L535.7 229.1L539.5 229.5L543.3 229.8L547.2 230.1L551 230.3L554.8 230.5L558.7 230.7L562.5 230.9L566.3 231.1L570.2 231.3L574 231.4L577.8 231.5L581.7 231.6L585.5 231.7L589.3 231.8L593.2 231.9L597 232L600.8 232.1L604.7 232.1L608.5 232.2L612.3 232.2L616.2 232.3L620 232.3" stroke="#2563eb" stroke-width="3" fill="none"/>
+  <path d="M390 61.2L393.8 77L397.7 91.4L401.5 104.4L405.3 116.2L409.2 126.8L413 136.5L416.8 145.2L420.7 153.1L424.5 160.2L428.3 166.7L432.2 172.5L436 177.8L439.8 182.6L443.7 186.9L447.5 190.9L451.3 194.4L455.2 197.6L459 200.5L462.8 203.1L466.7 205.5L470.5 207.7L474.3 209.6L478.2 211.4L482 213L485.8 214.4L489.7 215.7L493.5 216.9L497.3 218L501.2 218.9L505 219.8L508.8 220.6L512.7 221.3L516.5 222L520.3 222.5L524.2 223.1L528 223.6L531.8 224L535.7 224.4L539.5 224.7L543.3 225.1L547.2 225.4L551 225.6L554.8 225.9L558.7 226.1L562.5 226.3L566.3 226.4L570.2 226.6L574 226.7L577.8 226.9L581.7 227L585.5 227.1L589.3 227.2L593.2 227.3L597 227.4L600.8 227.4L604.7 227.5L608.5 227.6L612.3 227.6L616.2 227.7L620 227.7" stroke="#dc2626" stroke-width="3" fill="none" stroke-dasharray="6 4"/>
+  <text x="815" y="42" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">mAP50 (val)</text>
+  <path d="M700 250L930 250" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M700 60L700 250" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M700 250L700 255" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="700" y="270" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">0</text>
+  <path d="M815 250L815 255" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="815" y="270" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">30</text>
+  <path d="M930 250L930 255" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="930" y="270" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">60</text>
+  <path d="M695 155L700 155" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M700 155L930 155" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="691" y="159" font-size="12" font-weight="400" fill="#475569" text-anchor="end">0.5</text>
+  <path d="M695 60L700 60" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M700 60L930 60" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="691" y="64" font-size="12" font-weight="400" fill="#475569" text-anchor="end">1.0</text>
+  <text x="815" y="292" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">эпоха</text>
+  <text transform="translate(654 155) rotate(-90)" font-size="13" fill="#475569" text-anchor="middle"></text>
+  <path d="M700 250L703.8 236.9L707.7 224.9L711.5 213.9L715.3 203.7L719.2 194.3L723 185.7L726.8 177.8L730.7 170.5L734.5 163.8L738.3 157.6L742.2 151.9L746 146.7L749.8 141.9L753.7 137.5L757.5 133.4L761.3 129.7L765.2 126.2L769 123.1L772.8 120.1L776.7 117.5L780.5 115L784.3 112.7L788.2 110.6L792 108.7L795.8 106.9L799.7 105.3L803.5 103.8L807.3 102.4L811.2 101.2L815 100L818.8 98.9L822.7 98L826.5 97L830.3 96.2L834.2 95.4L838 94.7L841.8 94.1L845.7 93.5L849.5 92.9L853.3 92.4L857.2 92L861 91.5L864.8 91.1L868.7 90.8L872.5 90.4L876.3 90.1L880.2 89.9L884 89.6L887.8 89.4L891.7 89.1L895.5 88.9L899.3 88.7L903.2 88.6L907 88.4L910.8 88.3L914.7 88.1L918.5 88L922.3 87.9L926.2 87.8L930 87.7" stroke="#2563eb" stroke-width="3" fill="none"/>
+  <path d="M340 312L368 312" stroke="#2563eb" stroke-width="3" fill="none"/>
+  <text x="376" y="316" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start">train</text>
+  <path d="M470 312L498 312" stroke="#dc2626" stroke-width="3" fill="none" stroke-dasharray="6 4"/>
+  <text x="506" y="316" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start">val</text>
+</svg>

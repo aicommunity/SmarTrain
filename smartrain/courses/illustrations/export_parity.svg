@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 330" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Сверка предсказаний .pt и .onnx</title>
+  <desc id="desc">Для каждого контрольного кадра сравнивают рамки и уверенность двух моделей и проверяют допуски.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="330" rx="24" fill="#f8fafc"/>
+  <rect x="50" y="60" width="130" height="44" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="115" y="88" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">кадр</text>
+  <rect x="180" y="60" width="110" height="44" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="235" y="88" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">объект</text>
+  <rect x="290" y="60" width="120" height="44" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="350" y="88" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">best.pt</text>
+  <rect x="410" y="60" width="120" height="44" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="470" y="88" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">best.onnx</text>
+  <rect x="530" y="60" width="130" height="44" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="595" y="88" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">IoU рамок</text>
+  <rect x="660" y="60" width="110" height="44" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="715" y="88" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">Δ conf</text>
+  <rect x="770" y="60" width="150" height="44" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="845" y="88" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">итог</text>
+  <rect x="50" y="104" width="130" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="115" y="132" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">val_0.jpg</text>
+  <rect x="180" y="104" width="110" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="235" y="132" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">helmet</text>
+  <rect x="290" y="104" width="120" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="350" y="132" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.912</text>
+  <rect x="410" y="104" width="120" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="470" y="132" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.911</text>
+  <rect x="530" y="104" width="130" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="595" y="132" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.998</text>
+  <rect x="660" y="104" width="110" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="715" y="132" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.001</text>
+  <rect x="770" y="104" width="150" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="845" y="132" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">✓</text>
+  <rect x="50" y="148" width="130" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="115" y="176" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">val_0.jpg</text>
+  <rect x="180" y="148" width="110" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="235" y="176" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">vest</text>
+  <rect x="290" y="148" width="120" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="350" y="176" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.874</text>
+  <rect x="410" y="148" width="120" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="470" y="176" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.873</text>
+  <rect x="530" y="148" width="130" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="595" y="176" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.997</text>
+  <rect x="660" y="148" width="110" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="715" y="176" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.001</text>
+  <rect x="770" y="148" width="150" height="44" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="845" y="176" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">✓</text>
+  <rect x="50" y="192" width="130" height="44" fill="#fee2e2" stroke="#cbd5e1" stroke-width="1" />
+  <text x="115" y="220" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">val_1.jpg</text>
+  <rect x="180" y="192" width="110" height="44" fill="#fee2e2" stroke="#cbd5e1" stroke-width="1" />
+  <text x="235" y="220" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">helmet</text>
+  <rect x="290" y="192" width="120" height="44" fill="#fee2e2" stroke="#cbd5e1" stroke-width="1" />
+  <text x="350" y="220" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.655</text>
+  <rect x="410" y="192" width="120" height="44" fill="#fee2e2" stroke="#cbd5e1" stroke-width="1" />
+  <text x="470" y="220" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.602</text>
+  <rect x="530" y="192" width="130" height="44" fill="#fee2e2" stroke="#cbd5e1" stroke-width="1" />
+  <text x="595" y="220" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.981</text>
+  <rect x="660" y="192" width="110" height="44" fill="#fee2e2" stroke="#cbd5e1" stroke-width="1" />
+  <text x="715" y="220" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.053</text>
+  <rect x="770" y="192" width="150" height="44" fill="#fee2e2" stroke="#cbd5e1" stroke-width="1" />
+  <text x="845" y="220" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">✗ проверить</text>
+  <text x="490" y="270" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Пример допусков: IoU рамок ≥ 0.99 и |Δ conf| ≤ 0.01 на всех контрольных кадрах.</text>
+  <text x="490" y="288.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Расхождение чаще всего означает разную предобработку или другой imgsz, а не «сломанный» экспорт.</text>
+</svg>

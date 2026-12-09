@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 300" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Путь модели в реестр</title>
+  <desc id="desc">После теста модель с метриками и происхождением записывается в реестр, откуда её выбирают для развёртывания.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="300" rx="24" fill="#f8fafc"/>
+  <rect x="30" y="80" width="200" height="110" fill="#f1f5f9" rx="16" stroke="#94a3b8" stroke-width="2" />
+  <text x="130" y="126" font-size="19" font-weight="700" fill="#334155" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">run</text>
+  <text x="130" y="158" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">веса + metadata</text>
+  <path d="M234 135L266 135" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="270" y="80" width="200" height="110" fill="#dbeafe" rx="16" stroke="#60a5fa" stroke-width="2" />
+  <text x="370" y="126" font-size="19" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">test</text>
+  <text x="370" y="158" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">метрики на test</text>
+  <path d="M474 135L506 135" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="510" y="80" width="200" height="110" fill="#ede9fe" rx="16" stroke="#a78bfa" stroke-width="2" />
+  <text x="610" y="126" font-size="19" font-weight="700" fill="#5b21b6" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">registry</text>
+  <text x="610" y="158" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">запись: метрики, данные, формат</text>
+  <path d="M714 135L746 135" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="750" y="80" width="200" height="110" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="850" y="126" font-size="19" font-weight="700" fill="#166534" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">выбор</text>
+  <text x="850" y="158" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">лучшая по критериям задачи</text>
+  <text x="490" y="46" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">Реестр отвечает на вопрос «какая модель лучше и почему» данными, а не памятью</text>
+  <text x="490" y="250" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Модель без записи о данных и метриках нельзя честно сравнить с другими.</text>
+</svg>

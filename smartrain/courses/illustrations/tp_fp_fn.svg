@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">TP, FP и FN на одном кадре</title>
+  <desc id="desc">Зелёные рамки — разметка, красные пунктирные — предсказания. Из подсчёта следуют precision и recall.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="420" rx="24" fill="#f8fafc"/>
+  <image x="40" y="50" width="330" height="330" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAC1UlEQVR42u2cMUjDQBRAr6VDCYKLo4PgpggiQhaXbg4KBQfBycHBgtS1Ci4KWtwEQccOIjgIBZdOujgoaJdCN6GDo4tLcRBxKMRYa3Lau8uleW9qm/Oa/He5/y9JTd3dPQqIjjQhQAACAAEIAAQgABCAAEAAAgABCAAEIAAQgABAwECTSfjxT7wv//ywmbmwQkC1euW9zucXkxB6/6Zm5sJABNIM/H7aIEBX9DtsL5whILLom3GQJvrROkgT/UEuQyMv8pK7DpAp8oi+LgGSRZ5hB/6v+7g9CZ+d5wr+dUBscoD8VBvVpCwTfflmdgn4a0ztTIwiphfjiCZlKAJiccxzBYXNLKqCvDJjrH0f2rjluAz/5E5BoaPbzPBPdA4ICLGx6Cf9jlgn0P5632ToERBZ0LULaDlucB42nIGnakv//MOs702t0pi/JAcILsb1exIYGP7V8s23gTytpdt8KWd1DugE2q+B2r+HAMkrrsHNdrIVqSn19017b6tKj2vIQOyUXKwmB8Q2B9TbE19vsv3uh7+3GafJpQgwdQYEPHEX/GBe/fxJ0z71/xBgV7li7X4mZSX8sv6gpqP1imAKIgeAfSthBef4/rW+gxw5nVXU0wZnAFMQIIAcoGOSPeQMAH4lyUIMWAcgYOCweSE2mAK679bWjrV0Sw5I9BS0uzKu8BzfXbkUrAMAAQgAylDleM90bm6Vf249Oih5r3s2EELk3ElN/64mo/sIQw/P34ApCBCAAEAAAgABCAAEIAB0kyoW137b5jij3ut2+1mmu/vGa9cn7tRwwNauBroJ3YGeDYQQOXdSMgJC4aUITV8ZR/SFgimIHIAAQIDghowagksakwUPd8RsJHQEmB8iTEHkAAQAAhAACEAAIAABgAAEAAIQAAhAACAAAYAABAACEAAIQAAgAAGAAAQAAhAACEAAIAABgAAEAAIQAAhAACAAAYCAePEJd9a6gLAVhDoAAAAASUVORK5CYII="/>
+  <rect x="40" y="50" width="330" height="330" fill="none" stroke="#cbd5e1" stroke-width="2" />
+  <rect x="100.8" y="162.4" width="53.6" height="61.9" fill="none" stroke="#16a34a" stroke-width="3" />
+  <rect x="105" y="117" width="45.4" height="18.6" fill="none" stroke="#16a34a" stroke-width="3" />
+  <rect x="236.7" y="151.3" width="60.3" height="69.6" fill="none" stroke="#16a34a" stroke-width="3" />
+  <rect x="241.4" y="100.3" width="51" height="20.9" fill="none" stroke="#16a34a" stroke-width="3" />
+  <rect x="108.3" y="118.7" width="46" height="20.2" fill="none" stroke="#dc2626" stroke-width="3" stroke-dasharray="6 4" />
+  <rect x="106.8" y="100.7" width="24.8" height="18" fill="#dc2626" rx="3" />
+  <text x="112.3" y="114.2" font-size="12" font-weight="700" fill="#fff" text-anchor="start">TP</text>
+  <rect x="233.4" y="151.3" width="62" height="72.9" fill="none" stroke="#dc2626" stroke-width="3" stroke-dasharray="6 4" />
+  <rect x="231.9" y="224.2" width="24.8" height="18" fill="#dc2626" rx="3" />
+  <text x="237.4" y="237.7" font-size="12" font-weight="700" fill="#fff" text-anchor="start">TP</text>
+  <rect x="304" y="89.6" width="42.9" height="42.9" fill="none" stroke="#dc2626" stroke-width="3" stroke-dasharray="6 4" />
+  <rect x="302.5" y="71.6" width="24.8" height="18" fill="#dc2626" rx="3" />
+  <text x="308" y="85.1" font-size="12" font-weight="700" fill="#fff" text-anchor="start">FP</text>
+  <rect x="96.8" y="228.3" width="34" height="18" fill="#16a34a" rx="3" />
+  <text x="113.8" y="242.3" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">FN</text>
+  <rect x="294.4" y="98.3" width="34" height="18" fill="#16a34a" rx="3" />
+  <text x="311.4" y="112.3" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">FN</text>
+  <text x="660" y="70" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">Подсчёт по кадру</text>
+  <rect x="420" y="100" width="520" height="44" fill="#fff" rx="8" stroke="#cbd5e1" stroke-width="2" />
+  <text x="445" y="129" font-size="17" font-weight="800" fill="#1e3a8a" text-anchor="start">TP</text>
+  <text x="490" y="128" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">нашли правильно (IoU ≥ 0.5, тот же класс)</text>
+  <text x="920" y="129" font-size="18" font-weight="800" fill="#0f172a" text-anchor="end">2</text>
+  <rect x="420" y="154" width="520" height="44" fill="#fff" rx="8" stroke="#cbd5e1" stroke-width="2" />
+  <text x="445" y="183" font-size="17" font-weight="800" fill="#1e3a8a" text-anchor="start">FP</text>
+  <text x="490" y="182" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">ложное срабатывание</text>
+  <text x="920" y="183" font-size="18" font-weight="800" fill="#0f172a" text-anchor="end">1</text>
+  <rect x="420" y="208" width="520" height="44" fill="#fff" rx="8" stroke="#cbd5e1" stroke-width="2" />
+  <text x="445" y="237" font-size="17" font-weight="800" fill="#1e3a8a" text-anchor="start">FN</text>
+  <text x="490" y="236" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start">объект пропущен (helmet справа, жилет слева)</text>
+  <text x="920" y="237" font-size="18" font-weight="800" fill="#0f172a" text-anchor="end">2</text>
+  <rect x="420" y="280" width="520" height="100" fill="#0f172a" rx="10" />
+  <text x="680" y="315" font-size="17" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">precision = TP / (TP + FP) = 2 / 3 ≈ 0.67</text>
+  <text x="680" y="352" font-size="17" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">recall    = TP / (TP + FN) = 2 / 4 = 0.50</text>
+</svg>

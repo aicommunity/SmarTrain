@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -15,6 +16,11 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from smartrain.services.learn import LEARN_DEVICE_ENV, LEARN_PROFILE_ENV, LEARN_ROOT_ENV
+from smartrain.services.learn.device_policy import resolve_learn_device
+from smartrain.services.learn.execution_profile import execution_profile, profile_id_for_device
+from smartrain.services.learn.job_metrics import collect_metric_summaries, compare_metric_summaries
+from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir
 from smartrain.services.learn.run_session import RunSession
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace
@@ -84,41 +90,48 @@ class JobManager:
         self._jobs: dict[str, dict[str, Any]] = {}
         self._cancel: dict[str, threading.Event] = {}
         self._leases: dict[str, WorkspaceJobLease] = {}
+        self._log_flush_at: dict[str, float] = {}
         self._active: str | None = None
         self._dir = workspace.state_dir / "jobs"
         self._dir.mkdir(parents=True, exist_ok=True)
         for path in self._dir.glob("*.json"):
             try:
                 previous = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(previous, dict):
+                    continue
+                previous["job_id"] = path.stem
                 if previous.get("state") in {"queued", "running"}:
                     previous["state"] = "error"
                     previous["detail"] = "Сервис перезапустился во время задания. Запустите действие ещё раз."
                     previous["finished_at"] = time.time()
                     self._write(previous)
-                    self._jobs[path.stem] = previous
+                self._jobs[str(previous["job_id"])] = previous
             except (OSError, ValueError):
                 continue
 
     def start(self, kind: str, unit_id: str, track: str, *, task_id: str | None = None,
-              device: str | None = None, answers: dict[str, Any] | None = None) -> dict[str, Any]:
-        if kind not in {"run", "check"}:
-            raise LearningError("Тип задания должен быть run или check")
+              device: str | None = None, answers: dict[str, Any] | None = None,
+              demo_id: str | None = None) -> dict[str, Any]:
+        if kind not in {"run", "check", "demo"}:
+            raise LearningError("Тип задания должен быть run, check или demo")
         unit = self.workspace.get_unit(unit_id)
         if track not in unit["tracks"]:
             raise LearningError(f"Урок {unit_id} отсутствует в маршруте {track}")
-        project_path = self.workspace.create_project(unit_id, track)
-        context = self.workspace.unit_view(unit_id, track)
-        progress = self.workspace.load_progress()
-        attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
-        fingerprint = self.workspace._source_fingerprint(project_path, self.workspace.get_unit(unit_id))
-        if kind == "run":
-            argv = self.workspace.run_argv(unit_id, track)
-        else:
-            expected = context.get("task_id")
-            if not expected or task_id not in {None, expected}:
-                raise LearningError("Проверка не соответствует текущему этапу урока")
-            task_id = expected
-            argv = None
+        if kind == "demo":
+            if not isinstance(demo_id, str) or demo_id not in (unit.get("demos") or []):
+                raise LearningError("Для этого урока не зарегистрирована такая демонстрация")
+            if unit_id != "yolo_01_overview" or demo_id != "yolo_info":
+                raise LearningError("Эта демонстрация недоступна для выбранного урока")
+            available = {item["id"]: item for item in self.workspace.available_demos(unit)}
+            if not available.get(demo_id, {}).get("ready"):
+                raise LearningError(available.get(demo_id, {}).get(
+                    "message", "Сначала подготовьте закреплённую модель командой learn doctor --prefetch"
+                ))
+        try:
+            device = resolve_learn_device("cpu" if kind == "demo" else device)
+            profile = execution_profile(device=device, profile=profile_id_for_device(device))
+        except (RuntimeError, ValueError) as exc:
+            raise LearningError(f"Не удалось выбрать профиль вычислений: {exc}") from exc
         with self._lock:
             if self._active is not None:
                 active = self._jobs.get(self._active)
@@ -127,22 +140,47 @@ class JobManager:
             job_id = uuid.uuid4().hex
             lease = WorkspaceJobLease(self.workspace, job_id)
             lease.acquire()
-            job: dict[str, Any] = {
-                "job_id": job_id, "kind": kind, "unit_id": unit_id, "track": track,
-                "attempt_id": attempt_id, "phase": context["phase"],
-                "project_path": str(project_path), "input_fingerprint": fingerprint,
-                "command": list(argv) if argv is not None else ["check", str(task_id)],
-                "device": device,
-                "task_id": task_id, "state": "queued", "created_at": time.time(),
-                "started_at": None, "finished_at": None, "exit_code": None,
-                "log": "", "log_truncated": False, "detail": "Задание добавлено в очередь.",
-                "result": None,
-            }
-            self._jobs[job_id] = job
-            self._cancel[job_id] = threading.Event()
-            self._leases[job_id] = lease
-            self._active = job_id
-            self._write(job)
+            try:
+                project_path = self.workspace.create_project(unit_id, track)
+                context = self.workspace.unit_view(unit_id, track)
+                progress = self.workspace.load_progress()
+                attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
+                fingerprint = self.workspace._source_fingerprint(project_path, unit)
+                data_fingerprint = self.workspace._data_fingerprint(project_path, unit)
+                if kind == "run":
+                    argv = self.workspace.run_argv(unit_id, track)
+                elif kind == "demo":
+                    from smartrain.services.learn.demo_worker import worker_argv
+
+                    argv = worker_argv(str(demo_id))
+                else:
+                    expected = context.get("task_id")
+                    if not expected or task_id not in {None, expected}:
+                        raise LearningError("Проверка не соответствует текущему этапу урока")
+                    task_id = expected
+                    argv = None
+                job: dict[str, Any] = {
+                    "job_id": job_id, "kind": kind, "unit_id": unit_id, "track": track,
+                    "attempt_id": attempt_id, "phase": "demo" if kind == "demo" else context["phase"],
+                    "project_path": str(project_path), "input_fingerprint": fingerprint,
+                    "data_fingerprint": data_fingerprint, "unit_version": unit.get("version", 1),
+                    "command": list(argv) if argv is not None else ["check", str(task_id)],
+                    "device": device,
+                    "execution_profile": profile,
+                    "task_id": task_id, "demo_id": demo_id if kind == "demo" else None,
+                    "state": "queued", "created_at": time.time(),
+                    "started_at": None, "finished_at": None, "exit_code": None,
+                    "log": "", "log_truncated": False, "detail": "Задание добавлено в очередь.",
+                    "result": None,
+                }
+                self._jobs[job_id] = job
+                self._cancel[job_id] = threading.Event()
+                self._leases[job_id] = lease
+                self._active = job_id
+                self._write(job)
+            except Exception:
+                lease.release()
+                raise
         thread = threading.Thread(target=self._execute, args=(job_id, argv, device, answers),
                                   daemon=True, name=f"learn-job-{job_id[:8]}")
         try:
@@ -177,9 +215,17 @@ class JobManager:
                     current["finished_at"] = time.time()
                     self._write(current)
                 return
-            if job["kind"] == "run":
+            if job["kind"] in {"run", "demo"}:
                 folder = Path(job["project_path"])
-                self.run_session.start_argv(argv or [], folder)
+                self.run_session.start_argv(
+                    argv or [],
+                    folder,
+                    env_extra={
+                        LEARN_DEVICE_ENV: device or "cpu",
+                        LEARN_PROFILE_ENV: str(job.get("execution_profile", {}).get("id") or "cpu"),
+                        LEARN_ROOT_ENV: str(self.workspace.root),
+                    },
+                )
                 while True:
                     if self._cancel[job_id].is_set():
                         self.run_session.stop()
@@ -195,15 +241,41 @@ class JobManager:
                             "passed" if status["outcome"] == "success" else
                             "error" if status["outcome"] == "error" and status.get("exit_code") is None else "failed")
                         result_path = None
-                        if state == "passed":
+                        if state == "passed" and job["kind"] == "run":
                             result_path = self._snapshot_artifacts(job_id, folder, job["unit_id"])
                             status["result_path"] = result_path
+                        elif state == "passed" and job["kind"] == "demo":
+                            from smartrain.services.learn.demo_worker import parse_report
+
+                            report = parse_report(status.get("log", ""))
+                            if not self._valid_demo_report(job.get("demo_id"), report):
+                                state = "failed"
+                                status["error"] = "Демонстрация завершилась без корректного отчёта модели."
+                            else:
+                                result_path = new_result_dir(self.workspace.state_dir / "results",
+                                                             job_id) / RESULT_PROJECT_DIRNAME
+                                result_path.mkdir(parents=True, exist_ok=False)
+                                (result_path / "demo_report.json").write_text(
+                                    json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8",
+                                )
+                                status = {
+                                    **status, "kind": "demo", "demo_id": job["demo_id"],
+                                    "ok": True, "status": 0, "report": report,
+                                    "result_path": str(result_path),
+                                }
                         with self._lock:
                             current = self._jobs[job_id]
                             current["state"] = state
-                            current["detail"] = f"Запуск завершён, код {status.get('exit_code')}" if state != "cancelled" else "Запуск остановлен."
+                            current["detail"] = (
+                                "Сведения о готовой модели сохранены в результатах." if job["kind"] == "demo" and state == "passed"
+                                else "Демонстрация остановлена. Прогресс урока не изменён." if job["kind"] == "demo" and state == "cancelled"
+                                else f"Демонстрация не удалась: {status.get('error') or 'см. журнал'}" if job["kind"] == "demo"
+                                else f"Запуск завершён, код {status.get('exit_code')}" if state != "cancelled"
+                                else "Задание остановлено."
+                            )
                             current["finished_at"] = time.time()
                             current["result"] = status
+                            self._record_metric_summaries(current)
                             self._write(current)
                         break
                     time.sleep(0.25)
@@ -212,7 +284,8 @@ class JobManager:
                     job["task_id"], track=job["track"], unit_id=job["unit_id"],
                     attempt_id=job.get("attempt_id"), phase=job["phase"],
                     expected_input_fingerprint=job.get("input_fingerprint"),
-                    device=device, answers=answers, cancel_event=self._cancel[job_id],
+                    device=device, answers=answers, job_id=job_id, cancel_event=self._cancel[job_id],
+                    output_callback=lambda _stream, chunk: self._append_check_output(job_id, chunk),
                 )
                 state = ("cancelled" if result.get("skipped") and self._cancel[job_id].is_set()
                          else "skipped" if result.get("skipped")
@@ -222,11 +295,14 @@ class JobManager:
                     current = self._jobs[job_id]
                     current["state"] = state
                     current["detail"] = result.get("detail", "")
-                    current["log"] = "\n".join(filter(None, [result.get("stdout_tail"), result.get("stderr_tail")]))
-                    current["log_truncated"] = result.get("log_truncated", False)
+                    final_log = "\n".join(filter(None, [result.get("stdout_tail"), result.get("stderr_tail")]))
+                    if not current.get("log"):
+                        current["log"] = final_log or result.get("detail", "")
+                    current["log_truncated"] = bool(current.get("log_truncated")) or result.get("log_truncated", False)
                     current["exit_code"] = result.get("exit_code")
                     current["result"] = result
                     current["finished_at"] = time.time()
+                    self._record_metric_summaries(current)
                     self._write(current)
         except Exception as exc:  # noqa: BLE001 - async failures are visible job results
             with self._lock:
@@ -242,8 +318,25 @@ class JobManager:
                 lease = self._leases.pop(job_id, None)
                 if lease:
                     lease.release()
+                finished = dict(self._jobs.get(job_id) or {})
+            self._record_finished(finished)
+
+    def _record_finished(self, job: dict[str, Any]) -> None:
+        """Pilot journal: how long the learner waited for this job (only if the teacher enabled it)."""
+        started = job.get("started_at") or job.get("created_at")
+        if not started or not job.get("finished_at"):
+            return
+        try:
+            self.workspace.record_activity(
+                "job_finished", track=job.get("track"), unit_id=job.get("unit_id"), kind=job.get("kind"),
+                phase=job.get("phase"), device=str(job.get("device") or ""), state=job.get("state"),
+                seconds=round(float(job["finished_at"]) - float(started), 1))
+        except Exception:  # noqa: BLE001 - the journal must never break a job
+            pass
 
     def get(self, job_id: str) -> dict[str, Any]:
+        if not isinstance(job_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):
+            raise LearningError("Некорректный идентификатор задания")
         with self._lock:
             if job_id not in self._jobs:
                 path = self._dir / f"{job_id}.json"
@@ -253,12 +346,45 @@ class JobManager:
                     raise LearningError("Задание не найдено") from None
             return dict(self._jobs[job_id])
 
-    def latest(self, *, kind: str | None = None) -> dict[str, Any] | None:
+    def list_jobs(
+        self,
+        *,
+        kind: str | None = None,
+        unit_id: str | None = None,
+        track: str | None = None,
+        attempt_id: str | None = None,
+        state: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
         with self._lock:
-            matches = [job for job in self._jobs.values() if kind is None or job.get("kind") == kind]
-            if not matches:
-                return None
-            return dict(max(matches, key=lambda job: job.get("created_at", 0)))
+            matches = []
+            for job in self._jobs.values():
+                if kind is not None and job.get("kind") != kind:
+                    continue
+                if unit_id is not None and job.get("unit_id") != unit_id:
+                    continue
+                if track is not None and job.get("track") != track:
+                    continue
+                if attempt_id is not None and job.get("attempt_id") != attempt_id:
+                    continue
+                if state is not None and job.get("state") != state:
+                    continue
+                matches.append(job)
+            matches.sort(key=lambda job: job.get("created_at", 0), reverse=True)
+            return [dict(job) for job in matches[: max(1, min(int(limit), 500))]]
+
+    def latest(
+        self,
+        *,
+        kind: str | None = None,
+        unit_id: str | None = None,
+        track: str | None = None,
+        attempt_id: str | None = None,
+        state: str | None = None,
+    ) -> dict[str, Any] | None:
+        matches = self.list_jobs(kind=kind, unit_id=unit_id, track=track,
+                                 attempt_id=attempt_id, state=state, limit=1)
+        return matches[0] if matches else None
 
     def cancel(self, job_id: str) -> dict[str, Any]:
         with self._lock:
@@ -268,7 +394,7 @@ class JobManager:
             if job.get("state") not in {"queued", "running"}:
                 return dict(job)
             self._cancel.setdefault(job_id, threading.Event()).set()
-        if job.get("kind") == "run":
+        if job.get("kind") in {"run", "demo"}:
             self.run_session.stop()
         return self.get(job_id)
 
@@ -278,6 +404,24 @@ class JobManager:
         if not job_id:
             return self.run_session.stop()
         return self.cancel(job_id)
+
+    def active_job(self) -> dict[str, Any] | None:
+        with self._lock:
+            job = self._jobs.get(self._active or "")
+            if not job or job.get("state") not in {"queued", "running"}:
+                return None
+            return dict(job)
+
+    def activate_attempt(self, unit_id: str, track: str, attempt_id: str) -> dict[str, Any]:
+        with self._lock:
+            if self.active_job() is not None:
+                raise LearningError("Нельзя менять текущую попытку, пока выполняется задание")
+            lease = WorkspaceJobLease(self.workspace, "attempt-activation")
+            lease.acquire()
+            try:
+                return self.workspace.activate_attempt(unit_id, track, attempt_id)
+            finally:
+                lease.release()
 
     def input(self, job_id: str, value: str) -> dict[str, Any]:
         job = self.get(job_id)
@@ -292,8 +436,50 @@ class JobManager:
         temp.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
         temp.replace(target)
 
+    def _append_check_output(self, job_id: str, chunk: str) -> None:
+        if not chunk:
+            return
+        with self._lock:
+            current = self._jobs.get(job_id)
+            if not current or current.get("state") not in {"queued", "running"}:
+                return
+            combined = str(current.get("log") or "") + chunk
+            if len(combined) > 1_000_000:
+                combined = combined[-1_000_000:]
+                current["log_truncated"] = True
+            current["log"] = combined
+            now = time.monotonic()
+            if now - self._log_flush_at.get(job_id, 0.0) >= 0.25:
+                self._log_flush_at[job_id] = now
+                self._write(current)
+
+    def _record_metric_summaries(self, job: dict[str, Any]) -> None:
+        result = job.get("result") or {}
+        summaries = collect_metric_summaries(
+            result.get("result_path"), self.workspace.state_dir / "results",
+        ) if job.get("state") == "passed" and not result.get("stale") else []
+        job["metric_summaries"] = summaries
+        job["metrics_comparison"] = compare_metric_summaries(job, list(self._jobs.values()))
+
+    @staticmethod
+    def _valid_demo_report(demo_id: Any, report: Any) -> bool:
+        if demo_id != "yolo_info" or not isinstance(report, dict):
+            return False
+        return (
+            report.get("schema_version") == 1
+            and report.get("demo_id") == demo_id
+            and report.get("model") == "yolo11n.pt"
+            and isinstance(report.get("task"), str) and bool(report["task"])
+            and isinstance(report.get("class_count"), int) and report["class_count"] == 80
+            and isinstance(report.get("names"), dict) and len(report["names"]) == 80
+            and report.get("source_checkpoint") == "yolo11n.pt"
+            and report.get("helmet_in_classes") is False
+            and isinstance(report.get("layers"), int) and report["layers"] > 0
+            and isinstance(report.get("parameters"), int) and report["parameters"] > 0
+        )
+
     def _snapshot_artifacts(self, job_id: str, folder: Path, unit_id: str) -> str:
-        destination = self.workspace.state_dir / "results" / job_id / "project"
+        destination = new_result_dir(self.workspace.state_dir / "results", job_id) / RESULT_PROJECT_DIRNAME
         destination.mkdir(parents=True, exist_ok=False)
         patterns = self.workspace.project_manifest(unit_id).get("artifact_patterns") or []
         copied: set[str] = set()

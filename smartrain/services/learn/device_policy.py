@@ -9,6 +9,7 @@ from smartrain.core.runtime.device_selector import (
     default_device_value,
     is_cuda_device,
     resolve_device_request,
+    validate_device_available,
 )
 from smartrain.services.learn import LEARN_DEVICE_ENV, LEARN_GPU_TESTS_ENV
 
@@ -19,16 +20,24 @@ def resolve_learn_device(
     check: dict[str, Any] | None = None,
 ) -> str:
     """Priority: explicit request > check.device (if not auto) > env > product default."""
+    selected = None
     if request is not None and str(request).strip() and str(request).strip().lower() != "auto":
-        return resolve_device_request(str(request).strip())
+        selected = str(request).strip()
     if check is not None:
         check_device = str(check.get("device") or "auto").strip().lower()
-        if check_device and check_device != "auto":
-            return resolve_device_request(check_device)
-    env = (os.environ.get(LEARN_DEVICE_ENV) or "").strip()
-    if env and env.lower() != "auto":
-        return resolve_device_request(env)
-    return resolve_device_request(None)
+        if selected is None and check_device and check_device != "auto":
+            selected = check_device
+    if selected is None:
+        env = (os.environ.get(LEARN_DEVICE_ENV) or "").strip()
+        if env and env.lower() != "auto":
+            selected = env
+    if selected is None:
+        return resolve_device_request(None)
+    # Explicit CUDA selection is a contract. The general resolver is designed
+    # for recommendations and may choose the default device when a GPU is absent.
+    if is_cuda_device(selected):
+        validate_device_available(selected)
+    return resolve_device_request(selected)
 
 
 def cuda_available() -> bool:

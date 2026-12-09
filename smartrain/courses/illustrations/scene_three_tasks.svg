@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Один круг — три разных ответа модели</title>
+  <desc id="desc">Классификация подписывает весь кадр как круг. Детекция показывает круг и прямоугольную рамку вокруг него. Сегментация выделяет точный контур круга.</desc>
+  <rect width="980" height="420" rx="24" fill="#f8fafc"/>
+  <g fill="#0f172a" text-anchor="middle">
+    <text x="165" y="42" font-size="20" font-weight="700">Классификация</text>
+    <text x="490" y="42" font-size="20" font-weight="700">Детекция</text>
+    <text x="815" y="42" font-size="20" font-weight="700">Сегментация</text>
+  </g>
+  <g fill="#475569" text-anchor="middle" font-size="15">
+    <text x="165" y="67">какой объект на всём кадре?</text>
+    <text x="490" y="67">какой объект и где он?</text>
+    <text x="815" y="67">какие пиксели образуют объект?</text>
+  </g>
+  <g>
+    <rect x="30" y="88" width="270" height="245" rx="16" fill="#eff6ff" stroke="#93c5fd" stroke-width="2"/>
+    <rect x="355" y="88" width="270" height="245" rx="16" fill="#f0fdf4" stroke="#86efac" stroke-width="2"/>
+    <rect x="680" y="88" width="270" height="245" rx="16" fill="#faf5ff" stroke="#d8b4fe" stroke-width="2"/>
+  </g>
+  <g fill="#f8fafc" stroke="#cbd5e1">
+    <rect x="75" y="112" width="180" height="145" rx="10"/>
+    <rect x="400" y="112" width="180" height="145" rx="10"/>
+    <rect x="725" y="112" width="180" height="145" rx="10"/>
+  </g>
+  <g fill="#2563eb" stroke="#1e3a8a" stroke-width="3">
+    <circle cx="165" cy="184" r="37"/>
+    <circle cx="490" cy="184" r="37"/>
+  </g>
+  <rect x="442" y="136" width="96" height="96" fill="none" stroke="#16a34a" stroke-width="4"/>
+  <circle cx="815" cy="184" r="37" fill="#7c3aed" fill-opacity="0.7" stroke="#5b21b6" stroke-width="4"/>
+  <g fill="#1e293b" text-anchor="middle" font-size="17" font-weight="600">
+    <text x="165" y="287">ответ: «круг»</text>
+    <text x="490" y="287">класс + рамка</text>
+    <text x="815" y="287">класс + маска пикселей</text>
+  </g>
+  <g fill="#475569" text-anchor="middle" font-size="14">
+    <text x="165" y="311">без положения объекта</text>
+    <text x="490" y="311">прямоугольник вокруг объекта</text>
+    <text x="815" y="311">точная форма объекта</text>
+    <text x="490" y="380">Сначала определите нужный ответ, затем выбирайте задачу и разметку</text>
+  </g>
+</svg>

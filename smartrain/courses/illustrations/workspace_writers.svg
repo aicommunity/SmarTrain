@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 400" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Какая команда куда пишет</title>
+  <desc id="desc">Команды SmarTrain читают и пишут фиксированные каталоги рабочего пространства.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="400" rx="24" fill="#f8fafc"/>
+  <rect x="40" y="270" width="166" height="80" fill="#f1f5f9" rx="16" stroke="#94a3b8" stroke-width="2" />
+  <text x="123" y="305" font-size="17" font-weight="700" fill="#334155" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">raw_data/</text>
+  <text x="123" y="330" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">исходники</text>
+  <rect x="226" y="270" width="166" height="80" fill="#dbeafe" rx="16" stroke="#60a5fa" stroke-width="2" />
+  <text x="309" y="305" font-size="17" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">datasets/</text>
+  <text x="309" y="330" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">индекс и сборки</text>
+  <rect x="412" y="270" width="166" height="80" fill="#e0e7ff" rx="16" stroke="#818cf8" stroke-width="2" />
+  <text x="495" y="305" font-size="17" font-weight="700" fill="#3730a3" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">runs/</text>
+  <text x="495" y="330" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">обучения и тесты</text>
+  <rect x="598" y="270" width="166" height="80" fill="#ede9fe" rx="16" stroke="#a78bfa" stroke-width="2" />
+  <text x="681" y="305" font-size="17" font-weight="700" fill="#5b21b6" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">analytics/</text>
+  <text x="681" y="330" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">отчёты</text>
+  <rect x="784" y="270" width="166" height="80" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="867" y="305" font-size="17" font-weight="700" fill="#166534" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">models/</text>
+  <text x="867" y="330" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">отобранные</text>
+  <rect x="70" y="60" width="120" height="44" fill="#0f172a" rx="10" />
+  <text x="130" y="88" font-size="16" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">deploy</text>
+  <path d="M130 106L123 264" stroke="#94a3b8" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M130 106L309 264" stroke="#94a3b8" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M130 106L495 264" stroke="#94a3b8" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M130 106L681 264" stroke="#94a3b8" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M130 106L867 264" stroke="#94a3b8" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <rect x="220" y="60" width="120" height="44" fill="#0f172a" rx="10" />
+  <text x="280" y="88" font-size="16" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">scan</text>
+  <path d="M280 106L309 264" stroke="#16a34a" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M123 264L260 108" stroke="#2563eb" stroke-width="1.5" fill="none" stroke-dasharray="5 4"/>
+  <rect x="370" y="60" width="120" height="44" fill="#0f172a" rx="10" />
+  <text x="430" y="88" font-size="16" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">merge</text>
+  <path d="M430 106L309 264" stroke="#16a34a" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M309 264L410 108" stroke="#2563eb" stroke-width="1.5" fill="none" stroke-dasharray="5 4"/>
+  <rect x="520" y="60" width="120" height="44" fill="#0f172a" rx="10" />
+  <text x="580" y="88" font-size="16" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">train</text>
+  <path d="M580 106L495 264" stroke="#16a34a" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M309 264L560 108" stroke="#2563eb" stroke-width="1.5" fill="none" stroke-dasharray="5 4"/>
+  <rect x="670" y="60" width="120" height="44" fill="#0f172a" rx="10" />
+  <text x="730" y="88" font-size="16" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">analyze</text>
+  <path d="M730 106L681 264" stroke="#16a34a" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M495 264L710 108" stroke="#2563eb" stroke-width="1.5" fill="none" stroke-dasharray="5 4"/>
+  <rect x="820" y="60" width="120" height="44" fill="#0f172a" rx="10" />
+  <text x="880" y="88" font-size="16" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">test</text>
+  <path d="M880 106L495 264" stroke="#16a34a" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M495 264L860 108" stroke="#2563eb" stroke-width="1.5" fill="none" stroke-dasharray="5 4"/>
+  <path d="M300 378L328 378" stroke="#16a34a" stroke-width="3" fill="none"/>
+  <text x="336" y="382" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start">пишет</text>
+  <path d="M430 378L458 378" stroke="#2563eb" stroke-width="3" fill="none" stroke-dasharray="6 4"/>
+  <text x="466" y="382" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start">читает</text>
+  <path d="M560 378L588 378" stroke="#94a3b8" stroke-width="3" fill="none"/>
+  <text x="596" y="382" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start">создаёт каталог</text>
+  <text x="490" y="36" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Входы и производные результаты разведены по разным каталогам</text>
+</svg>

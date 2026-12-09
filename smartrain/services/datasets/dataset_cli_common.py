@@ -57,7 +57,9 @@ def sorted_class_names_for_dataset(catalog: dict[str, Any], dataset_key: str) ->
 
 
 def detect_split_from_path(images_path: str, *, prefer_valid_name: bool = False) -> str:
-    low = str(images_path).lower()
+    # Normalize Windows separators before checking path components. Without
+    # this, every split on Windows was classified as train.
+    low = str(images_path).replace("\\", "/").lower()
     if "/train/" in low:
         return "train"
     if "/valid/" in low:

@@ -41,3 +41,21 @@ def test_learn_doctor_json(tmp_path, capsys) -> None:
     data = json.loads(capsys.readouterr().out)
     assert "device" in data
     assert "catalog_problems" in data
+    assert data["models"][0]["name"] == "yolo11n.pt"
+    assert data["models"][0]["available"] is False
+
+
+def test_cli_exposes_fixed_yolo_info_demo(tmp_path, monkeypatch, capsys) -> None:
+    report = {
+        "demo_id": "yolo_info", "model": "yolo11n.pt", "source_checkpoint": "yolo11n.pt",
+        "task": "detect", "class_count": 80, "layers": 23, "parameters": 2_624_000,
+        "source": {"version": "ultralytics-assets-v8.3.0", "license": "AGPL-3.0"},
+        "names": {"0": "person"},
+    }
+    monkeypatch.setattr("smartrain.services.learn.workspace.LearningWorkspace.available_demos",
+                        lambda _self, _unit: [{"id": "yolo_info", "ready": True}])
+    monkeypatch.setattr("smartrain.services.learn.demo_worker.run_demo_process", lambda *_args, **_kwargs: report)
+    learn_cli.main(["demo", "yolo_info", "--root", str(tmp_path / "learn")])
+    output = capsys.readouterr().out
+    assert "Модель: yolo11n.pt · задача: detect" in output
+    assert "Классов: 80" in output

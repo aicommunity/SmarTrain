@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 440" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Как читать журнал обучения Ultralytics</title>
+  <desc id="desc">Строка эпохи показывает потери и число объектов; строка валидации — precision, recall и mAP.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="440" rx="24" fill="#f8fafc"/>
+  <rect x="30" y="40" width="920" height="190" fill="#0f172a" rx="12" />
+  <text x="48" y="80" font-size="14" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size</text>
+  <text x="48" y="118" font-size="14" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">        1/1         0G      2.874      4.412      1.836          9         64: 100%|██████████| 4/4</text>
+  <text x="48" y="156" font-size="14" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95)</text>
+  <text x="48" y="194" font-size="14" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">                   all          4          6    0.00321      0.333    0.00811    0.00186</text>
+  <path d="M300 232L300 248" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="3 3"/>
+  <text x="300" y="270" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">box_loss</text>
+  <text x="300" y="290" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">ошибка положения рамок</text>
+  <path d="M395 232L395 314" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="3 3"/>
+  <text x="395" y="336" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">cls_loss</text>
+  <text x="395" y="356" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">ошибка классов</text>
+  <path d="M590 232L590 248" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="3 3"/>
+  <text x="590" y="270" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">Instances</text>
+  <text x="590" y="290" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">объектов в батче</text>
+  <path d="M640 232L640 314" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="3 3"/>
+  <text x="640" y="336" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">P / R</text>
+  <text x="640" y="356" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">precision и recall на val</text>
+  <path d="M760 232L760 248" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="3 3"/>
+  <text x="760" y="270" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">mAP50</text>
+  <text x="760" y="290" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">главная метрика детекции</text>
+  <text x="490" y="420" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">Числа на крошечном демо-наборе за 1 эпоху почти нулевые — это нормально: важно увидеть, где что лежит.</text>
+</svg>

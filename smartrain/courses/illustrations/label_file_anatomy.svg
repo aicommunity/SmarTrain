@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 330" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Строка файла разметки</title>
+  <desc id="desc">Пять чисел через пробел: ID класса, центр по X, центр по Y, ширина и высота в долях кадра.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="330" rx="24" fill="#f8fafc"/>
+  <rect x="110" y="90" width="60" height="60" fill="#0f172a" rx="8" />
+  <text x="140" y="130" font-size="26" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">1</text>
+  <path d="M140 154L140 186" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="140" y="208" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">ID класса</text>
+  <text x="140" y="230" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">names[1] = vest</text>
+  <rect x="210" y="90" width="120" height="60" fill="#0f172a" rx="8" />
+  <text x="270" y="130" font-size="26" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.359</text>
+  <path d="M270 154L270 186" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="270" y="208" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">x_center</text>
+  <text x="270" y="230" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">доля ширины</text>
+  <rect x="370" y="90" width="120" height="60" fill="#0f172a" rx="8" />
+  <text x="430" y="130" font-size="26" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.402</text>
+  <path d="M430 154L430 186" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="430" y="208" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">y_center</text>
+  <text x="430" y="230" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">доля высоты</text>
+  <rect x="530" y="90" width="120" height="60" fill="#0f172a" rx="8" />
+  <text x="590" y="130" font-size="26" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.193</text>
+  <path d="M590 154L590 186" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="590" y="208" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">width</text>
+  <text x="590" y="230" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">доля ширины</text>
+  <rect x="690" y="90" width="120" height="60" fill="#0f172a" rx="8" />
+  <text x="750" y="130" font-size="26" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">0.223</text>
+  <path d="M750 154L750 186" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="750" y="208" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">height</text>
+  <text x="750" y="230" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">доля высоты</text>
+  <text x="490" y="50" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">train/labels/train_0.txt — по строке на каждый объект кадра</text>
+  <text x="490" y="272" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Все координаты от 0 до 1, поэтому разметка не зависит от разрешения кадра.</text>
+  <text x="490" y="290.9" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Кадр без объектов — пустой файл .txt (или его отсутствие): это тоже информация для модели.</text>
+</svg>

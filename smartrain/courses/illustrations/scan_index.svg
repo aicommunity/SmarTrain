@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Что делает scan</title>
+  <desc id="desc">Scan находит набор в raw_data, создаёт рабочую копию в datasets и записывает в datasets_info.json классы, структуру и число кадров.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="980" height="420" rx="24" fill="#f8fafc"/>
+  <rect x="30" y="60" width="300" height="290" fill="#fff" rx="12" stroke="#cbd5e1" stroke-width="2" />
+  <text x="180" y="84" font-size="13" font-weight="700" fill="#475569" text-anchor="middle">вход</text>
+  <text x="48" y="110" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">raw_data/</text>
+  <text x="48" y="132" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">└─ learn_demo/</text>
+  <text x="48" y="154" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">   ├─ data.yaml</text>
+  <text x="48" y="176" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">   ├─ train/images, labels</text>
+  <text x="48" y="198" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">   ├─ val/images, labels</text>
+  <text x="48" y="220" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">   └─ test/images, labels</text>
+  <text x="48" y="242" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve"></text>
+  <text x="48" y="264" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">datasets/  (результат)</text>
+  <text x="48" y="286" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">├─ learn_demo/   копия</text>
+  <text x="48" y="308" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">│  └─ dataset_passport.json</text>
+  <text x="48" y="330" font-size="14" fill="#0f172a" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">└─ datasets_info.json</text>
+  <path d="M336 205L420 205" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="345" y="176" width="66" height="28" fill="#0f172a" rx="6" />
+  <text x="378" y="195" font-size="14" font-weight="700" fill="#f8fafc" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">scan</text>
+  <rect x="430" y="60" width="520" height="290" fill="#0f172a" rx="12" />
+  <text x="452" y="96" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">&quot;learn_demo&quot;: {</text>
+  <text x="452" y="124" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;classes&quot;: {&quot;helmet&quot;: 0, &quot;vest&quot;: 1},</text>
+  <text x="452" y="152" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;structure&quot;: &quot;split&quot;,</text>
+  <text x="452" y="180" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;elements_count&quot;: 36,</text>
+  <text x="452" y="208" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;data_path&quot;: &quot;datasets/learn_demo&quot;,</text>
+  <text x="452" y="236" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;source_ref&quot;: &quot;raw_data/learn_demo&quot;,</text>
+  <text x="452" y="264" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;dataset_hash&quot;: &quot;42ea9ac1&quot;,</text>
+  <text x="452" y="292" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;modified&quot;: false</text>
+  <text x="452" y="320" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">}</text>
+  <text x="690" y="340" font-size="13" font-weight="400" fill="#94a3b8" text-anchor="middle">datasets/datasets_info.json</text>
+  <text x="490" y="36" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Индекс — каталог наборов: где лежат, какие классы, сколько кадров</text>
+  <text x="490" y="382" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Ключ learn_demo потом передают в merge и train вместо пути к data.yaml.</text>
+  <text x="490" y="400.9" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Изменили исходники — запустите scan снова: изменится source_signature и hash.</text>
+</svg>

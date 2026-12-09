@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, TextIO
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from smartrain.services.learn.job_metrics import compare_selected_metric_summaries
 from smartrain.services.learn.jobs import JobManager
 from smartrain.services.learn.resources import course_asset_bytes, ui_resource
 from smartrain.services.learn.run_session import RunSession
@@ -57,6 +58,8 @@ class LearningService:
             base = Path(current)
             dirs[:] = [name for name in dirs if not is_link_or_junction(base / name)]
             for name in names:
+                if name.casefold() == "job.json":
+                    continue
                 path = base / name
                 if len(entries) >= 2000:
                     break
@@ -116,6 +119,138 @@ class LearningService:
             return {"path": relative, "text": payload, "truncated": False, "size": size}
         return {"path": relative, "size": size, "preview": False,
                 "message": "Для этого типа файла предпросмотр недоступен."}
+
+    @staticmethod
+    def _job_brief(job: dict[str, Any] | None, *, current: bool | None = None) -> dict[str, Any] | None:
+        if not job:
+            return None
+        result = job.get("result") or {}
+        return {
+            "job_id": job.get("job_id"), "kind": job.get("kind"), "state": job.get("state"),
+            "phase": job.get("phase"), "created_at": job.get("created_at"),
+            "finished_at": job.get("finished_at"), "detail": job.get("detail"),
+            "ok": result.get("ok"), "stale": result.get("stale", False), "current": current,
+        }
+
+    def _check_is_current(self, job: dict[str, Any] | None, unit_id: str, track: str, attempt_id: str) -> bool:
+        if not job or job.get("state") != "passed":
+            return False
+        result = job.get("result") or {}
+        if result.get("stale"):
+            return False
+        unit = self.workspace.get_unit(unit_id)
+        if result.get("unit_version", unit.get("version", 1)) != unit.get("version", 1):
+            return False
+        task_id = str(result.get("task_id") or job.get("task_id") or "")
+        check = self.workspace.checks.get(task_id) or {}
+        if result.get("check_version", check.get("version", 1)) != check.get("version", 1):
+            return False
+        try:
+            folder = self.workspace.project_dir(unit_id, track, attempt_id)
+            fingerprint = self.workspace._source_fingerprint(folder, unit)
+        except LearningError:
+            return False
+        return job.get("input_fingerprint") == fingerprint
+
+    def _attempts(self, unit_id: str, track: str) -> dict[str, Any]:
+        unit = self.workspace.get_unit(unit_id)
+        if track not in unit["tracks"]:
+            raise LearningError(f"unit {unit_id} not in track {track}")
+        key = f"{track}:{unit_id}"
+        progress = self.workspace.load_progress()
+        active_id = (progress.get("active_attempts") or {}).get(key)
+        attempts = []
+        for index, attempt in enumerate((progress.get("attempts") or {}).get(key, []), start=1):
+            attempt_id = attempt.get("id")
+            latest = self.jobs.latest(unit_id=unit_id, track=track, attempt_id=attempt_id)
+            successful = self.jobs.latest(kind="check", state="passed", unit_id=unit_id,
+                                          track=track, attempt_id=attempt_id)
+            success_current = self._check_is_current(successful, unit_id, track, str(attempt_id))
+            attempts.append({
+                "id": attempt_id, "number": index, "created_at": attempt.get("created_at"),
+                "active": attempt_id == active_id, "branched_from": attempt.get("branched_from"),
+                "latest_job": self._job_brief(latest),
+                "latest_successful_check": self._job_brief(successful, current=success_current),
+            })
+        return {"unit_id": unit_id, "track": track, "active_attempt_id": active_id, "attempts": attempts}
+
+    def compare_jobs(self, job_id: str, selected_job_id: str) -> dict[str, Any]:
+        current = self.jobs.get(job_id)
+        selected = self.jobs.get(selected_job_id)
+        if current.get("kind") not in {"run", "check"} or selected.get("kind") not in {"run", "check"}:
+            raise LearningError("Сравнивать можно только результаты запуска или проверки")
+        if current.get("state") != "passed" or selected.get("state") != "passed":
+            raise LearningError("Оба задания должны завершиться успешно")
+        if current.get("unit_id") != selected.get("unit_id") or current.get("track") != selected.get("track"):
+            raise LearningError("Выберите задания одного урока и маршрута")
+        unit_id, track = str(current.get("unit_id") or ""), str(current.get("track") or "")
+        unit = self.workspace.get_unit(unit_id)
+        if track not in unit["tracks"]:
+            raise LearningError("Маршрут не соответствует выбранному уроку")
+        if current.get("attempt_id") == selected.get("attempt_id"):
+            raise LearningError("Выберите задание из другой попытки")
+        progress = self.workspace.load_progress()
+        registered = {
+            str(item.get("id"))
+            for item in (progress.get("attempts") or {}).get(f"{track}:{unit_id}", [])
+            if isinstance(item, dict) and item.get("id")
+        }
+        if current.get("attempt_id") not in registered or selected.get("attempt_id") not in registered:
+            raise LearningError("Попытка одного из заданий не зарегистрирована для этого урока")
+        result = compare_selected_metric_summaries(
+            {**current, "current_unit_version": unit.get("version", 1)}, selected,
+        )
+        return {
+            **result,
+            "unit_id": unit_id,
+            "track": track,
+            "current_job_id": current.get("job_id"),
+            "current_attempt_id": current.get("attempt_id"),
+        }
+
+    def comparison_options(self, job_id: str) -> dict[str, Any]:
+        current = self.jobs.get(job_id)
+        if current.get("state") != "passed" or current.get("kind") not in {"run", "check"}:
+            raise LearningError("Сначала выберите успешное задание с результатами")
+        unit_id, track = str(current.get("unit_id") or ""), str(current.get("track") or "")
+        unit = self.workspace.get_unit(unit_id)
+        if track not in unit["tracks"]:
+            raise LearningError("Маршрут не соответствует выбранному уроку")
+        progress = self.workspace.load_progress()
+        attempts = (progress.get("attempts") or {}).get(f"{track}:{unit_id}", [])
+        numbers = {str(item.get("id")): index for index, item in enumerate(attempts, start=1)
+                   if isinstance(item, dict) and item.get("id")}
+        if current.get("attempt_id") not in numbers:
+            raise LearningError("Попытка задания не зарегистрирована для этого урока")
+        options = []
+        for job in self.jobs.list_jobs(unit_id=unit_id, track=track, state="passed", limit=500):
+            attempt_id = job.get("attempt_id")
+            if (job.get("kind") not in {"run", "check"} or attempt_id == current.get("attempt_id")
+                    or attempt_id not in numbers or not job.get("metric_summaries")
+                    or isinstance(job.get("result"), dict) and job["result"].get("stale")):
+                continue
+            options.append({
+                "job_id": job.get("job_id"), "attempt_id": attempt_id,
+                "attempt_number": numbers[attempt_id], "created_at": job.get("created_at"),
+                "kind": job.get("kind"), "unit_version": job.get("unit_version", 1),
+            })
+        return {"unit_id": unit_id, "track": track, "jobs": options}
+
+    def _unit_view(self, unit_id: str, track: str) -> dict[str, Any]:
+        view = self.workspace.unit_view(unit_id, track)
+        key = f"{track}:{unit_id}"
+        attempt_id = (self.workspace.load_progress().get("active_attempts") or {}).get(key)
+        view["attempts"] = self._attempts(unit_id, track)["attempts"]
+        view["latest_job"] = self.jobs.latest(unit_id=unit_id, track=track, attempt_id=attempt_id)
+        successful = self.jobs.latest(
+            kind="check", state="passed", unit_id=unit_id, track=track, attempt_id=attempt_id,
+        )
+        view["latest_successful_check"] = self._job_brief(
+            successful, current=self._check_is_current(successful, unit_id, track, str(attempt_id)),
+        )
+        verification = (self.workspace.load_progress().get("verified_files") or {}).get(key) or {}
+        view["verified_result_id"] = verification.get("result_id")
+        return view
         self.expected_host = "127.0.0.1"
         self.origin = "http://127.0.0.1"
 
@@ -134,17 +269,22 @@ class LearningService:
                 return host in {self.server.expected_host, "localhost"}  # type: ignore[attr-defined]
 
             def _auth_ok(self, origin_required: bool = False) -> bool:
-                if not self._host_ok() or self.headers.get("X-ST-Token") != service.token:
-                    return False
+                return self._auth_error(origin_required) is None
+
+            def _auth_error(self, origin_required: bool = False) -> dict[str, str] | None:
+                if not self._host_ok():
+                    return {"code": "host_forbidden", "error": "Host заголовок не разрешён"}
+                if self.headers.get("X-ST-Token") != service.token:
+                    return {"code": "token_invalid", "error": "Токен учебной сессии недействителен"}
                 origin = self.headers.get("Origin")
                 if origin_required and origin:
                     request_host = (self.headers.get("Host") or "").casefold()
                     try:
                         if urlsplit(origin).netloc.casefold() != request_host:
-                            return False
+                            return {"code": "origin_forbidden", "error": "Origin заголовок не разрешён"}
                     except ValueError:
-                        return False
-                return True
+                        return {"code": "origin_forbidden", "error": "Origin заголовок не разрешён"}
+                return None
 
             def _send(self, status: int, content_type: str, body: str | bytes) -> None:
                 raw = body.encode("utf-8") if isinstance(body, str) else body
@@ -176,15 +316,18 @@ class LearningService:
                 return data if isinstance(data, dict) else {}
 
             def do_GET(self) -> None:  # noqa: N802
-                if not self._host_ok():
-                    self._send(403, "text/plain; charset=utf-8", "Forbidden")
-                    return
                 path = urlsplit(self.path).path
+                if not self._host_ok():
+                    if path.startswith("/api/"):
+                        self._json(403, {"code": "host_forbidden", "error": "Host заголовок не разрешён"})
+                    else:
+                        self._send(403, "text/plain; charset=utf-8", "Forbidden")
+                    return
                 if path == "/":
                     page = ui_resource("index.html").replace("__ST_TOKEN__", service.token)
                     self._send(200, "text/html; charset=utf-8", page)
                     return
-                if path in ("/app.js", "/styles.css"):
+                if path[1:] in UI_STATIC_FILES:
                     name = path[1:]
                     ctype = "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8"
                     self._send(200, ctype, ui_resource(name))
@@ -199,8 +342,12 @@ class LearningService:
                     ctype = mimetypes.guess_type(relative)[0] or "application/octet-stream"
                     self._send(200, ctype, payload)
                     return
-                if not path.startswith("/api/") or not self._auth_ok():
-                    self._json(403, {"error": "API forbidden"})
+                if not path.startswith("/api/"):
+                    self._json(404, {"error": "not found"})
+                    return
+                auth_error = self._auth_error()
+                if auth_error:
+                    self._json(403, auth_error)
                     return
                 query = parse_qs(urlsplit(self.path).query)
                 try:
@@ -215,7 +362,11 @@ class LearningService:
                     elif path == "/api/unit":
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
-                        self._json(200, service.workspace.unit_view(ident, track))
+                        self._json(200, service._unit_view(ident, track))
+                    elif path == "/api/attempts":
+                        ident = query.get("id", [""])[0]
+                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
+                        self._json(200, service._attempts(ident, track))
                     elif path == "/api/code":
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
@@ -225,9 +376,34 @@ class LearningService:
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, {"files": service.workspace.project_files(ident, track)})
+                    elif path == "/api/jobs/compare":
+                        current_id = query.get("job_id", [""])[0]
+                        selected_id = query.get("against", [""])[0]
+                        if not current_id or not selected_id:
+                            raise LearningError("Укажите job_id и against")
+                        self._json(200, service.compare_jobs(current_id, selected_id))
+                    elif path == "/api/jobs/comparison-options":
+                        current_id = query.get("job_id", [""])[0]
+                        if not current_id:
+                            raise LearningError("Укажите job_id")
+                        self._json(200, service.comparison_options(current_id))
                     elif path.startswith("/api/jobs/"):
                         job_id = path.rsplit("/", 1)[-1]
                         self._json(200, service.jobs.get(job_id))
+                    elif path == "/api/jobs":
+                        try:
+                            limit = int(query.get("limit", [100])[0])
+                        except ValueError as exc:
+                            raise LearningError("limit должен быть целым числом") from exc
+                        jobs = service.jobs.list_jobs(
+                            unit_id=query.get("unit_id", [None])[0],
+                            track=query.get("track", [None])[0],
+                            attempt_id=query.get("attempt_id", [None])[0],
+                            kind=query.get("kind", [None])[0],
+                            state=query.get("state", [None])[0],
+                            limit=limit,
+                        )
+                        self._json(200, {"jobs": jobs})
                     elif path.startswith("/api/results/") and path.endswith("/files"):
                         job_id = path.split("/")[3]
                         self._json(200, service._result_files(job_id))
@@ -257,6 +433,10 @@ class LearningService:
                                 "started_at": current.get("started_at"),
                                 "ts": time.time(),
                             })
+                    elif path == "/api/glossary":
+                        from smartrain.services.learn.catalog import load_glossary
+
+                        self._json(200, {"terms": load_glossary()})
                     elif path == "/api/status":
                         status = service.workspace.status()
                         status.update({"instance_id": service.instance_id, "ui_version": service.ui_version})
@@ -269,8 +449,9 @@ class LearningService:
                     self._json(500, {"error": str(exc)})
 
             def do_POST(self) -> None:  # noqa: N802
-                if not self._host_ok() or not self._auth_ok(origin_required=True):
-                    self._json(403, {"error": "API forbidden"})
+                auth_error = self._auth_error(origin_required=True)
+                if auth_error:
+                    self._json(403, auth_error)
                     return
                 path = urlsplit(self.path).path
                 body = self._read_json()
@@ -279,6 +460,9 @@ class LearningService:
                         self._json(202, {"status": "shutting_down", "instance_id": service.instance_id})
                         # BaseHTTPRequestHandler must finish its response before shutdown starts.
                         threading.Thread(target=service.shutdown_server, name="learn-shutdown", daemon=True).start()
+                        return
+                    if path == "/api/models/prepare":
+                        self._json(200, service.workspace.prepare_model(str(body.get("name") or "")))
                         return
                     if path == "/api/code/save":
                         result = service.workspace.save_code(
@@ -292,18 +476,30 @@ class LearningService:
                     elif path == "/api/workspace":
                         ident = body.get("id", "")
                         folder = service.workspace.create_project(ident, body.get("track"))
-                        self._json(200, {"path": str(folder), "unit": service.workspace.unit_view(ident, body.get("track"))})
+                        track = body.get("track") or service.workspace.load_progress()["track"]
+                        service.workspace.record_activity("unit_opened", track=track, unit_id=ident)
+                        self._json(200, {"path": str(folder), "unit": service._unit_view(ident, track)})
                     elif path == "/api/project/open":
                         self._json(200, service.workspace.open_project_folder(body.get("id", ""), body.get("track")))
                     elif path == "/api/new-attempt":
                         self._json(200, service.workspace.new_attempt(body.get("id", ""), body.get("track"),
                                                                       body.get("path"), body.get("content")))
+                    elif path == "/api/attempts/activate":
+                        try:
+                            result = service.jobs.activate_attempt(
+                                body.get("id", ""), body.get("track") or service.workspace.load_progress()["track"],
+                                body.get("attempt_id", ""),
+                            )
+                            result["unit"] = service._unit_view(result["unit_id"], result["track"])
+                            self._json(200, result)
+                        except LearningError as exc:
+                            self._json(409, {"error": str(exc)})
                     elif path == "/api/jobs":
                         try:
                             result = service.jobs.start(body.get("kind", "run"), body.get("id", ""),
                                                         body.get("track") or service.workspace.load_progress()["track"],
                                                         task_id=body.get("task_id"), device=body.get("device"),
-                                                        answers=body.get("answers"))
+                                                        answers=body.get("answers"), demo_id=body.get("demo_id"))
                             self._json(202, result)
                         except LearningError as exc:
                             self._json(409, {"error": str(exc)})
@@ -328,6 +524,9 @@ class LearningService:
                             "attempt_id": job.get("attempt_id"), "phase": job.get("phase"),
                         }
                         self._json(200, result)
+                    elif path == "/api/self-check":
+                        self._json(200, service.workspace.self_check(body.get("id", ""), body.get("track"),
+                                                                     body.get("answers")))
                     elif path == "/api/hint":
                         self._json(200, service.workspace.reveal_hint(body.get("id"), body.get("track")))
                     elif path == "/api/track":
@@ -365,6 +564,31 @@ class LearningService:
                 server.shutdown()
 
 
+# Every module the page loads must be listed: anything else under / is a 404.
+UI_STATIC_FILES = frozenset({
+    "app.js", "api.js", "assignment.js", "catalog.js", "dom.js", "editor.js", "lesson.js", "log.js",
+    "metrics.js", "quiz.js", "results.js", "service.js", "theme.js", "styles.css",
+})
+
+
+def warm_device_probe() -> threading.Thread:
+    """Resolve the training device once in the background while the page loads.
+
+    The probe imports torch (several seconds on Windows). Without warming, the learner's first
+    «Запустить» or «Проверить» waited for it before the job even started (U36)."""
+    def probe() -> None:
+        try:
+            from smartrain.services.learn.device_policy import resolve_learn_device
+
+            resolve_learn_device(None)
+        except Exception:  # noqa: BLE001 - a failed warm-up only means the first job resolves it itself
+            pass
+
+    thread = threading.Thread(target=probe, name="learn-device-probe", daemon=True)
+    thread.start()
+    return thread
+
+
 def start_learning_ui(
     workspace: LearningWorkspace,
     *,
@@ -375,6 +599,7 @@ def start_learning_ui(
     readiness_stream: TextIO | None = None,
 ) -> None:
     service = LearningService(workspace)
+    warm_device_probe()
     handler = service.handler()
     httpd = ThreadingHTTPServer((bind, port), handler)
     service.httpd = httpd

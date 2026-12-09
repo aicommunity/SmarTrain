@@ -21,6 +21,14 @@ jobs:
       - name: Run Phase 8 guardrails
         run: python "scripts/ci/check_phase8_guardrails.py"
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Learn UI JavaScript tests
+        run: node --test tests/js/*.test.mjs
+
       - name: Install package with dev dependencies
         run: pip install -e ".[dev]"
 

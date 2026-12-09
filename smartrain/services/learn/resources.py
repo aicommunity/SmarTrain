@@ -21,11 +21,14 @@ def course_resource_bytes(relative: str) -> bytes:
 
 
 def course_asset_bytes(relative: str) -> bytes:
-    """Read a packaged visual asset while rejecting absolute/traversal paths."""
+    """Read a public course illustration, never an arbitrary packaged resource."""
     normalized = relative.replace("\\", "/")
     requested = PurePosixPath(normalized)
     if requested.is_absolute() or not requested.parts or any(part in {"", ".", ".."} for part in requested.parts):
         raise ValueError("invalid course asset path")
+    if (len(requested.parts) < 2 or requested.parts[0] != "illustrations"
+            or requested.suffix.casefold() not in {".svg", ".png", ".jpg", ".jpeg", ".webp"}):
+        raise ValueError("only public illustration files can be served")
     root = course_root().resolve()
     path = root.joinpath(*requested.parts).resolve(strict=True)
     try:
