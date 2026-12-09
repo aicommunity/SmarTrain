@@ -13,7 +13,9 @@ def calculate_dataset_hash(dataset_path: str) -> str:
         raise ValueError(f"The specified path is not a folder: {dataset_path}")
     hasher = hashlib.md5()
     # Scan-generated provenance must not change the hash of the dataset itself.
-    ignored_files = {".DS_Store", "Thumbs.db", ".gitkeep", ".gitignore", "dataset_passport.json"}
+    ignored_files = {
+        ".DS_Store", "Thumbs.db", ".gitkeep", ".gitignore", "dataset_passport.json", "labels.cache",
+    }
     root_path = os.path.abspath(dataset_path)
     prefix_length = len(root_path) + 1
     items: list[tuple[str, str] | tuple[str, str, int]] = []

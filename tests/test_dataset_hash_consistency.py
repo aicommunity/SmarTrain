@@ -26,3 +26,18 @@ def test_runtime_and_scan_hashes_ignore_scan_generated_passport(tmp_path) -> Non
     passport.write_text('{"generated_at":"repeat scan","note":"metadata changed"}\n', encoding="utf-8")
     assert runtime_dataset_hash(str(dataset)) == before_runtime
     assert scan_dataset_hash(str(dataset)) == before_scan
+
+
+def test_runtime_and_scan_hashes_ignore_ultralytics_label_cache(tmp_path) -> None:
+    dataset = tmp_path / "dataset"
+    labels = dataset / "train" / "labels"
+    labels.mkdir(parents=True)
+    (labels / "frame.txt").write_text("0 0.5 0.5 0.2 0.2\n", encoding="utf-8")
+
+    before_runtime = runtime_dataset_hash(str(dataset))
+    before_scan = scan_dataset_hash(str(dataset))
+    assert before_runtime == before_scan
+
+    (labels / "labels.cache").write_bytes(b"Ultralytics generated cache")
+    assert runtime_dataset_hash(str(dataset)) == before_runtime
+    assert scan_dataset_hash(str(dataset)) == before_scan

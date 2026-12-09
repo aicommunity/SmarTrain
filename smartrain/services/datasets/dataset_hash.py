@@ -24,7 +24,9 @@ def calculate_dataset_hash(dataset_path):
     hasher = hashlib.md5()
     # The passport is provenance metadata written by scan itself. Including it
     # would make an untouched dataset appear modified on the next scan.
-    ignored_files = {".DS_Store", "Thumbs.db", ".gitkeep", ".gitignore", "dataset_passport.json"}
+    ignored_files = {
+        ".DS_Store", "Thumbs.db", ".gitkeep", ".gitignore", "dataset_passport.json", "labels.cache",
+    }
     dataset_path = os.path.abspath(dataset_path)
     dataset_path_len = len(dataset_path) + 1
     items = []
