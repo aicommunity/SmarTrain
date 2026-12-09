@@ -1,4 +1,6 @@
 def task_from_output(output_type: str) -> str | None:
-    """Map an output contract to classification, detection, or segmentation."""
-    # TODO: map class_scores, boxes, and pixel_masks to their vision task.
+    """Определите задачу зрения по требуемому формату ответа."""
+    # Оценки классов относятся ко всему кадру, boxes описывают рамки объектов,
+    # а pixel_masks задают форму объектов по пикселям.
+    # В текущей версии урок проходит в виде квиза; файл сохранён для истории.
     return None

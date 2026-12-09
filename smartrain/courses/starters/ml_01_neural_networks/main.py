@@ -1,4 +1,5 @@
 def predict_class(scores: list[float]) -> int:
-    """Return the index of the largest class score."""
-    # TODO: find the index whose value in scores is the largest.
+    """Верните ID класса с наибольшей оценкой модели."""
+    # Каждая позиция соответствует классу; сравнивайте сами оценки, не их сумму.
+    # В учебном квизе код не запускается: это сохранённый starter предыдущей версии.
     return 0

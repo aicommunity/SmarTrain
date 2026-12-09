@@ -84,14 +84,17 @@ names:                  # ID класса → название; индексы �
 Учебный валидатор `fix.py` делает то же, что делает загрузчик Ultralytics перед обучением, только понятными сообщениями:
 
 ```python
+# Читаем YAML-конфигурацию, затем безопасно разрешаем пути внутри каталога набора.
 config = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
 root = inside(yaml_path.parent, config["path"])        # корень набора
+# Для каждого split проверяем изображения и соседние текстовые метки.
 for split in ("train", "val", "test"):
     images = inside(root, config[split])               # каталог изображений
     labels = images.parent / "labels"                  # соседний labels/
     for image in images.glob("*.jpg"):
         label = labels / f"{image.stem}.txt"           # пара по имени
         for row in label.read_text().splitlines():
+            # Первый столбец — ID класса; остальные четыре числа задают рамку.
             class_id = int(row.split()[0])
             assert 0 <= class_id < len(config["names"])
 ```

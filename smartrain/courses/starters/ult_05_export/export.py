@@ -14,6 +14,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--imgsz", type=int, default=64)
 args = parser.parse_args()
 execution = configure_learn_execution()
+# Экспортируем только после подготовки тех же данных и checkpoint, что в других упражнениях.
 root = Path(__file__).resolve().parent
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
@@ -27,7 +28,7 @@ except ModuleNotFoundError as exc:
 
 from ultralytics import YOLO
 
-# A check copy starts without prior outputs and creates an isolated short checkpoint.
+# Чистая проверочная копия при необходимости создаёт собственные веса для экспорта.
 if not weights.is_file():
     model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
     model.train(
@@ -37,6 +38,7 @@ if not weights.is_file():
 if not weights.is_file():
     raise RuntimeError("Обучение не создало runs/detect/learn_train/weights/best.pt")
 
+# Фиксированный статический FP32 экспорт упрощает сравнение сырых выходов моделей.
 model = YOLO(str(weights))
 exported = model.export(
     format="onnx", imgsz=args.imgsz, dynamic=False, simplify=False,
@@ -46,7 +48,7 @@ onnx_path = Path(exported) if exported else weights.with_suffix(".onnx")
 if not onnx_path.is_file():
     raise FileNotFoundError(f"Ultralytics не создал ONNX: {onnx_path}")
 
-# The checker runs in a separate process and compares pre-NMS raw tensors.
+# Отдельный worker проверяет структуру ONNX и численную близость до NMS.
 report_path = root / "runs" / "detect" / "learn_export" / "parity_report.json"
 command = [
     sys.executable, "-m", "smartrain.services.learn.export_parity_worker",

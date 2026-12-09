@@ -17,6 +17,7 @@ IMAGE_SIZES = (64, 96)
 
 
 def run_st(root: Path, argv: list[str]) -> None:
+    # Каждая команда работает в workspace урока и наследует выбранный профиль исполнения.
     os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
     os.environ["SMART_TRAIN_FORCE_NON_INTERACTIVE"] = "1"
     cmd = [sys.executable, "-m", "smartrain", *argv]
@@ -26,14 +27,17 @@ def run_st(root: Path, argv: list[str]) -> None:
 
 def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int, device: str) -> dict[int, Path]:
     """Find successful learn_demo runs with real weights and recorded parameters."""
+    # Принимаем только подходящие успешные запуски с тем же датасетом и настройками.
     found: dict[int, list[tuple[str, Path]]] = {size: [] for size in IMAGE_SIZES}
     for metadata_path in (root / "runs").rglob("training_metadata.json"):
+        # Пропускаем незавершённые или повреждённые записи, не прерывая поиск остальных run.
         try:
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
         if not isinstance(metadata, dict):
             continue
+        # Сначала связываем run с успешным train и нужным хешем датасета.
         status = metadata.get("status") or {}
         training = status.get("training") if isinstance(status, dict) else {}
         training_info = metadata.get("training_info") or {}
@@ -50,6 +54,7 @@ def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int
             continue
         if size not in found or not any(metadata_path.parent.rglob("*.pt")):
             continue
+        # Metadata и args.yaml должны подтверждать одни и те же размер, эпохи и устройство.
         args_paths = [
             path for path in metadata_path.parent.rglob("args.yaml")
             if "tests" not in path.relative_to(metadata_path.parent).parts
@@ -73,6 +78,7 @@ def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int
                 or not isinstance(summary, dict) or summary.get("imgsz") != size
                 or summary_epochs != expected_epochs):
             continue
+        # При нескольких повторах выбираем самый поздний подходящий запуск.
         started = ((metadata.get("timestamps") or {}).get("training") or {}).get("start") or ""
         found[size].append((str(started), metadata_path.parent))
     return {size: sorted(runs, key=lambda item: item[0])[-1][1]
@@ -80,6 +86,7 @@ def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int
 
 
 root = Path(__file__).resolve().parent
+# Для анализа нужны два сравнимых run: меняется только размер изображения.
 execution = configure_learn_execution()
 os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
 deploy_workspace(str(root))
@@ -92,6 +99,7 @@ dataset_hash = calculate_dataset_hash(root / "datasets" / "learn_demo")
 device = execution["device"]
 expected_epochs = int(execution["epochs"])
 runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device)
+# Повторно используем валидные запуски; недостающие варианты реально обучаем через CLI.
 for image_size in IMAGE_SIZES:
     if image_size in runs_by_imgsz:
         continue
@@ -106,6 +114,7 @@ missing = [size for size in IMAGE_SIZES if size not in runs_by_imgsz]
 if missing:
     raise RuntimeError(f"Не найдены успешные run с размером входа: {missing}")
 report = root / "analytics" / "runs_summary.csv"
+# Таблица формируется штатной командой analyze из metadata и результатов обучения.
 report.parent.mkdir(parents=True, exist_ok=True)
 run_st(root, ["analyze", "export-table", "-o", str(report)])
 if not report.is_file() or report.stat().st_size == 0:

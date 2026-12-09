@@ -47,7 +47,9 @@
 ## Вызов и параметры
 
 ```python
+# Используем checkpoint конкретного запуска, а не базовые случайные веса.
 model = YOLO("runs/detect/learn_train/weights/best.pt")
+# predict возвращает отдельный объект результата для каждого обработанного кадра.
 results = model.predict(
     source="dataset/train/images",  # файл, папка, glob, видео, URL или номер камеры
     conf=0.25,                       # порог уверенности
@@ -57,6 +59,7 @@ results = model.predict(
     project="runs/detect", name="learn_predict",
 )
 for result in results:
+    # Класс, уверенность и координаты можно прочитать у каждой найденной рамки.
     for box in result.boxes:
         print(result.path, int(box.cls), float(box.conf), box.xyxy.tolist())
 ```

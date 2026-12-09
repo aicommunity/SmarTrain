@@ -20,6 +20,7 @@ def ensure_workspace(root: Path, dataset_name: str) -> None:
 
 
 def run_st(root: Path, argv: list[str]) -> None:
+    # Запускаем установленный CLI тем же интерпретатором, где открыт курс.
     os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
     os.environ["SMART_TRAIN_FORCE_NON_INTERACTIVE"] = "1"
     cmd = [sys.executable, "-m", "smartrain", *argv]
@@ -27,8 +28,9 @@ def run_st(root: Path, argv: list[str]) -> None:
     subprocess.check_call(cmd, cwd=str(root))
 
 root = Path(__file__).resolve().parent
-# scan читает layout workspace и записывает описание найденных датасетов.
+# Подготовка создаёт рабочие папки и индексируемый набор, если их ещё нет.
 ensure_workspace(root, DATASET_NAME)
+# scan читает layout workspace и записывает описание найденных датасетов.
 run_st(root, ["scan"])
 print(f"SCAN_DATASET={DATASET_NAME}")
 print("SCAN_OK")

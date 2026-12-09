@@ -35,12 +35,14 @@
 В README заполняется YAML-блок `experiment`. Числа ниже показывают форму записи, а не правильный ответ для любого запуска. Перенесите собственные значения из файлов результатов; если запуск был на CUDA, `epochs` может отличаться от CPU-профиля.
 
 ```yaml
+# Запишите относительный путь к своему run и фактический размер входа.
 experiment:
   run: runs/detect/capstone
   imgsz: 64
   epochs: 1
   weights: runs/detect/capstone/weights/best.pt
   metric:
+    # Укажите путь и строку-источник; value перепишите из этого источника.
     name: metrics/mAP50(B)
     source: runs/detect/capstone/results.csv:last
     value: 0.0

@@ -19,7 +19,9 @@ Ultralytics делает замену головы автоматически: �
 ```python
 from ultralytics import YOLO
 
+# Загружаем стартовые веса; Ultralytics подстроит голову под классы data.yaml.
 model = YOLO("yolo11n.pt")
+# Параметры обучения передаются явно, чтобы их можно было сопоставить с результатом.
 model.train(
     data="dataset/data.yaml",  # паспорт набора из прошлого урока
     epochs=1,                  # пример короткого CPU-профиля; Learn может выбрать 20 для CUDA

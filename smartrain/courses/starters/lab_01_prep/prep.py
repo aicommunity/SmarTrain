@@ -12,12 +12,14 @@ from PIL import Image, ImageDraw
 from smartrain.core.runtime.workspace_paths import deploy_workspace
 
 
+# Ученик меняет стратегию только для train; проверочные выборки должны остаться прежними.
 STRATEGY = "copy"  # ИЗМЕНИТЬ: для переноса задайте "oversample".
 DATASET_NAME = "prep_source"
 OUTPUT_NAME = "prep_demo"
 
 
 def _draw_sample(path: Path, class_id: int, index: int, *, split: str) -> None:
+    # Seed даёт повторяемые картинки: один и тот же пример всегда получает тот же фон.
     rng = random.Random(23_000 + index + class_id * 100 + (0 if split == "train" else 10_000))
     background = (rng.randrange(175, 235), rng.randrange(180, 230), rng.randrange(185, 240))
     image = Image.new("RGB", (128, 128), background)
@@ -41,6 +43,7 @@ def _draw_sample(path: Path, class_id: int, index: int, *, split: str) -> None:
 
 
 def prepare_source(root: Path) -> Path:
+    # Синтетический исходник специально перекошен, чтобы oversample было на чём показать.
     source = root / "raw_data" / DATASET_NAME
     if (source / "data.yaml").is_file():
         return source
@@ -68,6 +71,7 @@ def prepare_source(root: Path) -> Path:
                 f"{class_id} {box}\n", encoding="utf-8"
             )
 
+    # data.yaml связывает относительные каталоги изображений с двумя классами.
     data = {
         "path": source.resolve().as_posix(),
         "train": "train/images",
@@ -81,11 +85,13 @@ def prepare_source(root: Path) -> Path:
 
 
 root = Path(__file__).resolve().parent
+# CLI получает workspace через окружение, поэтому команды ниже работают локально.
 os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
 os.environ["SMART_TRAIN_FORCE_NON_INTERACTIVE"] = "1"
 deploy_workspace(str(root))
 prepare_source(root)
 
+# Сначала индексируем исходный набор, затем строим новый только из его train-части.
 for args in (
     ["scan"],
     [
@@ -99,6 +105,7 @@ for args in (
     subprocess.run(command, cwd=root, env=os.environ.copy(), check=True)
 
 result = root / "datasets" / OUTPUT_NAME / "data.yaml"
+# Проверяем итоговый контракт, а не только код возврата команды balance.
 if not result.is_file():
     raise RuntimeError(f"balance did not create {result.relative_to(root)}")
 print(f"PREP_OK strategy={STRATEGY}")

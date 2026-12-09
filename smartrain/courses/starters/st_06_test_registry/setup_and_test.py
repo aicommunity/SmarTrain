@@ -18,6 +18,7 @@ PROMOTE_TO_REGISTRY = False
 
 
 def run_st(root: Path, argv: list[str]) -> None:
+    # Используем команды продукта, чтобы тестирование и registry имели обычную семантику.
     os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
     os.environ["SMART_TRAIN_FORCE_NON_INTERACTIVE"] = "1"
     cmd = [sys.executable, "-m", "smartrain", *argv]
@@ -26,14 +27,17 @@ def run_st(root: Path, argv: list[str]) -> None:
 
 
 def successful_run_dirs(root: Path, dataset_hash: str, expected_epochs: int, device: str) -> list[Path]:
+    # Подбираем только успешные веса для текущего набора и профиля исполнения.
     result = []
     for metadata_path in (root / "runs").rglob("training_metadata.json"):
+        # Повреждённые или незавершённые запуски не подходят для тестирования.
         try:
             data = json.loads(metadata_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
         if not isinstance(data, dict):
             continue
+        # Оставляем только checkpoint, обученный на текущем наборе данных.
         status = data.get("status") or {}
         training = status.get("training") if isinstance(status, dict) else {}
         info = data.get("training_info") or {}
@@ -41,6 +45,7 @@ def successful_run_dirs(root: Path, dataset_hash: str, expected_epochs: int, dev
         if (not isinstance(training, dict) or training.get("success") is not True
                 or not isinstance(dataset, dict) or dataset.get("hash") != dataset_hash):
             continue
+        # Проверяем параметры Ultralytics: run должен соответствовать активному профилю.
         args_paths = [path for path in metadata_path.parent.rglob("args.yaml")
                       if path.is_file() and "tests" not in path.relative_to(metadata_path.parent).parts]
         if not args_paths:
@@ -68,6 +73,7 @@ def successful_run_dirs(root: Path, dataset_hash: str, expected_epochs: int, dev
 
 
 root = Path(__file__).resolve().parent
+# Удаляем только указатели, которые этот скрипт создаёт заново в текущей попытке.
 execution = configure_learn_execution()
 selection_path = root / "registry_selection.json"
 tested_run_path = root / "tested_run.json"
@@ -92,7 +98,9 @@ if not runs:
     raise RuntimeError("no successful training run with a model checkpoint is available for test")
 
 run_dir = runs[-1]
+# Отдельный test измеряет обобщение на отложенной выборке; это не метрики train/val.
 run_st(root, ["test", "--run", str(run_dir), "--formats", "pt", "-y"])
+# Успех требует непустой таблицы измерений, а не только нулевого кода выхода CLI.
 metrics = list(run_dir.rglob("test_metrics*.csv"))
 if not metrics or not any(path.stat().st_size > 0 for path in metrics):
     raise RuntimeError("test completed without non-empty test_metrics CSV")
@@ -101,6 +109,8 @@ tested_run_path.write_text(json.dumps({"run_id": tested_run}, indent=2) + "\n", 
 print("TEST_OK")
 
 if PROMOTE_TO_REGISTRY:
+    # В реестр добавляем только проверенный запуск, если он ещё не зарегистрирован.
+    # Манифест связывает доступную модель с тем run, для которого только что измерен test.
     matching_manifests = []
     for manifest_path in (root / "models").glob("*/model_manifest.json"):
         try:

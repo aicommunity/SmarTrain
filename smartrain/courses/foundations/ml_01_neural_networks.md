@@ -77,11 +77,14 @@
 from PIL import Image
 import numpy as np
 
+# Декодируем JPEG в RGB: на выходе массив с осями высота, ширина, канал.
 image = Image.open("dataset/train/images/train_0.jpg").convert("RGB")
 pixels = np.asarray(image)            # форма (128, 128, 3), числа 0..255
 print(pixels.shape, pixels[20, 40])  # координаты: строка 20, столбец 40 → [R G B]
 
+# Переставляем RGB в ожидаемый PyTorch порядок и нормализуем яркости.
 tensor = pixels.transpose(2, 0, 1) / 255.0   # каналы вперёд, масштаб 0..1
+# Ось batch добавляется даже для одного изображения.
 batch = tensor[None]                         # добавили ось пачки
 print(batch.shape)                           # (1, 3, 128, 128)
 ```

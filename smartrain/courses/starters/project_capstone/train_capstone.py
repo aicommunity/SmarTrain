@@ -9,12 +9,14 @@ from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution
 
 root = Path(__file__).resolve().parent
+# Профиль выбирает доступное устройство и согласованный бюджет короткого запуска.
 execution = configure_learn_execution()
+# Учебный датасет создаётся один раз; последующие запуски используют его же.
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 device = execution["device"]
 print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
 model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
-# Здесь задаются параметры финального эксперимента и папка с его результатом.
+# Обучение пишет параметры и checkpoint в отдельный каталог итогового эксперимента.
 model.train(
     data=str(ds / "data.yaml"),
     epochs=execution["epochs"],

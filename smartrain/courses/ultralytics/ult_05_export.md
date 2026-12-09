@@ -65,7 +65,9 @@ Ultralytics умеет запускать экспортированную мо�
 ```python
 import onnxruntime as ort
 
+# Создаём сессию ONNX и выбираем CPU-провайдер для воспроизводимой проверки.
 session = ort.InferenceSession("best.onnx", providers=["CPUExecutionProvider"])
+# Читаем имена и формы входа/выхода, чтобы проверить контракт модели.
 inp = session.get_inputs()[0]
 print(inp.name, inp.shape)          # images [1, 3, 64, 64]
 print(session.get_outputs()[0].shape)  # [1, 4 + число классов, число кандидатов]

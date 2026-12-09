@@ -13,6 +13,7 @@ from smartrain.services.learn.execution_profile import configure_learn_execution
 
 
 def finite_number(value, name: str) -> float:
+    # Нечисловые значения не превращаем в ноль: это скрыло бы ошибку метрики.
     number = float(value)
     if not math.isfinite(number):
         raise RuntimeError(f"Ultralytics вернул некорректное значение {name}={value!r}")
@@ -24,6 +25,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--imgsz", type=int, default=64)
 args = parser.parse_args()
 execution = configure_learn_execution()
+# Данные и checkpoint находятся в текущем проекте; устройство берётся из профиля Learn.
 root = Path(__file__).resolve().parent
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
@@ -31,7 +33,7 @@ device = execution["device"]
 print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
 from ultralytics import YOLO
 
-# A check copy starts without previous run outputs; prepare its own checkpoint when needed.
+# Проверочная копия не содержит старых результатов; при необходимости создаём свежий checkpoint.
 if not weights.is_file():
     model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
     model.train(
@@ -41,6 +43,7 @@ if not weights.is_file():
 if not weights.is_file():
     raise RuntimeError("Обучение не создало runs/detect/learn_train/weights/best.pt")
 
+# Сначала измеряем решение ученика на выбранном размере входа.
 model = YOLO(str(weights))
 results = model.val(
     data=str(ds / "data.yaml"), imgsz=args.imgsz, device=device,
@@ -55,6 +58,7 @@ metric_values = {
     "map50": finite_number(box.map50, "mAP50"),
     "map50_95": finite_number(box.map, "mAP50-95"),
 }
+# Ultralytics хранит метрики класса отдельно; связываем их индексы с именами модели.
 names = model.names if isinstance(model.names, dict) else dict(enumerate(model.names))
 class_metrics = []
 class_indexes = [int(value) for value in getattr(box, "ap_class_index", [])]
@@ -87,6 +91,7 @@ report = {
     "metrics": metric_values,
     "per_class": class_metrics,
 }
+# Повторяем оценку на том же split и размере для комплектного эталонного checkpoint.
 reference_path = reference_model_path()
 reference_model = YOLO(str(reference_path))
 reference_results = reference_model.val(
@@ -130,6 +135,7 @@ report["reference"] = {
     "result_dir": reference_run_dir.relative_to(root).as_posix(),
 }
 report_path = run_dir / "validation_report.json"
+# Сохраняем источник, параметры и метрики обеих моделей для панели результатов.
 report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 for metric, value in metric_values.items():
     print(f"VAL_{metric.upper()}={value:.6f}")
