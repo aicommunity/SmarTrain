@@ -93,12 +93,15 @@ class JobManager:
         for path in self._dir.glob("*.json"):
             try:
                 previous = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(previous, dict):
+                    continue
+                previous["job_id"] = path.stem
                 if previous.get("state") in {"queued", "running"}:
                     previous["state"] = "error"
                     previous["detail"] = "Сервис перезапустился во время задания. Запустите действие ещё раз."
                     previous["finished_at"] = time.time()
                     self._write(previous)
-                    self._jobs[path.stem] = previous
+                self._jobs[str(previous["job_id"])] = previous
             except (OSError, ValueError):
                 continue
 
@@ -270,12 +273,45 @@ class JobManager:
                     raise LearningError("Задание не найдено") from None
             return dict(self._jobs[job_id])
 
-    def latest(self, *, kind: str | None = None) -> dict[str, Any] | None:
+    def list_jobs(
+        self,
+        *,
+        kind: str | None = None,
+        unit_id: str | None = None,
+        track: str | None = None,
+        attempt_id: str | None = None,
+        state: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
         with self._lock:
-            matches = [job for job in self._jobs.values() if kind is None or job.get("kind") == kind]
-            if not matches:
-                return None
-            return dict(max(matches, key=lambda job: job.get("created_at", 0)))
+            matches = []
+            for job in self._jobs.values():
+                if kind is not None and job.get("kind") != kind:
+                    continue
+                if unit_id is not None and job.get("unit_id") != unit_id:
+                    continue
+                if track is not None and job.get("track") != track:
+                    continue
+                if attempt_id is not None and job.get("attempt_id") != attempt_id:
+                    continue
+                if state is not None and job.get("state") != state:
+                    continue
+                matches.append(job)
+            matches.sort(key=lambda job: job.get("created_at", 0), reverse=True)
+            return [dict(job) for job in matches[: max(1, min(int(limit), 500))]]
+
+    def latest(
+        self,
+        *,
+        kind: str | None = None,
+        unit_id: str | None = None,
+        track: str | None = None,
+        attempt_id: str | None = None,
+        state: str | None = None,
+    ) -> dict[str, Any] | None:
+        matches = self.list_jobs(kind=kind, unit_id=unit_id, track=track,
+                                 attempt_id=attempt_id, state=state, limit=1)
+        return matches[0] if matches else None
 
     def cancel(self, job_id: str) -> dict[str, Any]:
         with self._lock:

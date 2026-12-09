@@ -116,6 +116,18 @@ class LearningService:
             return {"path": relative, "text": payload, "truncated": False, "size": size}
         return {"path": relative, "size": size, "preview": False,
                 "message": "Для этого типа файла предпросмотр недоступен."}
+
+    def _unit_view(self, unit_id: str, track: str) -> dict[str, Any]:
+        view = self.workspace.unit_view(unit_id, track)
+        key = f"{track}:{unit_id}"
+        attempt_id = (self.workspace.load_progress().get("active_attempts") or {}).get(key)
+        view["latest_job"] = self.jobs.latest(unit_id=unit_id, track=track, attempt_id=attempt_id)
+        view["latest_successful_check"] = self.jobs.latest(
+            kind="check", state="passed", unit_id=unit_id, track=track, attempt_id=attempt_id,
+        )
+        verification = (self.workspace.load_progress().get("verified_files") or {}).get(key) or {}
+        view["verified_result_id"] = verification.get("result_id")
+        return view
         self.expected_host = "127.0.0.1"
         self.origin = "http://127.0.0.1"
 
@@ -215,7 +227,7 @@ class LearningService:
                     elif path == "/api/unit":
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
-                        self._json(200, service.workspace.unit_view(ident, track))
+                        self._json(200, service._unit_view(ident, track))
                     elif path == "/api/code":
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
@@ -228,6 +240,20 @@ class LearningService:
                     elif path.startswith("/api/jobs/"):
                         job_id = path.rsplit("/", 1)[-1]
                         self._json(200, service.jobs.get(job_id))
+                    elif path == "/api/jobs":
+                        try:
+                            limit = int(query.get("limit", [100])[0])
+                        except ValueError as exc:
+                            raise LearningError("limit должен быть целым числом") from exc
+                        jobs = service.jobs.list_jobs(
+                            unit_id=query.get("unit_id", [None])[0],
+                            track=query.get("track", [None])[0],
+                            attempt_id=query.get("attempt_id", [None])[0],
+                            kind=query.get("kind", [None])[0],
+                            state=query.get("state", [None])[0],
+                            limit=limit,
+                        )
+                        self._json(200, {"jobs": jobs})
                     elif path.startswith("/api/results/") and path.endswith("/files"):
                         job_id = path.split("/")[3]
                         self._json(200, service._result_files(job_id))
@@ -296,7 +322,8 @@ class LearningService:
                     elif path == "/api/workspace":
                         ident = body.get("id", "")
                         folder = service.workspace.create_project(ident, body.get("track"))
-                        self._json(200, {"path": str(folder), "unit": service.workspace.unit_view(ident, body.get("track"))})
+                        track = body.get("track") or service.workspace.load_progress()["track"]
+                        self._json(200, {"path": str(folder), "unit": service._unit_view(ident, track)})
                     elif path == "/api/project/open":
                         self._json(200, service.workspace.open_project_folder(body.get("id", ""), body.get("track")))
                     elif path == "/api/new-attempt":

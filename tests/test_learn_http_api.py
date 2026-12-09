@@ -1,6 +1,7 @@
 import json
 import threading
 from http.client import HTTPConnection
+from pathlib import Path
 
 import pytest
 
@@ -112,5 +113,27 @@ def test_http_catalog_and_auth(tmp_path) -> None:
         assert result["unit_id"] == "ml_01_neural_networks"
         assert result["track"] == "engineer"
         assert result["attempt_id"]
+        assert result["job_id"]
+        result_path = Path(result["result_path"])
+        assert result_path.name == result["job_id"] and result_path.parent.name == "results"
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request(
+            "GET", "/api/unit?id=ml_01_neural_networks&track=engineer",
+            headers={"Host": "127.0.0.1", "X-ST-Token": service.token},
+        )
+        unit = json.loads(conn.getresponse().read().decode("utf-8"))
+        assert unit["latest_job"]["job_id"] == result["job_id"]
+        assert unit["latest_successful_check"]["job_id"] == result["job_id"]
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request(
+            "GET", "/api/jobs?unit_id=ml_01_neural_networks&track=engineer&attempt_id="
+            + result["attempt_id"],
+            headers={"Host": "127.0.0.1", "X-ST-Token": service.token},
+        )
+        jobs = json.loads(conn.getresponse().read().decode("utf-8"))["jobs"]
+        assert len(jobs) == 1
+        assert jobs[0]["job_id"] == result["job_id"]
     finally:
         httpd.shutdown()

@@ -48,3 +48,34 @@ def test_job_manager_passes_its_job_id_to_the_check_result(tmp_path, monkeypatch
     assert result["state"] == "passed"
     assert received["job_id"] == started["job_id"]
     assert result["result"]["job_id"] == started["job_id"]
+
+
+def test_job_manager_restores_completed_history_and_filters_by_context(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    first = JobManager(workspace, RunSession(workspace.state_dir / "first.json"))
+    record = {
+        "job_id": "b" * 32, "kind": "check", "unit_id": "ult_03_val", "track": "operator",
+        "attempt_id": "operator:ult_03_val:attempt-1", "state": "passed", "created_at": 10,
+        "result": {"ok": True},
+    }
+    first._write(record)
+
+    restarted = JobManager(workspace, RunSession(workspace.state_dir / "second.json"))
+
+    assert restarted.latest(unit_id="ult_03_val", track="operator", state="passed") == record
+    assert restarted.latest(unit_id="ult_04_predict", track="operator") is None
+    assert restarted.list_jobs(track="operator", attempt_id=record["attempt_id"]) == [record]
+
+
+def test_job_manager_marks_interrupted_jobs_as_terminal_history(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    first = JobManager(workspace, RunSession(workspace.state_dir / "first.json"))
+    record = {"job_id": "c" * 32, "kind": "run", "unit_id": "ult_02_train", "track": "operator",
+              "state": "running", "created_at": 10, "result": None}
+    first._write(record)
+
+    restarted = JobManager(workspace, RunSession(workspace.state_dir / "second.json"))
+
+    restored = restarted.latest(unit_id="ult_02_train", track="operator")
+    assert restored["state"] == "error"
+    assert "перезапустился" in restored["detail"]
