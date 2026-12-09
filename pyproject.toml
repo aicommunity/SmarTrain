@@ -33,6 +33,7 @@ smartrain = [
     "courses/**/*.toml",
     "courses/**/*.md",
     "courses/**/*.py",
+    "courses/starters/**/*.json",
     "courses/**/*.svg",
     "courses/**/*.png",
     "courses/**/*.jpg",
