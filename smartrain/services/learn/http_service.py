@@ -327,7 +327,7 @@ class LearningService:
                     page = ui_resource("index.html").replace("__ST_TOKEN__", service.token)
                     self._send(200, "text/html; charset=utf-8", page)
                     return
-                if path in ("/app.js", "/api.js", "/editor.js", "/lesson.js", "/log.js", "/metrics.js", "/styles.css"):
+                if path[1:] in UI_STATIC_FILES:
                     name = path[1:]
                     ctype = "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8"
                     self._send(200, ctype, ui_resource(name))
@@ -561,6 +561,13 @@ class LearningService:
             server = self.httpd
             if server is not None:
                 server.shutdown()
+
+
+# Every module the page loads must be listed: anything else under / is a 404.
+UI_STATIC_FILES = frozenset({
+    "app.js", "api.js", "assignment.js", "catalog.js", "dom.js", "editor.js", "lesson.js", "log.js",
+    "metrics.js", "quiz.js", "results.js", "service.js", "theme.js", "styles.css",
+})
 
 
 def warm_device_probe() -> threading.Thread:

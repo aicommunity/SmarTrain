@@ -1,0 +1,46 @@
+name: learn-slow
+
+# Long Learn checks: tiny CPU trainings for every transfer task and the browser scenarios.
+# They take tens of minutes, so they run nightly and on demand instead of on every push.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 1 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  learn-slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install package with Learn test extras
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          pip install -e ".[dev,ui-test,learn-export]"
+          python -m playwright install --with-deps chromium
+
+      - name: Learn UI JavaScript tests
+        run: node --test tests/js/*.test.mjs
+
+      - name: Learn browser scenarios
+        run: python -m pytest -q -m learn_ui tests/test_learn_browser_smoke.py tests/test_learn_browser_scenarios.py
+
+      - name: Learn slow checks (transfer matrix, CPU training)
+        env:
+          SMART_TRAIN_LEARN_DEVICE: cpu
+        run: python -m pytest -q -m learn_slow tests/test_learn_slow_ult02.py tests/test_learn_transfer_regression.py

@@ -330,3 +330,23 @@ def test_http_cross_attempt_metric_comparison_is_explicit_and_checks_compatibili
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_every_ui_module_the_page_imports_is_served() -> None:
+    """A module missing from the static whitelist breaks the whole page with a 404 (E5)."""
+    import re
+
+    from smartrain.services.learn.http_service import UI_STATIC_FILES
+
+    ui_dir = Path(__file__).resolve().parents[1] / "smartrain" / "learn_ui"
+    pending, imported = ["app.js"], set()
+    while pending:
+        name = pending.pop()
+        if name in imported:
+            continue
+        imported.add(name)
+        source = (ui_dir / name).read_text(encoding="utf-8")
+        pending.extend(re.findall(r'import\s+(?:[^"\']+\s+from\s+)?["\']\./([\w.-]+\.js)["\']', source))
+    assert imported <= UI_STATIC_FILES, sorted(imported - UI_STATIC_FILES)
+    shipped = {path.name for path in ui_dir.iterdir() if path.suffix in {".js", ".css"}}
+    assert UI_STATIC_FILES == shipped, sorted(UI_STATIC_FILES ^ shipped)

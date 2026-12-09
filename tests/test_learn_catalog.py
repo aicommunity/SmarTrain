@@ -76,3 +76,16 @@ def test_transfer_parameter_checks_use_saved_student_values() -> None:
         if path is not None:
             assert contract.get("path") == path, check_id
         assert contract.get(field) == value, check_id
+
+
+def test_every_packaged_starter_belongs_to_a_lesson() -> None:
+    """Starter folders ship in the wheel; one no lesson uses is dead weight (E3)."""
+    from pathlib import Path
+
+    _data, units = load_catalog()
+    used = {unit["starter"] for unit in units.values() if unit.get("starter")}
+    starters = Path(__file__).resolve().parents[1] / "smartrain" / "courses" / "starters"
+    present = {f"starters/{path.name}" for path in starters.iterdir()
+               if path.is_dir() and path.name != "__pycache__"}
+    assert present - used == set()
+    assert used - present == set()
