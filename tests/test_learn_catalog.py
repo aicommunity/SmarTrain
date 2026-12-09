@@ -56,3 +56,23 @@ def test_capstone_self_check_and_experiment_report_contract_are_catalogued() -> 
     assert checks[unit["task"]]["version"] == 3
     assert any(condition["kind"] == "capstone_experiment_contract"
                for condition in checks[unit["task"]]["conditions"])
+
+
+def test_transfer_parameter_checks_use_saved_student_values() -> None:
+    checks = load_checks()
+    expected = {
+        "ult_02_train_transfer": ("yaml_path_equals", "runs/detect/learn_train/args.yaml", "expected", 96),
+        "ult_03_val_transfer": ("json_path_equals", "runs/detect/learn_val/validation_report.json", "expected", 96),
+        "ult_04_predict_transfer": ("prediction_comparison", None, "expected_selected_conf", 0.01),
+        "ult_05_export_transfer": ("onnx_parity_report", None, "imgsz", 96),
+        "st_04_train_cli_transfer": ("training_run_image_size", None, "expected", 96),
+    }
+    for check_id, (kind, path, field, value) in expected.items():
+        check = checks[check_id]
+        assert "script_args" not in check, check_id
+        contracts = [condition for condition in check.get("conditions", []) if condition.get("kind") == kind]
+        assert len(contracts) == 1, check_id
+        contract = contracts[0]
+        if path is not None:
+            assert contract.get("path") == path, check_id
+        assert contract.get(field) == value, check_id
