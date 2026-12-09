@@ -15,6 +15,13 @@ from smartrain.services.learn.workspace import LearningWorkspace
 pytestmark = pytest.mark.learn_ui
 
 
+def lesson_ready(page, timeout: int = 30000) -> None:
+    """Wait for the page's own readiness signal: lesson actions stay disabled until it is false (E11)."""
+    from playwright.sync_api import expect
+
+    expect(page.locator("#lesson")).to_have_attribute("aria-busy", "false", timeout=timeout)
+
+
 def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
     playwright_api = pytest.importorskip("playwright.sync_api", reason="install the ui-test extra")
     PlaywrightError = playwright_api.Error
@@ -50,6 +57,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             expect(page.locator('[data-id="ml_01_neural_networks"]')).to_have_class(re.compile("recommended"))
 
             page.locator('[data-id="ml_01_neural_networks"]').click()
+            lesson_ready(page)
             expect(page.locator("#quiz fieldset.quiz-question")).to_have_count(6)
             expect(page.locator("#quiz .quiz-stimulus-table")).to_have_count(3)
             assert page.locator("#quiz .quiz-stimulus img").evaluate_all(
@@ -90,6 +98,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             page.set_viewport_size({"width": 1440, "height": 1000})
 
             page.locator('[data-id="ult_01_dataset"]').click()
+            lesson_ready(page)
             expect(page.locator("#workbench")).to_be_visible()
             expect(page.locator("#file-select")).to_have_value("dataset/data.yaml")
             source = page.locator("#editor").input_value()
@@ -129,21 +138,26 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             expect(page.locator("#save-state")).to_have_text("Сохранено")
 
             page.locator('[data-id="ml_01_neural_networks"]').click()
+            lesson_ready(page)
             page.locator("#hints-card summary").click()
             page.locator("#btn-hint").click()
             expect(page.locator("#hint-count")).to_have_text("1 / 3")
             page.reload(wait_until="networkidle")
             page.locator('[data-id="ml_01_neural_networks"]').click()
+            lesson_ready(page)
             page.locator("#hints-card summary").click()
             expect(page.locator("#hint-count")).to_have_text("1 / 3")
             assert page.url.endswith("#/unit/ml_01_neural_networks")
             page.locator('[data-id="ml_02_vision_tasks"]').click()
+            lesson_ready(page)
             expect(page.locator("#unit-title")).to_have_text("Три задачи компьютерного зрения")
             page.go_back()
+            lesson_ready(page)
             expect(page.locator("#unit-title")).to_have_text("Как нейросеть видит изображение")
 
             page.locator('[data-id="ult_01_dataset"]').click()
-            expect(page.locator("#workbench")).to_be_visible()
+            lesson_ready(page)
+            expect(page.locator("#workbench")).to_be_visible(timeout=10000)
             page.locator("#editor").fill(page.locator("#editor").input_value() + "\n# browser draft")
             expect(page.locator("#save-state")).to_have_text("Есть изменения")
             disk_path = workspace.project_dir("ult_01_dataset", "operator") / "dataset" / "data.yaml"
@@ -154,7 +168,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             expect(page.locator("#conflict-panel")).to_be_visible()
             page.locator("#btn-branch-draft").click()
             expect(page.locator("#editor")).to_have_value(re.compile("browser draft"))
-            expect(page.locator("#feedback")).to_contain_text("Черновик сохранён")
+            expect(page.locator("#feedback")).to_contain_text("Черновик сохранён", timeout=10000)
             page.locator("#editor").focus()
             page.keyboard.press("Control+End")
             page.keyboard.press("Tab")

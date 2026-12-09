@@ -19,6 +19,8 @@ import { createEditorController } from "./editor.js";
   let catalogUnits = [], activeTrack = "operator", currentId = null, currentUnit = null, currentPath = "";
   let codeMeta = { sha256: "", editable: false, path: "" }, activeJob = null;
   let activeJobKind = null, activeJobState = null, actionPending = false;
+  // While a lesson opens, its controls belong to no lesson yet: actions wait until it is ready (E11).
+  let unitLoading = false, unitLoadingTimers = [];
   let loadSequence = 0, codeLoadSequence = 0, pollTimer = null, currentConflict = null, imageUrls = [];
   let skillNames = {}, lastProgress = null, lastLogText = null;
 
@@ -92,11 +94,24 @@ import { createEditorController } from "./editor.js";
     state.className = `save-state${value === "Есть изменения" ? " dirty" : value === "Сохранено" ? " saved" : ""}`;
   }
   function isJobBusy() { return actionPending || ["queued", "running"].includes(activeJobState); }
+  function setUnitLoading(loading) {
+    unitLoading = loading;
+    unitLoadingTimers.forEach(clearTimeout); unitLoadingTimers = [];
+    const note = $("unit-loading");
+    document.querySelector("#lesson").setAttribute("aria-busy", loading ? "true" : "false");
+    if (!loading) { note.hidden = true; note.textContent = ""; return; }
+    // A short delay keeps instant opens from flashing the indicator.
+    unitLoadingTimers.push(setTimeout(() => { note.textContent = "Готовим урок…"; note.hidden = false; }, 250));
+    unitLoadingTimers.push(setTimeout(() => {
+      note.textContent = "Готовим учебную папку и данные урока. Первое открытие урока может занять несколько секунд.";
+    }, 2000));
+  }
   function updateActionAvailability() {
-    const busy = isJobBusy();
+    const busy = isJobBusy() || unitLoading;
     $("btn-save").disabled = busy || !codeMeta.editable || !isDirty();
     ["btn-run", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
     ["btn-new-attempt", "btn-open-folder", "btn-open-editor"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden || !currentUnit || currentUnit.interaction === "quiz"; });
+    $("btn-self-check").disabled = unitLoading;
     $("btn-hint").disabled = busy || $("btn-hint").hidden || !currentUnit || currentUnit.hints_revealed >= currentUnit.hints_total;
     document.querySelectorAll("[data-demo-action]").forEach((button) => {
       button.disabled = busy || button.dataset.ready !== "true";
@@ -123,7 +138,7 @@ import { createEditorController } from "./editor.js";
     summary.className = `job-summary ${state}`;
   }
   async function withActionLock(action) {
-    if (isJobBusy()) return;
+    if (isJobBusy() || unitLoading) return;
     actionPending = true; updateActionAvailability();
     try { await action(); }
     finally { actionPending = false; updateActionAvailability(); }
@@ -283,7 +298,7 @@ import { createEditorController } from "./editor.js";
         const input = make("input"); input.type = "radio"; input.name = `self-${question.id}`; input.value = option.id;
         input.checked = Boolean(saved && saved.selected === option.id);
         input.addEventListener("change", () => {
-          $("btn-self-check").disabled = false;
+          $("btn-self-check").disabled = unitLoading;
           fieldset.classList.remove("is-missing");
           const missingCount = $("self-check-questions").querySelectorAll("fieldset.is-missing").length;
           if (missingCount) $("self-check-result").textContent = `Ответьте на все вопросы: осталось ${missingCount}.`;
@@ -297,7 +312,7 @@ import { createEditorController } from "./editor.js";
       list.append(fieldset);
     });
     if (data.last) showSelfCheckScore(data.last);
-    $("btn-self-check").disabled = false;
+    $("btn-self-check").disabled = unitLoading;
   }
   function showSelfCheckScore(result) {
     const target = $("self-check-result");
@@ -310,7 +325,7 @@ import { createEditorController } from "./editor.js";
         : `Верно ${result.correct} из ${result.total}. Перечитайте пояснения и разделы урока, на которые они ссылаются.`;
   }
   async function submitSelfCheck() {
-    if (!currentUnit || !currentUnit.self_check) return;
+    if (!currentUnit || !currentUnit.self_check || unitLoading) return;
     const answers = {};
     currentUnit.self_check.questions.forEach((question) => {
       const checked = document.querySelector(`input[name="self-${CSS.escape(question.id)}"]:checked`);
@@ -337,13 +352,14 @@ import { createEditorController } from "./editor.js";
       });
       showSelfCheckScore(result);
     } catch (error) { showError(error); }
-    finally { $("btn-self-check").disabled = false; }
+    finally { $("btn-self-check").disabled = unitLoading; }
   }
   function renderHints(unit) {
     const list = $("hints-list"); list.replaceChildren();
     (unit.hints || []).forEach((hint) => { const li = make("li"); window.LearnLesson.appendInline(li, hint, { glossary: {} }); list.append(li); });
     $("hint-count").textContent = `${unit.hints_revealed} / ${unit.hints_total}`;
-    $("btn-hint").disabled = unit.hints_revealed >= unit.hints_total;
+    // Availability (also while the lesson is still loading) is decided in one place.
+    updateActionAvailability();
     $("btn-hint").textContent = unit.hints_revealed >= unit.hints_total ? "Все подсказки показаны" : "Показать следующую подсказку";
     $("hints-card").hidden = !unit.hints_total;
   }
@@ -589,7 +605,8 @@ import { createEditorController } from "./editor.js";
     });
   }
   async function showSavedJob(jobId, expectedUnitSequence = null) {
-    if (isJobBusy() && jobId !== activeJob) {
+    // Only a running job blocks another result; a pending action (saving a draft) does not.
+    if (["queued", "running"].includes(activeJobState) && jobId !== activeJob) {
       setFeedback("Сначала завершите текущее задание. Его журнал и контекст остаются на панели результатов.");
       return;
     }
@@ -609,8 +626,7 @@ import { createEditorController } from "./editor.js";
       await api("/api/attempts/activate", { method: "POST", body: JSON.stringify({
         id: currentId, track: activeTrack, attempt_id: attemptId,
       }) });
-      await openUnit(currentId, activeTrack, { history: "none", focus: false });
-      setFeedback(`Текущая попытка изменена: ${attemptId}.`);
+      await openUnit(currentId, activeTrack, { history: "none", focus: false, feedback: `Текущая попытка изменена: ${attemptId}.` });
     });
   }
   function unitHash(id) { return `#/unit/${encodeURIComponent(id)}`; }
@@ -638,8 +654,17 @@ import { createEditorController } from "./editor.js";
     await showSavedJob(unit.latest_job.job_id, loadSequence);
   }
 
-  async function openUnit(id, track = activeTrack, { focusTask = false, history = "push", focus = true } = {}) {
+  async function openUnit(id, track = activeTrack, options = {}) {
     const sequence = ++loadSequence;
+    setUnitLoading(true); updateActionAvailability();
+    try {
+      await loadUnit(id, track, sequence, options);
+    } finally {
+      // Only the newest open may unlock the lesson; an older one was superseded.
+      if (sequence === loadSequence) { setUnitLoading(false); updateActionAvailability(); }
+    }
+  }
+  async function loadUnit(id, track, sequence, { focusTask = false, history = "push", focus = true, feedback = "" } = {}) {
     // Поздний ответ с кодом предыдущего урока не должен перерисовать новый редактор.
     ++codeLoadSequence;
     currentId = id; currentPath = ""; currentConflict = null; codeMeta = { editable: false, sha256: "", path: "" };
@@ -675,11 +700,12 @@ import { createEditorController } from "./editor.js";
     if (quiz) { editorController.setContent("", { editable: false }); codeMeta = { editable: false, sha256: "", path: "" }; }
     else await loadCode(null, sequence);
     if (sequence !== loadSequence) return;
-    setFeedback(unit.phase === "transfer" ? "Практика пройдена. Подтвердите навык на новом варианте." : "Начните с текущего задания.");
     await refreshCatalog();
     if (sequence !== loadSequence) return;
     await restoreUnitLatestJob(unit);
     if (sequence !== loadSequence) return;
+    // The message is set once, by the open that finished last: an action's own result wins over the default.
+    setFeedback(feedback || (unit.phase === "transfer" ? "Практика пройдена. Подтвердите навык на новом варианте." : "Начните с текущего задания."));
     setExternalStatus("");
     if (!$("welcome").hidden) { updateActionAvailability(); return; }
     if (focusTask) {
@@ -738,8 +764,17 @@ import { createEditorController } from "./editor.js";
       titleEl.setAttribute("tabindex", "-1"); titleEl.focus({ preventScroll: true });
       return;
     }
-    if (!await prepareAction()) return;
-    await openUnit(id, activeTrack, options);
+    // From the click on, the previous lesson's buttons must not act: saving its draft is still in progress.
+    const sequence = loadSequence;
+    setUnitLoading(true); updateActionAvailability();
+    let opened = false;
+    try {
+      if (!await prepareAction()) return;
+      opened = true;
+      await openUnit(id, activeTrack, options);
+    } finally {
+      if (!opened && sequence === loadSequence) { setUnitLoading(false); updateActionAvailability(); }
+    }
   }
   function quizAnswers() {
     const answers = {};
@@ -752,7 +787,7 @@ import { createEditorController } from "./editor.js";
 
   // ------------------------------------------------------------------ jobs
   async function startJob(kind, demoId = null) {
-    if (!currentId) return;
+    if (!currentId || unitLoading) return;
     if (kind === "check" && currentUnit && currentUnit.interaction === "quiz") {
       const questions = Array.from(quizEl.querySelectorAll("fieldset.quiz-question"));
       const missing = questions.filter((fieldset) => !fieldset.querySelector("input:checked"));
@@ -1135,8 +1170,8 @@ import { createEditorController } from "./editor.js";
   async function branchDraft() {
     if (!currentConflict) return;
     const result = await api("/api/new-attempt", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, path: currentPath, content: editor.value }) });
-    $("conflict-panel").hidden = true; currentConflict = null; await openUnit(currentId, activeTrack, { history: "none" });
-    setFeedback(`Черновик сохранён как новая попытка ${result.attempt_id}.`);
+    $("conflict-panel").hidden = true; currentConflict = null;
+    await openUnit(currentId, activeTrack, { history: "none", feedback: `Черновик сохранён как новая попытка ${result.attempt_id}.` });
   }
   function showError(error) {
     if (error && error.offline) return;
@@ -1209,9 +1244,13 @@ import { createEditorController } from "./editor.js";
   $("btn-stop").addEventListener("click", async () => { if (!activeJob || !["queued", "running"].includes(activeJobState)) return; $("btn-stop").disabled = true; try { const job = await api(`/api/jobs/${encodeURIComponent(activeJob)}/cancel`, { method: "POST", body: "{}" }); renderJob(job); } catch (error) { showError(error); } finally { updateActionAvailability(); } });
   $("btn-self-check").addEventListener("click", () => submitSelfCheck());
   $("btn-hint").addEventListener("click", async () => withActionLock(async () => {
+    const id = currentId, track = activeTrack, sequence = loadSequence;
     try { await saveCode({ allowConflict: true }); if (currentConflict) return;
-      await api("/api/hint", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) });
-      currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`); renderHints(currentUnit);
+      await api("/api/hint", { method: "POST", body: JSON.stringify({ id, track }) });
+      const unit = await api(`/api/unit?id=${encodeURIComponent(id)}&track=${encodeURIComponent(track)}`);
+      // The learner may have opened another lesson meanwhile: never draw its hints over the new one.
+      if (sequence !== loadSequence || id !== currentId) return;
+      currentUnit = unit; renderHints(currentUnit);
     } catch (error) { showError(error); }
   }));
   $("btn-open-folder").addEventListener("click", () => withActionLock(async () => {
@@ -1233,7 +1272,7 @@ import { createEditorController } from "./editor.js";
   }).catch((error) => { showError(error); setExternalStatus(error.message, "error"); }));
   $("btn-new-attempt").addEventListener("click", () => {
     if (!window.confirm("Начать новую попытку с чистого стартера? Текущие файлы останутся в папке прежней попытки.")) return;
-    withActionLock(async () => { if (await prepareAction()) { await api("/api/new-attempt", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) }); await openUnit(currentId, activeTrack, { history: "none" }); setFeedback("Начата новая попытка."); } }).catch(showError);
+    withActionLock(async () => { if (await prepareAction()) { await api("/api/new-attempt", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) }); await openUnit(currentId, activeTrack, { history: "none", feedback: "Начата новая попытка." }); } }).catch(showError);
   });
   $("btn-load-disk").addEventListener("click", () => withActionLock(chooseDiskVersion).catch(showError));
   $("btn-branch-draft").addEventListener("click", () => withActionLock(branchDraft).catch(showError));

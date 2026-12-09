@@ -563,6 +563,24 @@ class LearningService:
                 server.shutdown()
 
 
+def warm_device_probe() -> threading.Thread:
+    """Resolve the training device once in the background while the page loads.
+
+    The probe imports torch (several seconds on Windows). Without warming, the learner's first
+    «Запустить» or «Проверить» waited for it before the job even started (U36)."""
+    def probe() -> None:
+        try:
+            from smartrain.services.learn.device_policy import resolve_learn_device
+
+            resolve_learn_device(None)
+        except Exception:  # noqa: BLE001 - a failed warm-up only means the first job resolves it itself
+            pass
+
+    thread = threading.Thread(target=probe, name="learn-device-probe", daemon=True)
+    thread.start()
+    return thread
+
+
 def start_learning_ui(
     workspace: LearningWorkspace,
     *,
@@ -573,6 +591,7 @@ def start_learning_ui(
     readiness_stream: TextIO | None = None,
 ) -> None:
     service = LearningService(workspace)
+    warm_device_probe()
     handler = service.handler()
     httpd = ThreadingHTTPServer((bind, port), handler)
     service.httpd = httpd
