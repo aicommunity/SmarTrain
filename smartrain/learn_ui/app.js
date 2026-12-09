@@ -605,7 +605,8 @@
     localStorage.removeItem("smartrain-learn-active-job");
     imageUrls.forEach((url) => URL.revokeObjectURL(url)); imageUrls = [];
     $("job-state").textContent = "Нет задания";
-    $("job-context").textContent = ""; $("job-meta").textContent = "";
+    $("job-display-context").textContent = ""; $("job-context").textContent = ""; $("job-meta").textContent = "";
+    $("job-technical").open = false; $("job-technical").dataset.jobId = "";
     $("log").textContent = ""; $("job-diagnosis").replaceChildren(); $("job-diagnosis").hidden = true;
     $("file-list").replaceChildren(); $("image-list").replaceChildren();
     $("file-preview").replaceChildren(); $("metric-summary").replaceChildren();
@@ -909,6 +910,8 @@
 
   function renderJob(job) {
     const previousState = activeJobState;
+    if ($("job-technical").dataset.jobId !== job.job_id) $("job-technical").open = false;
+    $("job-technical").dataset.jobId = job.job_id || "";
     activeJobKind = job.kind; activeJobState = job.state;
     const stateNames = { queued: "В очереди", running: "Выполняется", passed: "Успешно", failed: "Не пройдено", error: "Ошибка", timeout: "Превышено время", cancelled: "Остановлено", skipped: "Пропущено" };
     const stateLabel = job.state === "passed"
@@ -916,6 +919,14 @@
       : stateNames[job.state] || job.state;
     const phaseSuffix = job.phase === "transfer" ? " · новый вариант" : job.phase === "practice" ? " · практика" : "";
     $("job-state").textContent = `${stateLabel}${phaseSuffix}`;
+    const unitTitle = catalogUnits.find((unit) => unit.id === job.unit_id)?.title || job.unit_id || "Урок";
+    const attempts = lastProgress && lastProgress.attempts && lastProgress.attempts[`${job.track}:${job.unit_id}`] || [];
+    const attemptIndex = attempts.findIndex((attempt) => attempt.id === job.attempt_id);
+    const attemptMatch = /:attempt-(\d+)$/.exec(job.attempt_id || "");
+    const attemptNumber = attemptIndex >= 0 ? attemptIndex + 1 : attemptMatch ? Number(attemptMatch[1]) : null;
+    const created = Number(job.created_at || 0);
+    const createdLabel = created ? new Date(created * 1000).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short" }) : "время неизвестно";
+    $("job-display-context").textContent = `Урок «${unitTitle}» · ${attemptNumber ? `попытка ${attemptNumber}` : "попытка не определена"} · ${createdLabel}`;
     $("job-context").textContent = [job.unit_id, job.track, job.attempt_id, job.job_id].filter(Boolean).join(" · ");
     const started = Number(job.started_at || job.created_at || 0), finished = Number(job.finished_at || Date.now() / 1000);
     const seconds = started ? Math.max(0, Math.round(finished - started)) : null;

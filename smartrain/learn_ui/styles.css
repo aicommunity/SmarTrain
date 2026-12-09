@@ -235,6 +235,11 @@ main:focus{outline:none}
 .log{min-height:100px;max-height:400px;margin:.4rem 0;padding:.8rem;overflow:auto;border-radius:.45rem;color:var(--log-ink);background:var(--log-bg);white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 Consolas,monospace}
 .log .ln-err{color:#ff9d93;font-weight:600}.log .ln-warn{color:#f3d27c}.log .ln-ok{color:#8fe0b8;font-weight:700}
 .job-meta{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+.job-display-context{margin:.65rem 0 .25rem;color:var(--ink-soft);font-weight:650}
+.job-technical{margin:.2rem 0 .55rem;color:var(--muted);font-size:.78rem}
+.job-technical>summary{width:max-content;max-width:100%;cursor:pointer}
+.job-technical[open]>summary{margin-bottom:.3rem}
+.job-technical p{margin:.25rem 0;overflow-wrap:anywhere}
 .artifact-list{list-style:none;padding:0}
 .artifact-list li{display:flex;justify-content:space-between;gap:.8rem;padding:.55rem .3rem;border-bottom:1px solid var(--line)}
 .artifact-list button{padding:.35rem .55rem;font-size:.82rem}

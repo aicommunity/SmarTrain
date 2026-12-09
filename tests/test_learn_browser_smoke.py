@@ -303,6 +303,10 @@ def test_browser_can_view_and_activate_registered_attempts(tmp_path) -> None:
 
             first = page.locator(".attempt-entry").filter(has_text="1.")
             first.get_by_role("button", name="Посмотреть результат").click()
+            expect(page.locator("#job-display-context")).to_contain_text("Индексация датасетов: scan")
+            expect(page.locator("#job-display-context")).to_contain_text("попытка 1")
+            expect(page.locator("#job-technical")).not_to_have_attribute("open", "")
+            page.locator("#job-technical summary").click()
             expect(page.locator("#job-context")).to_contain_text(job_id)
             expect(page.locator("#log")).to_contain_text("HISTORICAL RUN OUTPUT")
             assert workspace.load_progress()["active_attempts"]["operator:st_02_scan"] == active_attempt
