@@ -262,11 +262,11 @@ success = "Повторное обучение с другим imgsz прошл�
 
 [[checks]]
 id = "ult_03_val_practice"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
-expect_files = ["runs/detect/learn_val/validation_report.json"]
+expect_files = ["runs/detect/learn_val/validation_report.json", "runs/detect/learn_val/BoxPR_curve.png", "runs/detect/learn_reference_val/BoxPR_curve.png"]
 conditions = [
   { kind = "json_path_equals", path = "runs/detect/learn_val/validation_report.json", json_path = "imgsz", expected = 64 },
   { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.precision", minimum = 0.0, maximum = 1.0 },
@@ -274,17 +274,18 @@ conditions = [
   { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50", minimum = 0.0, maximum = 1.0 },
   { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50_95", minimum = 0.0, maximum = 1.0 },
   { kind = "json_list_length_gte", path = "runs/detect/learn_val/validation_report.json", json_path = "per_class", minimum = 2 },
+  { kind = "reference_model_comparison", script = "val.py", expected_imgsz = 64 },
   { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
 ]
 success = "Валидация сформировала четыре конечные метрики и результаты по классам."
 
 [[checks]]
 id = "ult_03_val_transfer"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
-expect_files = ["runs/detect/learn_val/validation_report.json"]
+expect_files = ["runs/detect/learn_val/validation_report.json", "runs/detect/learn_val/BoxPR_curve.png", "runs/detect/learn_reference_val/BoxPR_curve.png"]
 conditions = [
   { kind = "json_path_equals", path = "runs/detect/learn_val/validation_report.json", json_path = "imgsz", expected = 96 },
   { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.precision", minimum = 0.0, maximum = 1.0 },
@@ -292,35 +293,36 @@ conditions = [
   { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50", minimum = 0.0, maximum = 1.0 },
   { kind = "json_number_between", path = "runs/detect/learn_val/validation_report.json", json_path = "metrics.map50_95", minimum = 0.0, maximum = 1.0 },
   { kind = "json_list_length_gte", path = "runs/detect/learn_val/validation_report.json", json_path = "per_class", minimum = 2 },
+  { kind = "reference_model_comparison", script = "val.py", expected_imgsz = 96 },
   { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
 ]
 success = "Валидация с изменённым imgsz сформировала четыре конечные метрики и результаты по классам."
 
 [[checks]]
 id = "ult_04_predict_practice"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
-expect_files = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"]
+expect_files = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_reference/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"]
 conditions = [
   { kind = "prediction_comparison", script = "predict.py", expected_selected_conf = 0.25 },
   { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
 ]
-success = "Два predict-прогона на test-кадрах сохранены и сопоставлены."
+success = "Три predict-прогона на общих test-кадрах сохранены и сопоставлены."
 
 [[checks]]
 id = "ult_04_predict_transfer"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
-expect_files = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"]
+expect_files = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_reference/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"]
 conditions = [
   { kind = "prediction_comparison", script = "predict.py", expected_selected_conf = 0.01 },
   { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
 ]
-success = "Predict с изменённым conf сравнил те же test-кадры и checkpoint."
+success = "Predict с изменённым conf сравнил ученическую и эталонную модели на тех же test-кадрах."
 
 [[checks]]
 id = "ult_05_export_practice"

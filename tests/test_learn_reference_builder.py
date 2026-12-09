@@ -54,6 +54,8 @@ def test_ultralytics_test_metrics_are_named_by_class() -> None:
 
 
 def test_packaged_reference_checkpoint_has_matching_provenance_and_license() -> None:
+    from smartrain.core.training.course_reference_model import reference_model_path
+
     asset_root = Path(__file__).parents[1] / "smartrain" / "courses" / "assets" / "learn_reference"
     checkpoint = asset_root / "checkpoint" / "smartrain-learn-reference.pt"
     manifest = json.loads((asset_root / "reference-manifest.json").read_text(encoding="utf-8"))
@@ -66,3 +68,4 @@ def test_packaged_reference_checkpoint_has_matching_provenance_and_license() -> 
     assert all(value["ap50"] >= 0.40 for value in manifest["test_metrics"]["classes"].values())
     assert (asset_root / "notices" / "AGPL-3.0-Ultralytics.txt").is_file()
     assert (asset_root / "examples" / "test_0_prediction.jpg").is_file()
+    assert reference_model_path() == checkpoint.resolve()

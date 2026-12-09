@@ -127,19 +127,19 @@ id = "ult_03_val"
 title = "Валидация и метрики"
 category = "ultralytics"
 duration_minutes = 35
-objective = "Понять, как IoU, TP/FP/FN, precision, recall и mAP получаются из предсказаний, и запустить model.val."
+objective = "Понять метрики детекции, запустить model.val и сравнить учебный checkpoint с закреплённым эталоном на одном split."
 tracks = ["operator", "engineer"]
 source = "ultralytics/ult_03_val.md"
 starter = "starters/ult_03_val"
 task = "ult_03_val_practice"
 transfer_task = "ult_03_val_transfer"
-transfer_prompt = "Запустите валидацию с --imgsz 96 и объясните, почему метрика изменилась без переобучения."
+transfer_prompt = "Измените default у --imgsz в val.py с 64 на 96, сохраните и запустите снова. Сравните обе модели на том же val split."
 skills = ["ult_val"]
 operator_intro = "Прогоните валидацию на только что обученных весах."
 engineer_intro = "Снимите map50 (или 0.0) из объекта results."
 self_check = "ult_03_val_self"
-version = 5
-project = { interaction = "code", default_file = "val.py", editable_files = ["val.py"], run = { kind = "python", target = "val.py" }, artifact_patterns = ["runs/detect/**/*.csv", "runs/detect/learn_val/validation_report.json"], first_step = "Запустите оценивание модели и разберите выведенную метрику.", result_location = "Метрика и таблицы появятся во вкладке «Метрики».", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+version = 6
+project = { interaction = "code", default_file = "val.py", editable_files = ["val.py"], run = { kind = "python", target = "val.py" }, artifact_patterns = ["runs/detect/**/*.csv", "runs/detect/learn_val/validation_report.json", "runs/detect/learn_reference_val/*.png", "runs/detect/learn_reference_val/*.jpg"], first_step = "Запустите оценивание ученической и упакованной эталонной модели на одном val-наборе.", result_location = "Четыре метрики и результаты по классам обеих моделей появятся в validation_report.json.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "ult_04_predict"
@@ -152,13 +152,13 @@ source = "ultralytics/ult_04_predict.md"
 starter = "starters/ult_04_predict"
 task = "ult_04_predict_practice"
 transfer_task = "ult_04_predict_transfer"
-transfer_prompt = "Повторите predict с conf=0.01."
+transfer_prompt = "Измените default у --conf в predict.py с 0.25 на 0.01, сохраните и запустите снова. Сравните учебную и эталонную модели на тех же test-кадрах."
 skills = ["ult_predict"]
 operator_intro = "Запустите predict.py на картинках датасета."
 engineer_intro = "Настройте conf и project/name для сохранения."
 self_check = "ult_04_predict_self"
-version = 5
-project = { interaction = "code", default_file = "predict.py", editable_files = ["predict.py"], run = { kind = "python", target = "predict.py" }, artifact_patterns = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"], first_step = "Выберите conf и запустите predict на test-изображениях.", result_location = "Два набора изображений и prediction_report.json появятся среди результатов.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+version = 6
+project = { interaction = "code", default_file = "predict.py", editable_files = ["predict.py"], run = { kind = "python", target = "predict.py" }, artifact_patterns = ["runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_reference/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"], first_step = "Сравните предсказания ученической и эталонной моделей на тех же test-кадрах.", result_location = "Три набора изображений и prediction_report.json появятся среди результатов.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "ult_05_export"

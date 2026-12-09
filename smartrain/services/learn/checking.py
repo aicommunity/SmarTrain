@@ -704,6 +704,28 @@ def _knob_runs_contract(check: dict[str, Any], project: Path, run_context: dict[
 _NUMBER = r"\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
 
 
+def _loads_packaged_reference_model(tree: ast.AST) -> bool:
+    reference_paths: set[str] = set()
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Name) and node.value.func.id == "reference_model_path"
+                and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)):
+            reference_paths.add(node.targets[0].id)
+    for node in ast.walk(tree):
+        if (not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Call)
+                or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name)
+                or node.targets[0].id != "reference_model"
+                or not isinstance(node.value.func, ast.Name) or node.value.func.id != "YOLO"
+                or not node.value.args):
+            continue
+        source = node.value.args[0]
+        if (isinstance(source, ast.Call) and isinstance(source.func, ast.Name) and source.func.id == "str"
+                and len(source.args) == 1 and isinstance(source.args[0], ast.Name)
+                and source.args[0].id in reference_paths):
+            return True
+    return False
+
+
 def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any]) -> tuple[bool, str]:
     kind = check["kind"]
     if kind == "learn_execution_profile_contract":
@@ -770,6 +792,106 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             return False, f"{dotted} должен быть списком"
         ok = len(value) >= minimum
         return ok, f"{dotted}: найдено {len(value)}, требуется не менее {minimum}"
+    if kind == "reference_model_comparison":
+        report_rel = str(check.get("report") or "runs/detect/learn_val/validation_report.json")
+        payload = _read_json(_safe_project_file(project, report_rel))
+        current = payload.get("metrics")
+        reference = payload.get("reference")
+        if not isinstance(current, dict) or not isinstance(reference, dict):
+            return False, f"{report_rel}: отсутствует сравнение ученической и эталонной модели"
+        expected_imgsz = int(check.get("expected_imgsz", payload.get("imgsz", -1)))
+        if payload.get("imgsz") != expected_imgsz or reference.get("imgsz") != expected_imgsz:
+            return False, f"Сравнение должно использовать одинаковый imgsz={expected_imgsz}"
+        try:
+            from smartrain.core.training.course_reference_model import reference_model_path
+
+            reference_path = reference_model_path()
+            expected_hash = hashlib.sha256(reference_path.read_bytes()).hexdigest()
+        except (OSError, ValueError) as exc:
+            return False, f"Не удалось проверить эталонный checkpoint из пакета: {exc}"
+        if reference.get("checkpoint_sha256") != expected_hash:
+            return False, "SHA-256 эталонного checkpoint в отчёте не совпадает с packaged моделью курса"
+        current_classes = payload.get("per_class")
+        reference_classes = reference.get("per_class")
+        if not isinstance(current_classes, list) or not isinstance(reference_classes, list):
+            return False, "В отчёте нужны таблицы метрик по классам для обеих моделей"
+        if len(current_classes) != 2 or len(reference_classes) != 2:
+            return False, "Для каждой модели ожидаются ровно две строки метрик: helmet и vest"
+        current_names = {str(row.get("name")) for row in current_classes if isinstance(row, dict)}
+        reference_names = {str(row.get("name")) for row in reference_classes if isinstance(row, dict)}
+        if current_names != {"helmet", "vest"} or reference_names != current_names:
+            return False, "Сравнение должно содержать одинаковые классы helmet и vest"
+        expected_dirs = ("runs/detect/learn_val", "runs/detect/learn_reference_val")
+        reported_dirs = (payload.get("result_dir"), reference.get("result_dir"))
+        if reported_dirs != expected_dirs:
+            return False, "Отчёт должен ссылаться на свежие каталоги результатов обеих val-проверок"
+        for directory in expected_dirs:
+            result_dir = _safe_project_file(project, directory)
+            if not result_dir.is_dir() or not (result_dir / "BoxPR_curve.png").is_file():
+                return False, f"{directory}: не найден свежий график Precision–Recall этой оценки"
+        metric_names = ("precision", "recall", "map50", "map50_95")
+        for label, metrics in (("ученическая", current), ("эталонная", reference.get("metrics"))):
+            if not isinstance(metrics, dict):
+                return False, f"В отчёте отсутствуют метрики {label} модели"
+            for name in metric_names:
+                try:
+                    value = float(metrics[name])
+                except (KeyError, TypeError, ValueError):
+                    return False, f"В отчёте нет числовой метрики {label} модели {name}"
+                if not math.isfinite(value) or not 0 <= value <= 1:
+                    return False, f"Метрика {label} модели {name} должна быть конечной и в диапазоне 0..1"
+        for label, rows in (("ученическая", current_classes), ("эталонная", reference_classes)):
+            for row in rows:
+                if not isinstance(row, dict):
+                    return False, f"Таблица метрик {label} модели содержит некорректную строку"
+                for name in metric_names:
+                    try:
+                        value = float(row[name])
+                    except (KeyError, TypeError, ValueError):
+                        return False, f"Нет числовой метрики {label} модели для класса {row.get('name')!r}: {name}"
+                    if not math.isfinite(value) or not 0 <= value <= 1:
+                        return False, f"Метрика {label} модели для класса {row.get('name')!r}: {name} должна быть в диапазоне 0..1"
+        script_rel = str(check.get("script") or "val.py")
+        try:
+            tree = ast.parse(_safe_project_file(project, script_rel).read_text(encoding="utf-8"), filename=script_rel)
+        except (OSError, SyntaxError) as exc:
+            return False, f"Не удалось проверить скрипт сравнения {script_rel}: {exc}"
+        resolves_reference = _loads_packaged_reference_model(tree)
+        evaluates_reference = any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "val"
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "reference_model"
+            for node in ast.walk(tree)
+        )
+        imgsz_default = None
+        val_inputs: dict[str, tuple[str, str]] = {}
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "add_argument" and node.args):
+                try:
+                    if ast.literal_eval(node.args[0]) == "--imgsz":
+                        default = next((kw.value for kw in node.keywords if kw.arg == "default"), None)
+                        if default is not None:
+                            imgsz_default = int(ast.literal_eval(default))
+                except (ValueError, TypeError):
+                    pass
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "val" and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id in {"model", "reference_model"}):
+                keywords = {kw.arg: kw.value for kw in node.keywords}
+                image_size = keywords.get("imgsz")
+                data = keywords.get("data")
+                device = keywords.get("device")
+                if (isinstance(image_size, ast.Attribute) and isinstance(image_size.value, ast.Name)
+                        and image_size.value.id == "args" and image_size.attr == "imgsz"
+                        and data is not None and device is not None):
+                    val_inputs[node.func.value.id] = (ast.dump(data), ast.dump(device))
+        if imgsz_default != expected_imgsz:
+            return False, f"{script_rel}: default --imgsz должен быть {expected_imgsz}, получен {imgsz_default!r}"
+        if not resolves_reference or not evaluates_reference or "model" not in val_inputs:
+            return False, f"{script_rel} должен загружать обе модели и выполнить model.val для ученической и эталонной"
+        if val_inputs.get("model") != val_inputs.get("reference_model"):
+            return False, "Обе модели должны оцениваться с одинаковыми data и device и использовать args.imgsz"
+        return True, f"Две модели сверены на одном val-наборе при imgsz={expected_imgsz}; SHA эталона подтверждён"
     if kind == "prediction_comparison":
         report_rel = str(check.get("report") or "runs/detect/learn_predict_comparison/prediction_report.json")
         report_path = _safe_project_file(project, report_rel)
@@ -777,6 +899,9 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         try:
             baseline = payload["baseline"]
             selected = payload["selected"]
+            reference = payload["reference"]
+            if not all(isinstance(item, dict) for item in (baseline, selected, reference)):
+                return False, "prediction_report.json должен содержать объект для baseline, selected и reference"
             expected_conf = float(check["expected_selected_conf"])
             baseline_conf = float(baseline["conf"])
             selected_conf = float(selected["conf"])
@@ -787,19 +912,32 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                 return False, "сравнение должно снижать или сохранять conf относительно 0.25"
             if baseline.get("imgsz") != selected.get("imgsz"):
                 return False, "для сравнения нужны одинаковые imgsz"
-            if baseline.get("frames") != selected.get("frames"):
-                first = baseline.get("frames") or []
-                second = selected.get("frames") or []
-                if [row.get("name") for row in first] != [row.get("name") for row in second]:
-                    return False, "два прогона использовали разные кадры"
+            if reference.get("conf") != expected_conf or reference.get("imgsz") != selected.get("imgsz"):
+                return False, "эталон и ученическая модель должны использовать одинаковые conf и imgsz"
+            baseline_rows = baseline.get("frames") or []
+            selected_rows = selected.get("frames") or []
+            if (not isinstance(baseline_rows, list) or not isinstance(selected_rows, list)
+                    or any(not isinstance(row, dict) for row in baseline_rows + selected_rows)):
+                return False, "prediction_report.json должен содержать списки записей кадров"
+            if {row.get("name") for row in baseline_rows if isinstance(row, dict)} != {
+                row.get("name") for row in selected_rows if isinstance(row, dict)
+            }:
+                return False, "два прогона использовали разные кадры"
             frames = list(project.glob("dataset/test/images/*"))
             frames = [path for path in frames if path.is_file() and path.suffix.casefold() in {".jpg", ".jpeg", ".png", ".webp"}]
             expected_frames = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in frames}
             if not expected_frames:
                 return False, "dataset/test/images не содержит входных кадров"
-            for label, group in (("baseline", baseline), ("selected", selected)):
+            reference_rows = reference.get("frames") or []
+            if (not isinstance(reference_rows, list)
+                    or any(not isinstance(row, dict) for row in reference_rows)):
+                return False, "prediction_report.json должен содержать список кадров эталонной модели"
+            if {row.get("name") for row in reference_rows} != {row.get("name") for row in selected_rows}:
+                return False, "эталонная и ученическая модели должны обработать те же test-кадры"
+            for label, group in (("baseline", baseline), ("selected", selected), ("reference", reference)):
                 rows = group.get("frames")
-                if (not isinstance(rows, list) or len(rows) != len(expected_frames)
+                if (not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows)
+                        or len(rows) != len(expected_frames)
                         or {row.get("name") for row in rows} != set(expected_frames)):
                     return False, f"{label}: отчёт не содержит каждый test-кадр ровно один раз"
                 for row in rows:
@@ -820,12 +958,22 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             if (not checkpoint.is_file()
                     or hashlib.sha256(checkpoint.read_bytes()).hexdigest() != payload.get("checkpoint_sha256")):
                 return False, "checkpoint в отчёте отсутствует или его SHA-256 не совпадает"
+            from smartrain.core.training.course_reference_model import reference_model_path
+
+            packaged_reference = reference_model_path()
+            reference_hash = hashlib.sha256(packaged_reference.read_bytes()).hexdigest()
+            if (reference.get("checkpoint_sha256") != reference_hash
+                    or reference.get("checkpoint") != "course:assets/learn_reference/checkpoint/smartrain-learn-reference.pt"):
+                return False, "эталонный checkpoint в отчёте не совпадает с упакованной моделью курса"
             source = _safe_project_file(project, str(check.get("script") or "predict.py"))
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=source.name)
+            if not _loads_packaged_reference_model(tree):
+                return False, "predict.py должен загружать закреплённый checkpoint через reference_model_path()"
             configured_conf = None
             infer_wiring_ok = False
             baseline_call_ok = False
             selected_call_ok = False
+            reference_call_ok = False
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument" and node.args:
                     try:
@@ -836,34 +984,49 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                         keyword = next((kw for kw in node.keywords if kw.arg == "default"), None)
                         if keyword is not None:
                             configured_conf = float(ast.literal_eval(keyword.value))
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "predict_at" and node.args:
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                        and node.func.id == "predict_at" and len(node.args) >= 2):
                     try:
-                        first = ast.literal_eval(node.args[0])
+                        confidence = ast.literal_eval(node.args[1])
                     except (ValueError, TypeError):
-                        first = None
-                    if first == 0.25:
+                        confidence = None
+                    selected_model = node.args[0]
+                    if (confidence == 0.25 and isinstance(selected_model, ast.Name)
+                            and selected_model.id == "model"):
                         baseline_call_ok = True
-                    if (len(node.args) >= 1 and isinstance(node.args[0], ast.Attribute)
-                            and isinstance(node.args[0].value, ast.Name)
-                            and node.args[0].value.id == "args" and node.args[0].attr == "conf"):
+                    if (isinstance(selected_model, ast.Name) and selected_model.id == "model"
+                            and isinstance(node.args[1], ast.Attribute)
+                            and isinstance(node.args[1].value, ast.Name)
+                            and node.args[1].value.id == "args" and node.args[1].attr == "conf"):
                         selected_call_ok = True
+                    if (isinstance(selected_model, ast.Name) and selected_model.id == "reference_model"
+                            and isinstance(node.args[1], ast.Attribute)
+                            and isinstance(node.args[1].value, ast.Name)
+                            and node.args[1].value.id == "args" and node.args[1].attr == "conf"):
+                        reference_call_ok = True
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                         and node.func.attr == "predict" and isinstance(node.func.value, ast.Name)
-                        and node.func.value.id == "model"):
+                        and node.func.value.id == "selected_model"):
                     keywords = {kw.arg: kw.value for kw in node.keywords}
+                    source_value = keywords.get("source")
+                    source_ok = isinstance(source_value, ast.Name) and source_value.id == "source"
+                    if (isinstance(source_value, ast.Call) and isinstance(source_value.func, ast.Name)
+                            and source_value.func.id == "str" and len(source_value.args) == 1
+                            and isinstance(source_value.args[0], ast.Name)
+                            and source_value.args[0].id == "source"):
+                        source_ok = True
                     infer_wiring_ok = (
                         isinstance(keywords.get("conf"), ast.Name)
                         and keywords["conf"].id == "confidence"
-                        and isinstance(keywords.get("source"), ast.Name)
-                        and keywords["source"].id == "source"
+                        and source_ok
                         and isinstance(keywords.get("imgsz"), ast.Constant)
                         and keywords["imgsz"].value == 64
                     )
             if configured_conf != expected_conf:
                 return False, f"default параметра --conf в predict.py={configured_conf!r}; ожидается {expected_conf:g}"
-            if not (baseline_call_ok and selected_call_ok and infer_wiring_ok):
-                return False, "predict.py должен реально выполнить baseline 0.25 и прогон args.conf на тех же кадрах и imgsz"
-            for group in (baseline, selected):
+            if not (baseline_call_ok and selected_call_ok and reference_call_ok and infer_wiring_ok):
+                return False, "predict.py должен выполнить baseline, изменённый conf и reference-модель на тех же кадрах"
+            for group in (baseline, selected, reference):
                 output_dir = _safe_project_file(project, str(group.get("output_dir") or ""))
                 saved = [path for path in output_dir.glob("*") if path.is_file() and path.suffix.casefold() in {".jpg", ".jpeg", ".png"}] if output_dir.is_dir() else []
                 if len(saved) < len(expected_frames):

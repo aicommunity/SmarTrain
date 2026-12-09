@@ -183,40 +183,110 @@ def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tm
     checkpoint = tmp_path / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
     checkpoint.parent.mkdir(parents=True)
     checkpoint.write_bytes(b"checkpoint")
-    baseline_out = tmp_path / "runs" / "detect" / "learn_predict_conf025"
-    selected_out = tmp_path / "runs" / "detect" / "learn_predict_selected"
-    baseline_out.mkdir(parents=True)
-    selected_out.mkdir(parents=True)
-    (baseline_out / "frame.jpg").write_bytes(b"predicted baseline")
-    (selected_out / "frame.jpg").write_bytes(b"predicted selected")
+    output_dirs = {
+        name: tmp_path / "runs" / "detect" / name
+        for name in ("learn_predict_conf025", "learn_predict_selected", "learn_predict_reference")
+    }
+    for name, output_dir in output_dirs.items():
+        output_dir.mkdir(parents=True)
+        (output_dir / "frame.jpg").write_bytes(f"predicted {name}".encode())
+    from smartrain.core.training.course_reference_model import reference_model_path
+
+    reference_path = reference_model_path()
     script = tmp_path / "predict.py"
     script.write_text(
         'parser.add_argument("--conf", type=float, default=0.01)\n'
-        'def predict_at(confidence):\n'
-        '    return model.predict(source=source, conf=confidence, imgsz=64)\n'
-        'baseline = predict_at(0.25)\n'
-        'selected = predict_at(args.conf)\n',
+        'def predict_at(selected_model, confidence, name):\n'
+        '    return selected_model.predict(source=str(source), conf=confidence, imgsz=64)\n'
+        'baseline = predict_at(model, 0.25, "learn_predict_conf025")\n'
+        'selected = predict_at(model, args.conf, "learn_predict_selected")\n'
+        'reference_path = reference_model_path()\n'
+        'reference_model = YOLO(str(reference_path))\n'
+        'reference = predict_at(reference_model, args.conf, "learn_predict_reference")\n',
         encoding="utf-8",
     )
     frame = {"name": "frame.jpg", "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
              "box_count": 1, "class_counts": {"0": 1}}
     selected_frame = {**frame, "box_count": 2, "class_counts": {"0": 2}}
+    reference_frame = {**frame, "box_count": 3, "class_counts": {"0": 2, "1": 1}}
     report = {
         "checkpoint": "runs/detect/learn_train/weights/best.pt",
         "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+        "reference": {
+            "conf": 0.01,
+            "imgsz": 64,
+            "frames": [reference_frame],
+            "output_dir": "runs/detect/learn_predict_reference",
+            "checkpoint": "course:assets/learn_reference/checkpoint/smartrain-learn-reference.pt",
+            "checkpoint_sha256": hashlib.sha256(reference_path.read_bytes()).hexdigest(),
+        },
         "baseline": {"conf": 0.25, "imgsz": 64, "frames": [frame],
                      "output_dir": "runs/detect/learn_predict_conf025"},
         "selected": {"conf": 0.01, "imgsz": 64, "frames": [selected_frame],
                      "output_dir": "runs/detect/learn_predict_selected"},
     }
     report_path = tmp_path / "runs" / "detect" / "learn_predict_comparison" / "prediction_report.json"
-    report_path.parent.mkdir(parents=True)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report), encoding="utf-8")
     condition = {"kind": "prediction_comparison", "report": str(report_path.relative_to(tmp_path)),
                  "script": "predict.py", "expected_selected_conf": 0.01}
 
     assert _evaluate_static(condition, tmp_path, {})[0]
     report["selected"]["frames"][0]["box_count"] = 0
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    assert not _evaluate_static(condition, tmp_path, {})[0]
+    report["selected"]["frames"] = [None]
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    assert not _evaluate_static(condition, tmp_path, {})[0]
+
+
+def test_reference_model_comparison_requires_same_contract_and_finite_metrics(tmp_path) -> None:
+    from smartrain.core.training.course_reference_model import reference_model_path
+    from smartrain.services.learn.checking import _evaluate_static
+
+    script = tmp_path / "val.py"
+    script.write_text(
+        'parser.add_argument("--imgsz", type=int, default=64)\n'
+        "model = YOLO(str(weights))\n"
+        "model_results = model.val(data=str(ds / 'data.yaml'), imgsz=args.imgsz, device=device)\n"
+        "reference_path = reference_model_path()\n"
+        "reference_model = YOLO(str(reference_path))\n"
+        "reference_results = reference_model.val(data=str(ds / 'data.yaml'), imgsz=args.imgsz, device=device)\n",
+        encoding="utf-8",
+    )
+    metric_names = ("precision", "recall", "map50", "map50_95")
+    metrics = {name: 0.5 for name in metric_names}
+    per_class = [{"name": name, **metrics} for name in ("helmet", "vest")]
+    for relative in ("runs/detect/learn_val", "runs/detect/learn_reference_val"):
+        result_dir = tmp_path / relative
+        result_dir.mkdir(parents=True)
+        (result_dir / "BoxPR_curve.png").write_bytes(b"fresh validation curve")
+    report_path = tmp_path / "runs/detect/learn_val/validation_report.json"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report = {
+        "imgsz": 64,
+        "result_dir": "runs/detect/learn_val",
+        "metrics": metrics,
+        "per_class": per_class,
+        "reference": {
+            "imgsz": 64,
+            "result_dir": "runs/detect/learn_reference_val",
+            "metrics": metrics,
+            "per_class": per_class,
+            "checkpoint_sha256": hashlib.sha256(reference_model_path().read_bytes()).hexdigest(),
+        },
+    }
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    condition = {"kind": "reference_model_comparison", "expected_imgsz": 64, "script": "val.py"}
+
+    assert _evaluate_static(condition, tmp_path, {})[0]
+    report["reference"]["metrics"]["map50"] = float("nan")
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    assert not _evaluate_static(condition, tmp_path, {})[0]
+
+    report["reference"]["metrics"]["map50"] = 0.5
+    report["imgsz"] = 96
+    report["reference"]["imgsz"] = 96
     report_path.write_text(json.dumps(report), encoding="utf-8")
     assert not _evaluate_static(condition, tmp_path, {})[0]
 

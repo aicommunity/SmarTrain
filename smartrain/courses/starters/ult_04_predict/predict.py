@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from smartrain.core.training.course_reference_model import reference_model_path
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution
@@ -40,8 +41,8 @@ checkpoint_hash = hashlib.sha256(weights.read_bytes()).hexdigest()
 frame_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in frames}
 
 
-def predict_at(confidence: float, name: str) -> dict:
-    results = model.predict(
+def predict_at(selected_model, confidence: float, name: str) -> dict:
+    results = selected_model.predict(
         source=str(source), conf=confidence, imgsz=64, device=device,
         project=str(root / "runs" / "detect"), name=name, exist_ok=True,
         save=True, verbose=False,
@@ -63,14 +64,23 @@ def predict_at(confidence: float, name: str) -> dict:
     return {"conf": confidence, "imgsz": 64, "frames": per_frame, "output_dir": f"runs/detect/{name}"}
 
 
-baseline = predict_at(0.25, "learn_predict_conf025")
-selected = predict_at(args.conf, "learn_predict_selected")
+baseline = predict_at(model, 0.25, "learn_predict_conf025")
+selected = predict_at(model, args.conf, "learn_predict_selected")
+reference_path = reference_model_path()
+reference_model = YOLO(str(reference_path))
+reference = predict_at(reference_model, args.conf, "learn_predict_reference")
 report = {
     "schema_version": 1,
     "unit_id": "ult_04_predict",
     "device": device,
     "checkpoint": "runs/detect/learn_train/weights/best.pt",
     "checkpoint_sha256": checkpoint_hash,
+    "reference": {
+        **reference,
+        "model": "SmarTrain Learn reference",
+        "checkpoint": "course:assets/learn_reference/checkpoint/smartrain-learn-reference.pt",
+        "checkpoint_sha256": hashlib.sha256(reference_path.read_bytes()).hexdigest(),
+    },
     "baseline": baseline,
     "selected": selected,
 }
