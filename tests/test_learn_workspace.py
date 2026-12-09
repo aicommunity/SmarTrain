@@ -32,6 +32,22 @@ def test_declared_input_files_change_the_attempt_fingerprint(tmp_path) -> None:
     assert workspace._source_fingerprint(folder, unit) != before
 
 
+def test_dataset_fingerprint_ignores_editable_parameters_but_tracks_data(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    folder = workspace.create_project("ult_02_train", "operator")
+    data = folder / "dataset" / "train" / "images" / "frame.jpg"
+    data.parent.mkdir(parents=True, exist_ok=True)
+    data.write_bytes(b"first frame")
+    unit = workspace.get_unit("ult_02_train")
+    before = workspace._data_fingerprint(folder, unit)
+    script = folder / "train.py"
+    script.write_text(script.read_text(encoding="utf-8").replace("default=64", "default=96"), encoding="utf-8")
+
+    assert workspace._data_fingerprint(folder, unit) == before
+    data.write_bytes(b"different frame")
+    assert workspace._data_fingerprint(folder, unit) != before
+
+
 def test_dataset_lesson_has_generated_data_and_validator_does_not_rewrite_yaml(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     folder = workspace.create_project("ult_01_dataset", "operator")

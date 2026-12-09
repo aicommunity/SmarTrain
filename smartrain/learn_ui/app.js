@@ -1168,7 +1168,6 @@
     });
     return svg;
   }
-  function metricHistoryKey(path) { return `smartrain-learn-metrics:${activeTrack}:${currentId}:${path}`; }
   async function renderMetricSummary(files, jobId, job) {
     const target = $("metric-summary"); target.replaceChildren();
     const csvFiles = files.filter((file) => /(^|\/)results\.csv$/i.test(file.path)).slice(0, 4);
@@ -1182,19 +1181,34 @@
     if (!runs.length) return;
     runs.forEach((run) => {
       const last = run.rows[run.rows.length - 1];
+      const saved = (job && job.metric_summaries || []).find((item) => item.path === run.path);
+      const comparison = saved && job && job.metrics_comparison && job.metrics_comparison.status === "comparable"
+        ? (job.metrics_comparison.runs || []).find((item) => item.run_id === saved.run_id) : null;
+      const params = saved && saved.parameters && saved.parameters.args || {};
+      const epochs = saved ? saved.epoch_count : run.rows.length;
       const section = make("section");
-      section.append(make("h4", "", `Запуск ${run.name}: ${run.rows.length} ${run.rows.length === 1 ? "эпоха" : run.rows.length < 5 ? "эпохи" : "эпох"}`));
-      const history = JSON.parse(localStorage.getItem(metricHistoryKey(run.path)) || "null");
-      const previous = history && history.job !== jobId ? history : history && history.previous;
+      section.append(make("h4", "", `Запуск ${run.name}: ${epochs} ${epochs === 1 ? "эпоха" : epochs < 5 ? "эпохи" : "эпох"}`));
+      if (saved) {
+        const parameterText = ["imgsz", "epochs", "batch", "device"]
+          .filter((name) => params[name] !== undefined && params[name] !== null)
+          .map((name) => `${name}=${params[name]}`).join(" · ");
+        const provenance = `${saved.split === "test" ? "test" : saved.split === "val" ? "val" : "split не указан"} · ${saved.source}`;
+        section.append(make("p", "metric-note", [provenance, parameterText].filter(Boolean).join(" · ")));
+        if (saved.best_by && saved.best && Number.isFinite(saved.best[saved.best_by])) {
+          section.append(make("p", "metric-note", `Лучшая строка по ${saved.best_by}: ${Number(saved.best[saved.best_by]).toFixed(3)}.`));
+        }
+      }
       const cards = make("div", "metric-cards");
       METRICS.forEach((metric) => {
-        if (!Number.isFinite(last[metric.key])) return;
+        const record = saved && saved.metrics && saved.metrics[metric.key];
+        const value = record && Number.isFinite(record.value) ? record.value : last[metric.key];
         const card = make("div", "metric-card");
-        card.append(make("div", "label", metric.label), make("div", "value", last[metric.key].toFixed(3)));
-        const before = previous && previous.values && previous.values[metric.key];
-        if (Number.isFinite(before)) {
-          const delta = last[metric.key] - before;
-          card.append(make("div", `delta ${delta > 0.0005 ? "up" : delta < -0.0005 ? "down" : ""}`, `${delta >= 0 ? "+" : ""}${delta.toFixed(3)} к прошлому запуску`));
+        card.append(make("div", "label", metric.label), make("div", "value", Number.isFinite(value) ? value.toFixed(3) : "—"));
+        if (!Number.isFinite(value)) card.append(make("div", "delta", "нет данных"));
+        const deltaRecord = comparison && comparison.metrics && comparison.metrics[metric.key];
+        if (deltaRecord && Number.isFinite(deltaRecord.delta)) {
+          const delta = deltaRecord.delta;
+          card.append(make("div", `delta ${delta > 0.0005 ? "up" : delta < -0.0005 ? "down" : ""}`, `${delta >= 0 ? "+" : ""}${delta.toFixed(3)} к прошлому сопоставимому запуску`));
         }
         card.append(make("p", "", metric.about)); cards.append(card);
       });
@@ -1206,9 +1220,13 @@
       section.append(charts);
       if (run.rows.length < 3) section.append(make("p", "metric-note", "Эпох слишком мало, чтобы увидеть тренд: на графике отдельные точки. Учебные метрики после короткого обучения на синтетике близки к нулю — это ожидаемо."));
       target.append(section);
-      const values = Object.fromEntries(METRICS.map((metric) => [metric.key, last[metric.key]]));
-      if (!history || history.job !== jobId) localStorage.setItem(metricHistoryKey(run.path), JSON.stringify({ job: jobId, values, previous: history ? { job: history.job, values: history.values } : null }));
     });
+    if (job && job.metrics_comparison) {
+      const note = job.metrics_comparison.status === "comparable"
+        ? "Показана разница с предыдущим успешным заданием этой попытки на том же наборе данных и с тем же смыслом метрик."
+        : job.metrics_comparison.reason;
+      if (note) target.prepend(make("p", "metric-note", note));
+    }
     if (runs.length > 1) {
       const table = make("table", "compare-table"), head = make("tr");
       head.append(make("th", "", "Метрика"));

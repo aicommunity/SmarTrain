@@ -90,3 +90,30 @@ def test_job_manager_rejects_attempt_switch_during_active_job(tmp_path) -> None:
 
     with pytest.raises(LearningError, match="пока выполняется"):
         manager.activate_attempt("st_02_scan", "operator", "operator:st_02_scan:attempt-1")
+
+
+def test_job_manager_persists_metric_summary_for_successful_result(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.create_project("ult_02_train", "operator")
+    attempt_id = workspace.load_progress()["active_attempts"]["operator:ult_02_train"]
+    manager = JobManager(workspace, RunSession(workspace.state_dir / "inspector.json"))
+    result_path = workspace.state_dir / "results" / "metric-job" / "project"
+    run = result_path / "runs" / "detect" / "learn_train"
+    run.mkdir(parents=True)
+    (run / "results.csv").write_text(
+        "epoch,metrics/mAP50(B)\n1,0.65\n", encoding="utf-8",
+    )
+    (run / "args.yaml").write_text("imgsz: 96\nepochs: 1\n", encoding="utf-8")
+    job = {
+        "job_id": "metric-job", "kind": "run", "unit_id": "ult_02_train", "track": "operator",
+        "attempt_id": attempt_id, "unit_version": workspace.get_unit("ult_02_train")["version"],
+        "data_fingerprint": "dataset-hash", "state": "passed", "created_at": 10,
+        "result": {"result_path": str(result_path)},
+    }
+    manager._jobs[job["job_id"]] = job
+
+    manager._record_metric_summaries(job)
+
+    assert job["metric_summaries"][0]["metrics"]["metrics/mAP50(B)"]["value"] == 0.65
+    assert job["metrics_comparison"]["status"] == "unavailable"
+    assert "предыдущего успешного запуска" in job["metrics_comparison"]["reason"]

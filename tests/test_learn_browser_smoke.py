@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from smartrain.services.learn.http_service import LearningService
+from smartrain.services.learn.job_metrics import collect_metric_summaries, compare_metric_summaries
 from smartrain.services.learn.workspace import LearningWorkspace
 
 pytestmark = pytest.mark.learn_ui
@@ -250,6 +251,72 @@ def test_browser_can_view_and_activate_registered_attempts(tmp_path) -> None:
             assert page.locator("#project-path").get_attribute("data-full") == str(original_path)
             expect(page.locator(".attempt-entry.current")).to_have_count(1)
             assert not errors, "browser errors: " + "; ".join(errors)
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_browser_renders_persisted_server_metric_comparison(tmp_path) -> None:
+    playwright_api = pytest.importorskip("playwright.sync_api", reason="install the ui-test extra")
+    PlaywrightError = playwright_api.Error
+    expect = playwright_api.expect
+    sync_playwright = playwright_api.sync_playwright
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    project = workspace.create_project("ult_02_train", "operator")
+    attempt_id = workspace.load_progress()["active_attempts"]["operator:ult_02_train"]
+    old_result = workspace.state_dir / "results" / "old-metric-job" / "project"
+    new_result = workspace.state_dir / "results" / "new-metric-job" / "project"
+    csv_relative = Path("runs/detect/learn_train/results.csv")
+    csv_texts = [
+        "epoch,metrics/precision(B),metrics/recall(B),metrics/mAP50(B),metrics/mAP50-95(B)\n"
+        "1,0.2,0.3,0.4,0.2\n",
+        "epoch,metrics/precision(B),metrics/recall(B),metrics/mAP50(B),metrics/mAP50-95(B)\n"
+        "1,0.4,0.5,0.6,0.4\n",
+    ]
+    for result, text in zip((old_result, new_result), csv_texts, strict=True):
+        run = result / csv_relative.parent
+        run.mkdir(parents=True)
+        (run / "results.csv").write_text(text, encoding="utf-8")
+        (run / "args.yaml").write_text("imgsz: 64\nepochs: 1\n", encoding="utf-8")
+    common = {"kind": "run", "unit_id": "ult_02_train", "track": "operator",
+              "attempt_id": attempt_id, "phase": "practice", "project_path": str(project),
+              "data_fingerprint": "fixture-data", "unit_version": workspace.get_unit("ult_02_train")["version"],
+              "command": ["python", "train.py"], "device": "cpu", "state": "passed", "exit_code": 0,
+              "log": "TRAIN_OK", "log_truncated": False, "detail": "done"}
+    old = {**common, "job_id": "old-metric-job", "created_at": 10.0,
+           "result": {"exit_code": 0, "result_path": str(old_result)}}
+    old["metric_summaries"] = collect_metric_summaries(old_result, workspace.state_dir / "results")
+    current = {**common, "job_id": "new-metric-job", "created_at": 20.0,
+               "result": {"exit_code": 0, "result_path": str(new_result)}}
+    current["metric_summaries"] = collect_metric_summaries(new_result, workspace.state_dir / "results")
+    current["metrics_comparison"] = compare_metric_summaries(current, [old, current])
+    service.jobs._jobs[old["job_id"]] = old
+    service.jobs._write(old)
+    service.jobs._jobs[current["job_id"]] = current
+    service.jobs._write(current)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server.expected_host = "127.0.0.1"
+    server.origin = "http://127.0.0.1"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch(headless=True)
+            except PlaywrightError as exc:
+                pytest.skip(f"Playwright browser is not installed: {exc}")
+            page = browser.new_page()
+            page.set_default_timeout(10000)
+            page.goto(f"http://127.0.0.1:{server.server_address[1]}/#/unit/ult_02_train", wait_until="networkidle")
+            page.locator("#tab-metrics").click()
+            expect(page.locator("#metric-summary")).to_contain_text("imgsz=64")
+            expect(page.locator("#metric-summary")).to_contain_text("+0.200 к прошлому сопоставимому запуску")
+            expect(page.locator("#metric-summary")).to_contain_text("val · results.csv:last")
+            keys = page.evaluate("Object.keys(localStorage)")
+            assert not any(key.startswith("smartrain-learn-metrics:") for key in keys)
             browser.close()
     finally:
         server.shutdown()

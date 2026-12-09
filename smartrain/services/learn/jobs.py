@@ -18,6 +18,7 @@ from typing import Any
 from smartrain.services.learn import LEARN_DEVICE_ENV, LEARN_PROFILE_ENV, LEARN_ROOT_ENV
 from smartrain.services.learn.device_policy import resolve_learn_device
 from smartrain.services.learn.execution_profile import execution_profile, profile_id_for_device
+from smartrain.services.learn.job_metrics import collect_metric_summaries, compare_metric_summaries
 from smartrain.services.learn.run_session import RunSession
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace
@@ -131,6 +132,7 @@ class JobManager:
                 progress = self.workspace.load_progress()
                 attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
                 fingerprint = self.workspace._source_fingerprint(project_path, unit)
+                data_fingerprint = self.workspace._data_fingerprint(project_path, unit)
                 if kind == "run":
                     argv = self.workspace.run_argv(unit_id, track)
                 else:
@@ -143,6 +145,7 @@ class JobManager:
                     "job_id": job_id, "kind": kind, "unit_id": unit_id, "track": track,
                     "attempt_id": attempt_id, "phase": context["phase"],
                     "project_path": str(project_path), "input_fingerprint": fingerprint,
+                    "data_fingerprint": data_fingerprint, "unit_version": unit.get("version", 1),
                     "command": list(argv) if argv is not None else ["check", str(task_id)],
                     "device": device,
                     "execution_profile": profile,
@@ -228,6 +231,7 @@ class JobManager:
                             current["detail"] = f"Запуск завершён, код {status.get('exit_code')}" if state != "cancelled" else "Запуск остановлен."
                             current["finished_at"] = time.time()
                             current["result"] = status
+                            self._record_metric_summaries(current)
                             self._write(current)
                         break
                     time.sleep(0.25)
@@ -251,6 +255,7 @@ class JobManager:
                     current["exit_code"] = result.get("exit_code")
                     current["result"] = result
                     current["finished_at"] = time.time()
+                    self._record_metric_summaries(current)
                     self._write(current)
         except Exception as exc:  # noqa: BLE001 - async failures are visible job results
             with self._lock:
@@ -366,6 +371,14 @@ class JobManager:
         target = self._dir / f"{job['job_id']}.json"
         temp.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
         temp.replace(target)
+
+    def _record_metric_summaries(self, job: dict[str, Any]) -> None:
+        result = job.get("result") or {}
+        summaries = collect_metric_summaries(
+            result.get("result_path"), self.workspace.state_dir / "results",
+        ) if job.get("state") == "passed" and not result.get("stale") else []
+        job["metric_summaries"] = summaries
+        job["metrics_comparison"] = compare_metric_summaries(job, list(self._jobs.values()))
 
     def _snapshot_artifacts(self, job_id: str, folder: Path, unit_id: str) -> str:
         destination = self.workspace.state_dir / "results" / job_id / "project"

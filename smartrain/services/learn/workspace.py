@@ -994,6 +994,30 @@ class LearningWorkspace:
                 digest.update(b"<missing>")
         return digest.hexdigest()
 
+    def _data_fingerprint(self, folder: Path, unit: dict[str, Any]) -> str | None:
+        """Fingerprint only declared data inputs, excluding editable parameters and outputs."""
+        manifest = unit.get("project") or {}
+        patterns = [str(pattern) for pattern in manifest.get("input_patterns") or []]
+        if not patterns:
+            return None
+        selected: dict[str, Path] = {}
+        for pattern in patterns:
+            for path in folder.glob(pattern):
+                if not path.is_file() or is_link_or_junction(path) or has_link_component(folder, path):
+                    continue
+                relative = path.relative_to(folder).as_posix()
+                selected[relative] = self._project_file(folder, relative)
+        if not selected:
+            return None
+        digest = hashlib.sha256()
+        for rel, path in sorted(selected.items()):
+            digest.update(rel.encode("utf-8"))
+            try:
+                digest.update(path.read_bytes())
+            except OSError:
+                digest.update(b"<missing>")
+        return digest.hexdigest()
+
     def status(self) -> dict[str, Any]:
         data = self.load_progress()
         state = data["tracks"][data["track"]]
