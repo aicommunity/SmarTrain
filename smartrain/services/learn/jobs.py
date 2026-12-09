@@ -89,6 +89,7 @@ class JobManager:
         self._jobs: dict[str, dict[str, Any]] = {}
         self._cancel: dict[str, threading.Event] = {}
         self._leases: dict[str, WorkspaceJobLease] = {}
+        self._log_flush_at: dict[str, float] = {}
         self._active: str | None = None
         self._dir = workspace.state_dir / "jobs"
         self._dir.mkdir(parents=True, exist_ok=True)
@@ -282,6 +283,7 @@ class JobManager:
                     attempt_id=job.get("attempt_id"), phase=job["phase"],
                     expected_input_fingerprint=job.get("input_fingerprint"),
                     device=device, answers=answers, job_id=job_id, cancel_event=self._cancel[job_id],
+                    output_callback=lambda _stream, chunk: self._append_check_output(job_id, chunk),
                 )
                 state = ("cancelled" if result.get("skipped") and self._cancel[job_id].is_set()
                          else "skipped" if result.get("skipped")
@@ -291,8 +293,10 @@ class JobManager:
                     current = self._jobs[job_id]
                     current["state"] = state
                     current["detail"] = result.get("detail", "")
-                    current["log"] = "\n".join(filter(None, [result.get("stdout_tail"), result.get("stderr_tail")]))
-                    current["log_truncated"] = result.get("log_truncated", False)
+                    final_log = "\n".join(filter(None, [result.get("stdout_tail"), result.get("stderr_tail")]))
+                    if not current.get("log"):
+                        current["log"] = final_log or result.get("detail", "")
+                    current["log_truncated"] = bool(current.get("log_truncated")) or result.get("log_truncated", False)
                     current["exit_code"] = result.get("exit_code")
                     current["result"] = result
                     current["finished_at"] = time.time()
@@ -414,6 +418,23 @@ class JobManager:
         target = self._dir / f"{job['job_id']}.json"
         temp.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
         temp.replace(target)
+
+    def _append_check_output(self, job_id: str, chunk: str) -> None:
+        if not chunk:
+            return
+        with self._lock:
+            current = self._jobs.get(job_id)
+            if not current or current.get("state") not in {"queued", "running"}:
+                return
+            combined = str(current.get("log") or "") + chunk
+            if len(combined) > 1_000_000:
+                combined = combined[-1_000_000:]
+                current["log_truncated"] = True
+            current["log"] = combined
+            now = time.monotonic()
+            if now - self._log_flush_at.get(job_id, 0.0) >= 0.25:
+                self._log_flush_at[job_id] = now
+                self._write(current)
 
     def _record_metric_summaries(self, job: dict[str, Any]) -> None:
         result = job.get("result") or {}

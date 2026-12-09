@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from smartrain.services.learn import DEFAULT_LEARN_ROOT_NAME, LEARN_ROOT_ENV, TRACKS
 from smartrain.services.learn.activity import ActivityJournal, make_event
@@ -869,6 +869,7 @@ class LearningWorkspace:
         answers: dict[str, Any] | None = None,
         job_id: str | None = None,
         cancel_event: threading.Event | None = None,
+        output_callback: Callable[[str, str], None] | None = None,
     ) -> dict[str, Any]:
         data = self.load_progress()
         track = track or data["track"]
@@ -908,7 +909,7 @@ class LearningWorkspace:
                             workdir=result_dir, record_workdir=True,
                             learn_root=self.root,
                             clean_paths=unit.get("project", {}).get("check_clean_paths", []),
-                            cancel_event=cancel_event)
+                            cancel_event=cancel_event, output_callback=output_callback)
         after = self._source_fingerprint(folder, unit)
         stale = before != after or (
             expected_input_fingerprint is not None and before != expected_input_fingerprint

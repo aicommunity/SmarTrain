@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 
 import pytest
@@ -49,6 +50,41 @@ def test_job_manager_passes_its_job_id_to_the_check_result(tmp_path, monkeypatch
     assert result["state"] == "passed"
     assert received["job_id"] == started["job_id"]
     assert result["result"]["job_id"] == started["job_id"]
+
+
+def test_job_manager_streams_and_persists_check_output_while_running(tmp_path, monkeypatch) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    unit = workspace.unit_view("ml_01_neural_networks", "operator")
+    output_seen, finish_check = threading.Event(), threading.Event()
+
+    def fake_run_check(_task_id, **kwargs):
+        kwargs["output_callback"]("stdout", "Идёт проверка этапа 1\n")
+        output_seen.set()
+        assert finish_check.wait(timeout=3)
+        return {"ok": True, "status": 0, "skipped": False, "detail": "Проверка пройдена.",
+                "job_id": kwargs["job_id"]}
+
+    monkeypatch.setattr(workspace, "run_check", fake_run_check)
+    manager = JobManager(workspace, RunSession(workspace.state_dir / "inspector.json"))
+    started = manager.start("check", unit["id"], "operator", task_id=unit["task_id"])
+
+    try:
+        assert output_seen.wait(timeout=2)
+        active = manager.get(started["job_id"])
+        persisted = json.loads((workspace.state_dir / "jobs" / f"{started['job_id']}.json").read_text(encoding="utf-8"))
+        assert active["state"] == "running"
+        assert "Идёт проверка этапа 1" in active["log"]
+        assert "Идёт проверка этапа 1" in persisted["log"]
+    finally:
+        finish_check.set()
+
+    deadline = time.monotonic() + 2
+    result = manager.get(started["job_id"])
+    while result["state"] in {"queued", "running"} and time.monotonic() < deadline:
+        time.sleep(0.01)
+        result = manager.get(started["job_id"])
+    assert result["state"] == "passed"
+    assert "Идёт проверка этапа 1" in result["log"]
 
 
 def test_job_manager_restores_completed_history_and_filters_by_context(tmp_path) -> None:

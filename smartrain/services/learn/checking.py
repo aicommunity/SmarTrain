@@ -12,7 +12,7 @@ import sys
 import zipfile
 from pathlib import Path
 from threading import Event
-from typing import Any
+from typing import Any, Callable
 
 import yaml
 
@@ -1563,6 +1563,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
 def _run_function_returns(
     check: dict[str, Any], project: Path, *, timeout_sec: float,
     env_extra: dict[str, str], cancel_event: Event | None,
+    output_callback: Callable[[str, str], None] | None = None,
 ) -> tuple[bool, str, dict[str, Any]]:
     rel = Path(str(check.get("script") or "main.py"))
     if rel.is_absolute() or ".." in rel.parts:
@@ -1577,6 +1578,7 @@ def _run_function_returns(
         run = run_command(
             [sys.executable, "-m", "smartrain.services.learn.check_worker", str(script), func_name, request],
             cwd=project, timeout_sec=timeout_sec, env_extra=env_extra, cancel_event=cancel_event,
+            output_callback=output_callback,
         )
     except Exception as exc:  # noqa: BLE001 - malformed learner code becomes a diagnostic
         return False, f"function worker error: {exc}", {"diagnostics": [{"message": str(exc)}]}
@@ -1791,6 +1793,7 @@ def check_task(
     learn_root: Path | str | None = None,
     clean_paths: list[str] | tuple[str, ...] = (),
     cancel_event: Event | None = None,
+    output_callback: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     checks = load_checks()
     if task_id not in checks:
@@ -1879,7 +1882,8 @@ def check_task(
 
         if kind == "function_returns":
             ok, detail, extra = _run_function_returns(
-                check, work, timeout_sec=timeout, env_extra=env_extra, cancel_event=cancel_event
+                check, work, timeout_sec=timeout, env_extra=env_extra,
+                cancel_event=cancel_event, output_callback=output_callback,
             )
             report.update(extra)
             if extra.get("cancelled"):
@@ -1901,7 +1905,8 @@ def check_task(
             if not argv:
                 return _result(task_id, check, resolved, STATUS_ERROR, False, "argv missing", report, None)
             run = run_command([sys.executable, "-m", "smartrain", *argv], cwd=work,
-                              timeout_sec=timeout, env_extra=env_extra, cancel_event=cancel_event)
+                              timeout_sec=timeout, env_extra=env_extra, cancel_event=cancel_event,
+                              output_callback=output_callback)
             report.update(run)
             if run.get("cancelled"):
                 return _result(task_id, check, resolved, STATUS_SKIPPED, False, "Проверка отменена.", report,
@@ -1922,7 +1927,7 @@ def check_task(
             extra_args = [str(x) for x in (check.get("script_args") or [])]
             run = run_python_script(script, cwd=work, timeout_sec=timeout, env_extra=env_extra,
                                    extra_args=extra_args,
-                                   cancel_event=cancel_event)
+                                   cancel_event=cancel_event, output_callback=output_callback)
             report.update(run)
             if run.get("cancelled"):
                 return _result(task_id, check, resolved, STATUS_SKIPPED, False, "Проверка отменена.", report,
@@ -1963,7 +1968,7 @@ def check_task(
                 return _result(task_id, check, resolved, STATUS_ERROR, False, "argv missing", report, None)
             cmd = [sys.executable, "-m", "smartrain", *argv]
             run = run_command(cmd, cwd=work, timeout_sec=timeout, env_extra=env_extra,
-                              cancel_event=cancel_event)
+                              cancel_event=cancel_event, output_callback=output_callback)
             report.update(run)
             if run.get("cancelled"):
                 return _result(task_id, check, resolved, STATUS_SKIPPED, False, "Проверка отменена.", report,
@@ -2010,6 +2015,7 @@ def check_task(
                 env_extra=env_extra,
                 extra_args=extra_args,
                 cancel_event=cancel_event,
+                output_callback=output_callback,
             )
             report.update(run)
             if run.get("cancelled"):

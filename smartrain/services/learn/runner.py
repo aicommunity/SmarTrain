@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from smartrain.services.learn import LEARN_CHECK_ENV
 from smartrain.services.learn.safe_paths import is_link_or_junction
@@ -71,6 +71,7 @@ def run_command(
     timeout_sec: float,
     env_extra: dict[str, str] | None = None,
     cancel_event: Any | None = None,
+    output_callback: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
@@ -103,6 +104,11 @@ def run_command(
                         if len(output[key]) > 1_000_000:
                             output[key] = output[key][-1_000_000:]
                             truncated[key] = True
+                    if output_callback is not None:
+                        try:
+                            output_callback(key, decoded)
+                        except Exception:  # noqa: BLE001 - display callbacks cannot fail execution
+                            pass
             tail = decoder.decode(b"", final=True)
             if tail:
                 with output_lock:
@@ -195,12 +201,13 @@ def run_python_script(
     env_extra: dict[str, str] | None = None,
     extra_args: list[str] | None = None,
     cancel_event: Any | None = None,
+    output_callback: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     args = [sys.executable, str(script)]
     if extra_args:
         args.extend(extra_args)
     return run_command(args, cwd=cwd, timeout_sec=timeout_sec, env_extra=env_extra,
-                       cancel_event=cancel_event)
+                       cancel_event=cancel_event, output_callback=output_callback)
 
 
 def cleanup_dir(path: Path) -> None:
