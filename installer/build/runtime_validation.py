@@ -64,6 +64,22 @@ def validate_course_catalog(course_root: Path) -> str:
     return f"{len(ids)} lesson manifests parsed"
 
 
+def validate_required_imports() -> str:
+    """Check the core CPU/CUDA runtime without optional ClearML integration."""
+    import albumentations  # noqa: F401
+    import cv2
+    import onnx  # noqa: F401
+    import onnxruntime as ort
+    import sahi  # noqa: F401
+    import torch
+    import torchvision
+    import ultralytics
+
+    return (f"torch={torch.__version__}; torchvision={torchvision.__version__}; "
+            f"ultralytics={ultralytics.__version__}; cv2={cv2.__version__}; "
+            f"onnxruntime={ort.__version__}")
+
+
 def validate(profile: str, lock_path: Path, manifest_path: Path, course_root: Path | None) -> dict:
     checks: list[dict] = []
 
@@ -123,22 +139,7 @@ def validate(profile: str, lock_path: Path, manifest_path: Path, course_root: Pa
 
     check("locked_package_versions", versions)
 
-    def base_imports() -> str:
-        import albumentations  # noqa: F401
-        import clearml  # noqa: F401
-        import cv2
-        import onnx  # noqa: F401
-        import onnxruntime as ort
-        import sahi  # noqa: F401
-        import torch
-        import torchvision
-        import ultralytics
-
-        return (f"torch={torch.__version__}; torchvision={torchvision.__version__}; "
-                f"ultralytics={ultralytics.__version__}; cv2={cv2.__version__}; "
-                f"onnxruntime={ort.__version__}")
-
-    check("required_imports", base_imports)
+    check("required_imports", validate_required_imports)
 
     def tensor_ops() -> str:
         import torch

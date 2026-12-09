@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import builtins
 import json
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,6 +13,44 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "installer" / "build"))
 
 import runtime_validation  # noqa: E402
+
+
+def test_required_runtime_imports_do_not_require_clearml(monkeypatch: pytest.MonkeyPatch) -> None:
+    versions = {
+        "albumentations": SimpleNamespace(),
+        "cv2": SimpleNamespace(__version__="test-cv2"),
+        "onnx": SimpleNamespace(),
+        "onnxruntime": SimpleNamespace(__version__="test-onnxruntime"),
+        "sahi": SimpleNamespace(),
+        "torch": SimpleNamespace(__version__="test-torch"),
+        "torchvision": SimpleNamespace(__version__="test-torchvision"),
+        "ultralytics": SimpleNamespace(__version__="test-ultralytics"),
+    }
+    original_import = builtins.__import__
+
+    def import_without_clearml(name, *args, **kwargs):
+        if name == "clearml":
+            raise AssertionError("ClearML must not be a required runtime import")
+        if name in versions:
+            return versions[name]
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", import_without_clearml)
+
+    assert runtime_validation.validate_required_imports() == (
+        "torch=test-torch; torchvision=test-torchvision; "
+        "ultralytics=test-ultralytics; cv2=test-cv2; onnxruntime=test-onnxruntime"
+    )
+
+
+def test_clearml_upload_shows_optional_extra_when_clearml_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "clearml", None)
+    from smartrain.workflows.analyze.clearml_upload import upload_run
+
+    with pytest.raises(ImportError, match=r"smartrain\[clearml\]"):
+        upload_run(str(tmp_path / "run"))
 
 
 def test_course_catalog_accepts_current_18_unit_course() -> None:

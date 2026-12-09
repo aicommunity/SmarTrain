@@ -26,6 +26,15 @@ def test_installer_version_matches_smartrain_package_metadata() -> None:
     assert version.numeric("1.2.3rc1") == "1.2.3.0"
 
 
+@pytest.mark.parametrize("profile", ["cpu", "cuda"])
+def test_installer_profiles_leave_clearml_optional(profile: str) -> None:
+    source = (ROOT / "installer" / "locks" / f"win-x64-cp313-{profile}.in").read_text(encoding="utf-8")
+    lock = (ROOT / "installer" / "locks" / f"win-x64-cp313-{profile}.lock").read_text(encoding="utf-8")
+
+    assert not any(line.strip().casefold().startswith("clearml") for line in source.splitlines())
+    assert not any(line.strip().casefold().startswith("clearml==") for line in lock.splitlines())
+
+
 def test_generated_csharp_version_contains_version_and_dirty_build(tmp_path: Path) -> None:
     target = tmp_path / "Version.g.cs"
     version.write_cs(target, "1.2.3", "g0123456789ab-dirty")
