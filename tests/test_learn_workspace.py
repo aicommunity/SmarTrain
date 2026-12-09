@@ -138,7 +138,7 @@ def test_conflict_branch_creates_separate_attempt_and_preserves_old_project(tmp_
     attempt = workspace.new_attempt("st_02_scan", "operator", "setup_and_scan.py", browser_text)
     assert attempt["branched"] is True
     assert attempt["code"]["content"] == browser_text
-    assert workspace.project_dir("st_02_scan", "operator") == workspace.root / "work/operator/st_02_scan/attempts/attempt-02"
+    assert workspace.project_dir("st_02_scan", "operator") == workspace.root / "work/operator/st_02_scan/attempts/02"
     assert (workspace.root / "work/operator/st_02_scan/setup_and_scan.py").read_bytes() == original_bytes
 
 
@@ -206,8 +206,9 @@ def test_check_result_uses_the_async_job_id_for_its_result_directory(tmp_path) -
     )
 
     assert result["job_id"] == job_id
-    assert Path(result["result_path"]) == workspace.state_dir / "results" / job_id
-    assert (workspace.state_dir / "results" / job_id / "job.json").is_file()
+    # The folder is the job id's 8-character prefix: deep SmarTrain runs must fit Windows paths.
+    assert Path(result["result_path"]) == workspace.state_dir / "results" / job_id[:8]
+    assert (workspace.state_dir / "results" / job_id[:8] / "job.json").is_file()
 
 
 def test_changed_lesson_version_requires_full_quiz_again(tmp_path) -> None:

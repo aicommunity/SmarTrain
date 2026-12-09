@@ -149,7 +149,7 @@ def test_http_catalog_and_auth(tmp_path) -> None:
         assert result["attempt_id"]
         assert result["job_id"]
         result_path = Path(result["result_path"])
-        assert result_path.name == result["job_id"] and result_path.parent.name == "results"
+        assert result["job_id"].startswith(result_path.name) and result_path.parent.name == "results"
         exercise_report = result_path / result["exercise_report"]
         assert exercise_report.is_file()
         result_files = service._result_files(result["job_id"])["files"]

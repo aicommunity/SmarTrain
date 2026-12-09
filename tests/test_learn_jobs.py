@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -202,7 +203,8 @@ def test_yolo_info_demo_is_fixed_cancelable_and_does_not_change_progress(tmp_pat
     after = workspace.load_progress()
     assert result["state"] == "passed"
     assert result["result"]["report"]["class_count"] == 80
-    assert (workspace.state_dir / "results" / started["job_id"] / "project" / "demo_report.json").is_file()
+    assert (Path(result["result"]["result_path"]) / "demo_report.json").is_file()
+    assert Path(result["result"]["result_path"]).parent.name == started["job_id"][:8]
     assert after["tracks"]["operator"]["completed"] == before["tracks"]["operator"]["completed"]
     assert after["tracks"]["operator"]["mastered"] == before["tracks"]["operator"]["mastered"]
 

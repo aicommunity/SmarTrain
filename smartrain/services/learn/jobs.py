@@ -20,6 +20,7 @@ from smartrain.services.learn import LEARN_DEVICE_ENV, LEARN_PROFILE_ENV, LEARN_
 from smartrain.services.learn.device_policy import resolve_learn_device
 from smartrain.services.learn.execution_profile import execution_profile, profile_id_for_device
 from smartrain.services.learn.job_metrics import collect_metric_summaries, compare_metric_summaries
+from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir
 from smartrain.services.learn.run_session import RunSession
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace
@@ -251,7 +252,8 @@ class JobManager:
                                 state = "failed"
                                 status["error"] = "Демонстрация завершилась без корректного отчёта модели."
                             else:
-                                result_path = self.workspace.state_dir / "results" / job_id / "project"
+                                result_path = new_result_dir(self.workspace.state_dir / "results",
+                                                             job_id) / RESULT_PROJECT_DIRNAME
                                 result_path.mkdir(parents=True, exist_ok=False)
                                 (result_path / "demo_report.json").write_text(
                                     json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8",
@@ -462,7 +464,7 @@ class JobManager:
         )
 
     def _snapshot_artifacts(self, job_id: str, folder: Path, unit_id: str) -> str:
-        destination = self.workspace.state_dir / "results" / job_id / "project"
+        destination = new_result_dir(self.workspace.state_dir / "results", job_id) / RESULT_PROJECT_DIRNAME
         destination.mkdir(parents=True, exist_ok=False)
         patterns = self.workspace.project_manifest(unit_id).get("artifact_patterns") or []
         copied: set[str] = set()

@@ -1838,6 +1838,7 @@ def check_task(
     clean_paths: list[str] | tuple[str, ...] = (),
     cancel_event: Event | None = None,
     output_callback: Callable[[str, str], None] | None = None,
+    project_dirname: str = "project",
 ) -> dict[str, Any]:
     checks = load_checks()
     if task_id not in checks:
@@ -1896,7 +1897,7 @@ def check_task(
     }
     try:
         work = copy_project(project, Path(workdir) if workdir is not None else None,
-                            clean_paths=clean_paths)
+                            clean_paths=clean_paths, project_dirname=project_dirname)
         _rebase_project_paths(project, work)
         env_extra = {
             "SMART_TRAIN_LEARN_DEVICE": resolved,

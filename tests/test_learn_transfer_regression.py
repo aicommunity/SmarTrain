@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 
@@ -16,6 +15,7 @@ import pytest
 from smartrain.core.training.managed_model_resolver import prefetch_learn_model, verified_cached_model
 from smartrain.services.learn import LEARN_ROOT_ENV
 from smartrain.services.learn.catalog import load_catalog, load_checks
+from smartrain.services.learn.result_layout import path_budget
 from smartrain.services.learn.workspace import LearningWorkspace
 
 pytestmark = pytest.mark.learn
@@ -72,35 +72,26 @@ def shared_model_cache(tmp_path_factory) -> Path:
     return found
 
 
-def _windows_long_paths() -> bool:
-    try:
-        import winreg
-
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as key:
-            return bool(winreg.QueryValueEx(key, "LongPathsEnabled")[0])
-    except OSError:
-        return False
-
-
 @pytest.fixture
-def short_learn_root():
-    """SmarTrain CLI lessons register checkpoints deep inside the check copy; pytest's own tmp_path
-    is long enough to exceed the Windows MAX_PATH limit there, so these runs use a short root."""
-    base = Path(tempfile.mkdtemp(prefix="stl-"))
-    yield base / "learn"
+def budget_learn_root():
+    """A Learn root exactly as long as result_layout allows on Windows without long paths.
+
+    pytest's own tmp_path is longer than that, so the root is padded up from a short temp folder:
+    the matrix then proves that the deepest SmarTrain files still fit at the advertised limit."""
+    base = Path(tempfile.mkdtemp(prefix="s"))
+    limit = path_budget(base, UNITS, long_paths=False)["max_root_length"]
+    padding = max(1, limit - len(str(base)) - 1)
+    yield base / ("L" * padding)
     shutil.rmtree(base, ignore_errors=True)
 
 
 @pytest.mark.learn_slow
 @pytest.mark.parametrize("unit_id", TRANSFER_UNITS)
-def test_transfer_refuses_the_untouched_practice_solution(unit_id: str, short_learn_root: Path, monkeypatch,
+def test_transfer_refuses_the_untouched_practice_solution(unit_id: str, budget_learn_root: Path, monkeypatch,
                                                           shared_model_cache: Path) -> None:
     if unit_id == "ult_05_export" and not all(importlib.util.find_spec(name) for name in ("onnx", "onnxruntime")):
         pytest.skip('ONNX export needs the optional group: pip install -e ".[learn-export]"')
-    if unit_id == "st_06_test_registry" and sys.platform == "win32" and not _windows_long_paths():
-        pytest.xfail("st_06 test writes perf_*.json about 226 characters below the Learn root and exceeds "
-                     "MAX_PATH without LongPathsEnabled (docs/ru/learn/reaudit2-2026-12.md, E12)")
-    root = short_learn_root
+    root = budget_learn_root
     models = root / ".smartrain-learn" / "assets" / "models"
     models.mkdir(parents=True)
     shutil.copy2(shared_model_cache, models / "yolo11n.pt")

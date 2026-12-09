@@ -25,6 +25,7 @@ from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, _evalua
 from smartrain.services.learn.lesson_markup import glossary_refs
 from smartrain.services.learn.progress import ProgressError, default_progress, load_progress, save_progress
 from smartrain.services.learn.resources import course_resource, course_resource_path
+from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir, path_budget
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 
 
@@ -306,7 +307,9 @@ class LearningWorkspace:
         attempts = (self.load_progress().get("attempts") or {}).get(key, [])
         number = len(attempts) + 1
         new_id = f"{key}:attempt-{number}"
-        folder = self.root / "work" / track / ident / "attempts" / f"attempt-{number:02d}"
+        # New attempts use a short folder (attempts/02): SmarTrain runs inside it go deep (result_layout).
+        # Attempts created earlier keep their recorded attempts/attempt-NN paths.
+        folder = self.root / "work" / track / ident / "attempts" / f"{number:02d}"
         _copy_starter(unit["starter"], folder)
         learner_lesson = _HINT_RE.sub("", course_resource(unit["source"])).strip()
         (folder / "lesson.md").write_text(learner_lesson, encoding="utf-8")
@@ -1076,10 +1079,11 @@ class LearningWorkspace:
                 raise LearningError("Папка попытки больше недоступна")
         before = self._source_fingerprint(folder, unit)
         job_id = job_id or uuid.uuid4().hex
-        result_dir = self.state_dir / "results" / job_id
+        # Short folder names keep SmarTrain's deep run files under the Windows path limit (result_layout).
+        result_dir = new_result_dir(self.state_dir / "results", job_id)
         result = check_task(task_id, folder, device=device, answers=answers,
                             workdir=result_dir, record_workdir=True,
-                            learn_root=self.root,
+                            learn_root=self.root, project_dirname=RESULT_PROJECT_DIRNAME,
                             clean_paths=unit.get("project", {}).get("check_clean_paths", []),
                             cancel_event=cancel_event, output_callback=output_callback)
         after = self._source_fingerprint(folder, unit)
@@ -1099,7 +1103,7 @@ class LearningWorkspace:
             self._write_exercise_report(
                 result=result,
                 result_dir=result_dir,
-                result_root=Path(result.get("workdir") or (result_dir / "project")),
+                result_root=Path(result.get("workdir") or (result_dir / RESULT_PROJECT_DIRNAME)),
                 unit=unit,
                 ident=ident,
                 track=track,
@@ -1241,7 +1245,12 @@ class LearningWorkspace:
             "current_unit": state.get("current_unit"),
             "next_unit": nxt,
             "last_device": data.get("last_device"),
+            "paths": self.path_budget(),
         }
+
+    def path_budget(self) -> dict[str, Any]:
+        """Whether SmarTrain's deepest lesson files fit under this Learn root on Windows."""
+        return path_budget(self.root, self.units, tracks=TRACKS)
 
     def doctor(self, *, prefetch: bool = False) -> dict[str, Any]:
         from smartrain.core.training.managed_model_resolver import (
@@ -1295,6 +1304,7 @@ class LearningWorkspace:
                 "sha256": spec["sha256"],
                 "prefetched": prefetched_now,
             })
+        paths = self.path_budget()
         return {
             "python": sys_version(),
             "smartrain_learn_root": str(self.root),
@@ -1304,7 +1314,8 @@ class LearningWorkspace:
             "model_problems": model_problems,
             "device": doctor_device_report(),
             "catalog_problems": problems,
-            "ok": not problems and not model_problems,
+            "paths": paths,
+            "ok": not problems and not model_problems and paths["ok"],
         }
 
     def _activity(self, event: str, **fields: Any) -> None:

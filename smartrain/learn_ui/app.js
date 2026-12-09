@@ -1151,6 +1151,8 @@ import { createEditorController } from "./editor.js";
     skillNames = progress.skill_names || {};
     const status = await api("/api/status"); service.instance = status.instance_id || "";
     $("service-id").textContent = `${status.instance_id} · ${status.ui_version}`;
+    const pathWarning = status.paths && !status.paths.ok ? status.paths.message : "";
+    $("path-warning").textContent = pathWarning || ""; $("path-warning").hidden = !pathWarning;
     let startupJob = null;
     const storedJobId = localStorage.getItem("smartrain-learn-active-job");
     if (storedJobId) {
