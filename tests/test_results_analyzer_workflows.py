@@ -1697,6 +1697,8 @@ def test_flat_row_unified_merges_training_metadata_system_profile(tmp_path: Path
     run_dir = tmp_path / "run_a"
     run_dir.mkdir(parents=True, exist_ok=True)
     meta = {
+        "training_info": {"dataset": {"hash": "dataset-sha"}},
+        "status": {"training": {"success": True}, "testing": {"success": False}},
         "system_profile": {
             "cpu": {"model": "TestCPU", "architecture": "x86_64", "logical_cores": 8, "physical_cores": 4},
             "ram": {"total_gb": 16.0},
@@ -1725,6 +1727,9 @@ def test_flat_row_unified_merges_training_metadata_system_profile(tmp_path: Path
     assert row.get("sys_cpu_model") == "TestCPU"
     assert row.get("sys_os") == "Linux"
     assert row.get("sys_gpu_0_name") == "RTX"
+    assert row.get("dataset_hash") == "dataset-sha"
+    assert row.get("training_ok") is True
+    assert row.get("testing_ok") is False
     from smartrain.services.analyze.report_writer import write_analysis_report
 
     (tmp_path / "artifacts" / "table").mkdir(parents=True, exist_ok=True)

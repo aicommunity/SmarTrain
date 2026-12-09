@@ -170,6 +170,21 @@ def flat_row_unified(run_dir: str, *, build_run_record_cb: Any) -> dict[str, Any
         "dataset_name": rec.dataset_name,
         "release_comment": release_comment_for_run_dir(run_dir),
     }
+    try:
+        from smartrain.services.analyze.metrics_reader import load_metadata
+
+        metadata = load_metadata(run_dir)
+    except (OSError, ValueError, UnicodeError):
+        metadata = {}
+    if isinstance(metadata, dict):
+        training_info = metadata.get("training_info")
+        dataset = training_info.get("dataset") if isinstance(training_info, dict) else None
+        status = metadata.get("status")
+        training_status = status.get("training") if isinstance(status, dict) else None
+        testing_status = status.get("testing") if isinstance(status, dict) else None
+        out["dataset_hash"] = dataset.get("hash") if isinstance(dataset, dict) else None
+        out["training_ok"] = training_status.get("success") if isinstance(training_status, dict) else None
+        out["testing_ok"] = testing_status.get("success") if isinstance(testing_status, dict) else None
     out.update(_system_profile_flat_from_training_metadata(run_dir))
     try:
         from smartrain.services.analyze.ultralytics_test_artifacts import build_ultralytics_run_info
