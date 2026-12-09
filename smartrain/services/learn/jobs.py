@@ -107,14 +107,25 @@ class JobManager:
                 continue
 
     def start(self, kind: str, unit_id: str, track: str, *, task_id: str | None = None,
-              device: str | None = None, answers: dict[str, Any] | None = None) -> dict[str, Any]:
-        if kind not in {"run", "check"}:
-            raise LearningError("Тип задания должен быть run или check")
+              device: str | None = None, answers: dict[str, Any] | None = None,
+              demo_id: str | None = None) -> dict[str, Any]:
+        if kind not in {"run", "check", "demo"}:
+            raise LearningError("Тип задания должен быть run, check или demo")
         unit = self.workspace.get_unit(unit_id)
         if track not in unit["tracks"]:
             raise LearningError(f"Урок {unit_id} отсутствует в маршруте {track}")
+        if kind == "demo":
+            if not isinstance(demo_id, str) or demo_id not in (unit.get("demos") or []):
+                raise LearningError("Для этого урока не зарегистрирована такая демонстрация")
+            if unit_id != "yolo_01_overview" or demo_id != "yolo_info":
+                raise LearningError("Эта демонстрация недоступна для выбранного урока")
+            available = {item["id"]: item for item in self.workspace.available_demos(unit)}
+            if not available.get(demo_id, {}).get("ready"):
+                raise LearningError(available.get(demo_id, {}).get(
+                    "message", "Сначала подготовьте закреплённую модель командой learn doctor --prefetch"
+                ))
         try:
-            device = resolve_learn_device(device)
+            device = resolve_learn_device("cpu" if kind == "demo" else device)
             profile = execution_profile(device=device, profile=profile_id_for_device(device))
         except (RuntimeError, ValueError) as exc:
             raise LearningError(f"Не удалось выбрать профиль вычислений: {exc}") from exc
@@ -135,6 +146,10 @@ class JobManager:
                 data_fingerprint = self.workspace._data_fingerprint(project_path, unit)
                 if kind == "run":
                     argv = self.workspace.run_argv(unit_id, track)
+                elif kind == "demo":
+                    from smartrain.services.learn.demo_worker import worker_argv
+
+                    argv = worker_argv(str(demo_id))
                 else:
                     expected = context.get("task_id")
                     if not expected or task_id not in {None, expected}:
@@ -143,13 +158,14 @@ class JobManager:
                     argv = None
                 job: dict[str, Any] = {
                     "job_id": job_id, "kind": kind, "unit_id": unit_id, "track": track,
-                    "attempt_id": attempt_id, "phase": context["phase"],
+                    "attempt_id": attempt_id, "phase": "demo" if kind == "demo" else context["phase"],
                     "project_path": str(project_path), "input_fingerprint": fingerprint,
                     "data_fingerprint": data_fingerprint, "unit_version": unit.get("version", 1),
                     "command": list(argv) if argv is not None else ["check", str(task_id)],
                     "device": device,
                     "execution_profile": profile,
-                    "task_id": task_id, "state": "queued", "created_at": time.time(),
+                    "task_id": task_id, "demo_id": demo_id if kind == "demo" else None,
+                    "state": "queued", "created_at": time.time(),
                     "started_at": None, "finished_at": None, "exit_code": None,
                     "log": "", "log_truncated": False, "detail": "Задание добавлено в очередь.",
                     "result": None,
@@ -196,7 +212,7 @@ class JobManager:
                     current["finished_at"] = time.time()
                     self._write(current)
                 return
-            if job["kind"] == "run":
+            if job["kind"] in {"run", "demo"}:
                 folder = Path(job["project_path"])
                 self.run_session.start_argv(
                     argv or [],
@@ -222,13 +238,37 @@ class JobManager:
                             "passed" if status["outcome"] == "success" else
                             "error" if status["outcome"] == "error" and status.get("exit_code") is None else "failed")
                         result_path = None
-                        if state == "passed":
+                        if state == "passed" and job["kind"] == "run":
                             result_path = self._snapshot_artifacts(job_id, folder, job["unit_id"])
                             status["result_path"] = result_path
+                        elif state == "passed" and job["kind"] == "demo":
+                            from smartrain.services.learn.demo_worker import parse_report
+
+                            report = parse_report(status.get("log", ""))
+                            if not self._valid_demo_report(job.get("demo_id"), report):
+                                state = "failed"
+                                status["error"] = "Демонстрация завершилась без корректного отчёта модели."
+                            else:
+                                result_path = self.workspace.state_dir / "results" / job_id / "project"
+                                result_path.mkdir(parents=True, exist_ok=False)
+                                (result_path / "demo_report.json").write_text(
+                                    json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8",
+                                )
+                                status = {
+                                    **status, "kind": "demo", "demo_id": job["demo_id"],
+                                    "ok": True, "status": 0, "report": report,
+                                    "result_path": str(result_path),
+                                }
                         with self._lock:
                             current = self._jobs[job_id]
                             current["state"] = state
-                            current["detail"] = f"Запуск завершён, код {status.get('exit_code')}" if state != "cancelled" else "Запуск остановлен."
+                            current["detail"] = (
+                                "Сведения о готовой модели сохранены в результатах." if job["kind"] == "demo" and state == "passed"
+                                else "Демонстрация остановлена. Прогресс урока не изменён." if job["kind"] == "demo" and state == "cancelled"
+                                else f"Демонстрация не удалась: {status.get('error') or 'см. журнал'}" if job["kind"] == "demo"
+                                else f"Запуск завершён, код {status.get('exit_code')}" if state != "cancelled"
+                                else "Задание остановлено."
+                            )
                             current["finished_at"] = time.time()
                             current["result"] = status
                             self._record_metric_summaries(current)
@@ -330,7 +370,7 @@ class JobManager:
             if job.get("state") not in {"queued", "running"}:
                 return dict(job)
             self._cancel.setdefault(job_id, threading.Event()).set()
-        if job.get("kind") == "run":
+        if job.get("kind") in {"run", "demo"}:
             self.run_session.stop()
         return self.get(job_id)
 
@@ -379,6 +419,23 @@ class JobManager:
         ) if job.get("state") == "passed" and not result.get("stale") else []
         job["metric_summaries"] = summaries
         job["metrics_comparison"] = compare_metric_summaries(job, list(self._jobs.values()))
+
+    @staticmethod
+    def _valid_demo_report(demo_id: Any, report: Any) -> bool:
+        if demo_id != "yolo_info" or not isinstance(report, dict):
+            return False
+        return (
+            report.get("schema_version") == 1
+            and report.get("demo_id") == demo_id
+            and report.get("model") == "yolo11n.pt"
+            and isinstance(report.get("task"), str) and bool(report["task"])
+            and isinstance(report.get("class_count"), int) and report["class_count"] == 80
+            and isinstance(report.get("names"), dict) and len(report["names"]) == 80
+            and report.get("source_checkpoint") == "yolo11n.pt"
+            and report.get("helmet_in_classes") is False
+            and isinstance(report.get("layers"), int) and report["layers"] > 0
+            and isinstance(report.get("parameters"), int) and report["parameters"] > 0
+        )
 
     def _snapshot_artifacts(self, job_id: str, folder: Path, unit_id: str) -> str:
         destination = self.workspace.state_dir / "results" / job_id / "project"

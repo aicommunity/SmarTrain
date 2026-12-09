@@ -186,6 +186,68 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
         server.server_close()
 
 
+def test_browser_yolo_info_demo_shows_report_without_changing_lesson_progress(tmp_path, monkeypatch) -> None:
+    playwright_api = pytest.importorskip("playwright.sync_api", reason="install the ui-test extra")
+    PlaywrightError = playwright_api.Error
+    expect = playwright_api.expect
+    sync_playwright = playwright_api.sync_playwright
+    workspace = LearningWorkspace(tmp_path / "learn")
+    before = workspace.status()
+    service = LearningService(workspace)
+    monkeypatch.setattr(workspace, "available_demos", lambda _unit: [{
+        "id": "yolo_info", "title": "Посмотреть сведения о готовой модели", "ready": True,
+        "model": "yolo11n.pt", "message": "Закреплённая модель готова к локальной демонстрации.",
+    }])
+    from smartrain.services.learn.demo_worker import RESULT_MARKER
+
+    report = {
+        "schema_version": 1, "demo_id": "yolo_info", "model": "yolo11n.pt", "task": "detect",
+        "class_count": 80, "names": {str(index): f"class_{index}" for index in range(80)},
+        "class_names_sample": ["person", "bicycle", "car"], "helmet_in_classes": False,
+        "source_checkpoint": "yolo11n.pt", "layers": 23, "parameters": 2_624_000,
+        "source": {"version": "ultralytics-assets-v8.3.0", "license": "AGPL-3.0"},
+    }
+    service.run_session.start_argv = lambda *_args, **_kwargs: None
+    service.run_session.status = lambda: {
+        "running": False, "outcome": "success", "exit_code": 0,
+        "log": RESULT_MARKER + json.dumps(report), "log_truncated": False,
+    }
+    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server.expected_host = "127.0.0.1"
+    server.origin = "http://127.0.0.1"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    errors: list[str] = []
+    try:
+        with sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch(headless=True)
+            except PlaywrightError as exc:
+                pytest.skip(f"Playwright browser is not installed: {exc}")
+            page = browser.new_page(viewport={"width": 1200, "height": 900})
+            page.set_default_timeout(10000)
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(f"http://127.0.0.1:{server.server_address[1]}/", wait_until="networkidle")
+            page.locator("#btn-welcome-start").click()
+            page.locator('[data-id="yolo_01_overview"]').click()
+            expect(page.locator('[data-demo-action="yolo_info"]')).to_be_enabled()
+            phase_before = page.locator("#phase-badge").inner_text()
+            page.locator('[data-demo-action="yolo_info"]').click()
+            expect(page.locator("#job-state")).to_contain_text("Демонстрация завершена", timeout=10000)
+            expect(page.locator("#job-summary")).to_contain_text("не меняет прогресс урока")
+            expect(page.locator("#job-diagnosis")).to_contain_text("Классов")
+            expect(page.locator("#job-diagnosis")).to_contain_text("80")
+            expect(page.locator("#phase-badge")).to_have_text(phase_before)
+            expect(page.locator("#file-list")).to_contain_text("demo_report.json")
+            assert workspace.status()["completed"] == before["completed"]
+            assert not errors, errors
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
 def test_browser_can_view_and_activate_registered_attempts(tmp_path) -> None:
     playwright_api = pytest.importorskip("playwright.sync_api", reason="install the ui-test extra")
     PlaywrightError = playwright_api.Error

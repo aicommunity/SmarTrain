@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
@@ -117,3 +118,82 @@ def test_job_manager_persists_metric_summary_for_successful_result(tmp_path) -> 
     assert job["metric_summaries"][0]["metrics"]["metrics/mAP50(B)"]["value"] == 0.65
     assert job["metrics_comparison"]["status"] == "unavailable"
     assert "предыдущего успешного запуска" in job["metrics_comparison"]["reason"]
+
+
+def test_yolo_info_demo_is_fixed_cancelable_and_does_not_change_progress(tmp_path, monkeypatch) -> None:
+    from smartrain.services.learn.demo_worker import RESULT_MARKER
+
+    workspace = LearningWorkspace(tmp_path / "learn")
+    before = workspace.load_progress()
+    unit = workspace.get_unit("yolo_01_overview")
+    monkeypatch.setattr(workspace, "available_demos", lambda _unit: [{"id": "yolo_info", "ready": True}])
+    report = {
+        "schema_version": 1, "demo_id": "yolo_info", "model": "yolo11n.pt", "task": "detect",
+        "class_count": 80, "names": {str(index): f"class_{index}" for index in range(80)},
+        "source_checkpoint": "yolo11n.pt", "helmet_in_classes": False, "layers": 23, "parameters": 2_624_000,
+    }
+
+    class FakeRunSession:
+        def start_argv(self, argv, _cwd, *, env_extra=None):
+            self.argv = argv
+
+        def status(self):
+            return {"running": False, "outcome": "success", "exit_code": 0,
+                    "log": RESULT_MARKER + json.dumps(report), "log_truncated": False}
+
+        def stop(self):
+            return {"running": False}
+
+    manager = JobManager(workspace, FakeRunSession())
+    with pytest.raises(LearningError, match="не зарегистрирована"):
+        manager.start("demo", unit["id"], "operator", demo_id="arbitrary-command")
+    started = manager.start("demo", unit["id"], "operator", demo_id="yolo_info")
+
+    deadline = time.monotonic() + 2
+    result = manager.get(started["job_id"])
+    while result["state"] in {"queued", "running"} and time.monotonic() < deadline:
+        time.sleep(0.01)
+        result = manager.get(started["job_id"])
+
+    after = workspace.load_progress()
+    assert result["state"] == "passed"
+    assert result["result"]["report"]["class_count"] == 80
+    assert (workspace.state_dir / "results" / started["job_id"] / "project" / "demo_report.json").is_file()
+    assert after["tracks"]["operator"]["completed"] == before["tracks"]["operator"]["completed"]
+    assert after["tracks"]["operator"]["mastered"] == before["tracks"]["operator"]["mastered"]
+
+
+def test_yolo_info_demo_cancel_stops_worker_process_tree(tmp_path, monkeypatch) -> None:
+    import threading
+
+    workspace = LearningWorkspace(tmp_path / "learn")
+    monkeypatch.setattr(workspace, "available_demos", lambda _unit: [{"id": "yolo_info", "ready": True}])
+    stopped = threading.Event()
+    launched = threading.Event()
+
+    class CancellableRunSession:
+        def start_argv(self, *_args, **_kwargs):
+            launched.set()
+
+        def status(self):
+            return {"running": not stopped.is_set(), "outcome": "stopped" if stopped.is_set() else "running",
+                    "exit_code": -1 if stopped.is_set() else None, "log": "", "log_truncated": False}
+
+        def stop(self):
+            stopped.set()
+            return {"running": False}
+
+    manager = JobManager(workspace, CancellableRunSession())
+    started = manager.start("demo", "yolo_01_overview", "operator", demo_id="yolo_info")
+    assert launched.wait(timeout=2)
+    cancelled = manager.cancel(started["job_id"])
+
+    deadline = time.monotonic() + 2
+    result = manager.get(started["job_id"])
+    while result["state"] in {"queued", "running"} and time.monotonic() < deadline:
+        time.sleep(0.01)
+        result = manager.get(started["job_id"])
+
+    assert stopped.is_set()
+    assert cancelled["job_id"] == started["job_id"]
+    assert result["state"] == "cancelled"

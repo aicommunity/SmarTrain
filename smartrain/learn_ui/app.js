@@ -86,6 +86,9 @@
     ["btn-run", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
     ["btn-new-attempt", "btn-open-folder", "btn-open-editor"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden || !currentUnit || currentUnit.interaction === "quiz"; });
     $("btn-hint").disabled = busy || $("btn-hint").hidden || !currentUnit || currentUnit.hints_revealed >= currentUnit.hints_total;
+    document.querySelectorAll("[data-demo-action]").forEach((button) => {
+      button.disabled = busy || button.dataset.ready !== "true";
+    });
     $("btn-load-disk").disabled = busy || $("conflict-panel").hidden;
     $("btn-branch-draft").disabled = busy || $("conflict-panel").hidden;
     document.querySelectorAll("[data-attempt-activate]").forEach((button) => { button.disabled = busy; });
@@ -523,6 +526,18 @@
   function renderAssignment(unit) {
     const text = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
     window.LearnLesson.renderMarkdown(assignmentEl, text || "", { glossary: unit.glossary || {} });
+    for (const demo of unit.available_demos || []) {
+      const card = make("section", "demo-card");
+      card.append(make("strong", "", demo.title));
+      card.append(make("p", "muted", demo.message));
+      const button = make("button", "secondary", demo.title);
+      button.type = "button"; button.dataset.demoAction = demo.id;
+      button.dataset.ready = String(Boolean(demo.ready));
+      button.disabled = !demo.ready || isJobBusy();
+      button.addEventListener("click", () => startJob("demo", demo.id).catch(showError));
+      card.append(button);
+      assignmentEl.append(card);
+    }
   }
   function renderAttempts(unit) {
     const box = $("attempts"); box.replaceChildren();
@@ -724,7 +739,7 @@
   }
 
   // ------------------------------------------------------------------ jobs
-  async function startJob(kind) {
+  async function startJob(kind, demoId = null) {
     if (!currentId) return;
     if (kind === "check" && currentUnit && currentUnit.interaction === "quiz") {
       const questions = Array.from(quizEl.querySelectorAll("fieldset.quiz-question"));
@@ -739,15 +754,16 @@
     }
     await withActionLock(async () => {
       if (!await prepareAction()) return;
-      setFeedback(kind === "check" ? "Проверка запущена…" : "Программа запускается…");
+      setFeedback(kind === "check" ? "Проверка запущена…" : kind === "demo" ? "Загружаем готовый checkpoint и читаем сведения…" : "Программа запускается…");
       const body = { kind, id: currentId, track: activeTrack };
       if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(); }
+      if (kind === "demo") body.demo_id = demoId;
       const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
       activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
       localStorage.setItem("smartrain-learn-active-job", activeJob);
       $("job-diagnosis").hidden = true; $("metric-summary").replaceChildren();
       renderJob(job);
-      if (currentUnit.interaction !== "quiz") {
+      if (kind === "demo" || currentUnit.interaction !== "quiz") {
         showResultTab("output");
         $("results-card").scrollIntoView({ block: "start", behavior: "smooth" });
       }
@@ -793,7 +809,7 @@
       share = percent / 100; text = `Загрузка стартовых весов: ${percent}%${eta ? ` · осталось ≈ ${eta}` : ""}. Это происходит один раз.`;
     } else if (percent !== null) {
       share = percent / 100; text = `Выполнено ${percent}%${eta ? ` · осталось ≈ ${eta}` : ""} · прошло ${elapsedText}`;
-    } else text = `${job.kind === "check" ? "Проверка" : "Программа"} выполняется · прошло ${elapsedText}`;
+    } else text = `${job.kind === "check" ? "Проверка" : job.kind === "demo" ? "Демонстрация" : "Программа"} выполняется · прошло ${elapsedText}`;
     bar.classList.toggle("indeterminate", share === null);
     $("job-progress-fill").style.width = share === null ? "" : `${Math.min(100, Math.round(share * 100))}%`;
     $("job-progress-text").textContent = text;
@@ -859,6 +875,7 @@
   ];
   function renderDiagnosis(job) {
     const box = $("job-diagnosis"); box.replaceChildren();
+    box.className = "job-diagnosis";
     const failed = ["failed", "error", "timeout"].includes(job.state);
     if (!failed || (currentUnit && currentUnit.interaction === "quiz")) { box.hidden = true; return; }
     const text = `${job.log || ""}\n${job.detail || ""}\n${(job.result && (job.result.message || job.result.detail)) || ""}`;
@@ -895,16 +912,20 @@
     activeJobKind = job.kind; activeJobState = job.state;
     const stateNames = { queued: "В очереди", running: "Выполняется", passed: "Успешно", failed: "Не пройдено", error: "Ошибка", timeout: "Превышено время", cancelled: "Остановлено", skipped: "Пропущено" };
     const stateLabel = job.state === "passed"
-      ? (job.result && job.result.stale ? "Результат устарел" : job.kind === "run" ? "Запуск завершён" : "Проверка пройдена")
+      ? (job.result && job.result.stale ? "Результат устарел" : job.kind === "run" ? "Запуск завершён" : job.kind === "demo" ? "Демонстрация завершена" : "Проверка пройдена")
       : stateNames[job.state] || job.state;
-    $("job-state").textContent = `${stateLabel}${job.phase ? ` · ${job.phase === "transfer" ? "новый вариант" : "практика"}` : ""}`;
+    const phaseSuffix = job.phase === "transfer" ? " · новый вариант" : job.phase === "practice" ? " · практика" : "";
+    $("job-state").textContent = `${stateLabel}${phaseSuffix}`;
     $("job-context").textContent = [job.unit_id, job.track, job.attempt_id, job.job_id].filter(Boolean).join(" · ");
     const started = Number(job.started_at || job.created_at || 0), finished = Number(job.finished_at || Date.now() / 1000);
     const seconds = started ? Math.max(0, Math.round(finished - started)) : null;
     const exitCode = job.exit_code ?? (job.result && job.result.exit_code);
     const device = (job.result && job.result.device) || job.device || "не задано";
+    const actionLabel = job.kind === "check" ? `Проверка: ${(job.command || []).join(" ") || "—"}`
+      : job.kind === "demo" ? `Демонстрация: ${job.demo_id || "—"}`
+        : `Команда: ${(job.command || []).join(" ") || "—"}`;
     $("job-meta").textContent = [
-      `${job.kind === "check" ? "Проверка" : "Команда"}: ${(job.command || []).join(" ") || "—"}`,
+      actionLabel,
       `Устройство: ${device}`,
       seconds === null ? "Время: —" : `Время: ${seconds} с`,
       exitCode === null || exitCode === undefined ? "Код завершения: —" : `Код завершения: ${exitCode}`,
@@ -922,11 +943,13 @@
     let summary = ""; let summaryState = "neutral";
     if (["queued", "running"].includes(job.state)) {
       summaryState = "running";
-      summary = job.kind === "check" ? "Проверяем задание. Дождитесь результата ниже." : "Программа запущена. Успешный запуск сам по себе ещё не подтверждает урок.";
+      summary = job.kind === "check" ? "Проверяем задание. Дождитесь результата ниже." : job.kind === "demo" ? "Читаем сведения о готовом checkpoint. Демонстрация не меняет прогресс урока." : "Программа запущена. Успешный запуск сам по себе ещё не подтверждает урок.";
     } else if (job.state === "passed" && result.stale) {
       summaryState = "failed"; summary = "Проверка завершилась для старой версии файлов. Сохраните изменения и проверьте задание повторно.";
     } else if (job.state === "passed" && job.kind === "run") {
       summaryState = "neutral"; summary = "Программа завершилась без ошибки. Чтобы подтвердить урок, нажмите «Проверить задание».";
+    } else if (job.state === "passed" && job.kind === "demo") {
+      summaryState = "passed"; summary = "Сведения о готовой модели показаны ниже и сохранены во вкладке «Файлы». Демонстрация не обучает модель и не меняет прогресс урока.";
     } else if (job.state === "passed" && job.kind === "check") {
       summaryState = "passed";
       if (result.kind === "quiz") {
@@ -950,6 +973,7 @@
     }
     setJobSummary(summary, summaryState);
     renderDiagnosis(job);
+    if (result.kind === "demo" && result.report) renderDemoReport(result.report);
     if (isQuiz) {
       if (["queued", "running"].includes(job.state) && !quizEl.querySelector(".quiz-outcome.running")) {
         showQuizNotice(`Проверяем ответы на ${currentUnit && currentUnit.quiz_questions ? currentUnit.quiz_questions.length : "все"} вопросов…`, "running");
@@ -960,6 +984,28 @@
     }
     if (["queued", "running"].includes(previousState) && !["queued", "running"].includes(job.state)) notifyFinished(job, stateLabel);
     updateActionAvailability();
+  }
+  function renderDemoReport(report) {
+    const box = $("job-diagnosis"); box.replaceChildren(); box.hidden = false;
+    box.className = "job-diagnosis demo-report";
+    box.append(make("h4", "", "Сведения о готовом checkpoint"));
+    const table = make("table", "demo-report-table"), body = make("tbody");
+    const sample = (report.class_names_sample || []).join(", ");
+    const rows = [
+      ["Модель", report.source_checkpoint || report.model],
+      ["Задача", report.task],
+      ["Классов", report.class_count],
+      ["Примеры имён", sample],
+      ["Есть класс helmet", report.helmet_in_classes ? "да" : "нет"],
+      ["Слоёв", Number(report.layers || 0).toLocaleString("ru-RU")],
+      ["Параметров", Number(report.parameters || 0).toLocaleString("ru-RU")],
+      ["Источник", `${report.source?.version || "—"} · ${report.source?.license || "—"}`],
+    ];
+    rows.forEach(([label, value]) => {
+      const tr = make("tr"), th = make("th", "", String(label)), td = make("td", "", String(value ?? "—"));
+      tr.append(th, td); body.append(tr);
+    });
+    table.append(body); box.append(table);
   }
   function notifyFinished(job, label) {
     if (!document.hidden) return;

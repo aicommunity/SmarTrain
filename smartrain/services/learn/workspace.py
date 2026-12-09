@@ -503,11 +503,35 @@ class LearningWorkspace:
             ],
             "glossary": self._lesson_glossary(lesson_markdown),
             "self_check": self._self_check_view(unit, key),
+            "available_demos": self.available_demos(unit),
             "skills": [
                 {"id": skill, "name": self._catalog_data.get("skill_names", {}).get(skill, skill)}
                 for skill in unit.get("skills") or []
             ],
         }
+
+    def available_demos(self, unit: dict[str, Any]) -> list[dict[str, Any]]:
+        """Return learner-safe status for the fixed, catalogued demonstrations."""
+        demos = []
+        for demo_id in unit.get("demos") or []:
+            if demo_id != "yolo_info" or unit.get("id") != "yolo_01_overview":
+                continue
+            from smartrain.core.training.managed_model_resolver import (
+                managed_runtime_model,
+                verified_cached_model,
+            )
+
+            model_path = managed_runtime_model("yolo11n.pt") or verified_cached_model("yolo11n.pt", self.root)
+            demos.append({
+                "id": demo_id,
+                "title": "Посмотреть сведения о готовой модели",
+                "ready": model_path is not None,
+                "model": "yolo11n.pt",
+                "message": ("Закреплённая модель готова к локальной демонстрации." if model_path else
+                            "Модель ещё не подготовлена. Выполните `smartrain learn doctor --prefetch`, "
+                            "затем повторите демонстрацию."),
+            })
+        return demos
 
     @staticmethod
     def _public_questions(check: dict[str, Any]) -> list[dict[str, Any]]:

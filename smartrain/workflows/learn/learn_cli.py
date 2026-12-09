@@ -52,6 +52,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     doctor = sub.add_parser("doctor", help="Environment and catalog doctor")
     _add_common(doctor)
     doctor.add_argument("--prefetch", action="store_true", help="Download pinned course models into the Learn cache")
+    demo = sub.add_parser("demo", help="Run a fixed, non-assessed course demonstration")
+    _add_common(demo)
+    demo.add_argument("demo_id", choices=["yolo_info"])
     status = sub.add_parser("status", help="Progress status")
     _add_common(status)
     ui = sub.add_parser("ui", help="Start local learning helper UI")
@@ -187,6 +190,27 @@ def main(argv: list[str] | None = None) -> None:
             doc = ws.doctor(prefetch=bool(args.prefetch))
             _print(doc, as_json)
             raise SystemExit(0 if doc.get("ok") else 2)
+        if cmd == "demo":
+            unit = ws.get_unit("yolo_01_overview")
+            if args.demo_id not in (unit.get("demos") or []):
+                raise LearningError("Демонстрация не зарегистрирована в каталоге курса")
+            status = {item["id"]: item for item in ws.available_demos(unit)}.get(args.demo_id, {})
+            if not status.get("ready"):
+                raise LearningError(status.get("message", "Модель демонстрации не подготовлена"))
+            from smartrain.services.learn.demo_worker import run_demo_process
+
+            try:
+                report = run_demo_process(args.demo_id, root)
+            except RuntimeError as exc:
+                raise LearningError(str(exc)) from exc
+            if as_json:
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+            else:
+                print(f"Модель: {report['model']} · задача: {report['task']}")
+                print(f"Классов: {report['class_count']} · слоёв: {report['layers']} · параметров: {report['parameters']}")
+                print(f"Источник: {report['source']['version']} · лицензия {report['source']['license']}")
+                print("Классы: " + ", ".join(report["names"].values()))
+            return
         if cmd == "ui":
             from smartrain.services.learn.http_service import start_learning_ui
 

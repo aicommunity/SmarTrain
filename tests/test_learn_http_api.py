@@ -1,6 +1,8 @@
 import json
 import threading
+import time
 from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -168,3 +170,57 @@ def test_http_catalog_and_auth(tmp_path) -> None:
         assert activated["unit"]["attempts"][0]["active"] is True
     finally:
         httpd.shutdown()
+
+
+def test_http_yolo_info_demo_accepts_only_registered_demo_and_persists_result(tmp_path, monkeypatch) -> None:
+    from smartrain.services.learn.demo_worker import RESULT_MARKER
+
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    monkeypatch.setattr(workspace, "available_demos", lambda _unit: [{"id": "yolo_info", "ready": True}])
+    report = {
+        "schema_version": 1, "demo_id": "yolo_info", "model": "yolo11n.pt", "task": "detect",
+        "class_count": 80, "names": {str(index): f"class_{index}" for index in range(80)},
+        "source_checkpoint": "yolo11n.pt", "helmet_in_classes": False, "layers": 23, "parameters": 2_624_000,
+    }
+    service.run_session.start_argv = lambda *_args, **_kwargs: None
+    service.run_session.status = lambda: {
+        "running": False, "outcome": "success", "exit_code": 0,
+        "log": RESULT_MARKER + json.dumps(report), "log_truncated": False,
+    }
+    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server.expected_host = "127.0.0.1"
+    server.origin = "http://127.0.0.1"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        def post(body):
+            conn = HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+            conn.request("POST", "/api/jobs", body=json.dumps(body), headers={
+                "Host": "127.0.0.1", "Origin": "http://127.0.0.1", "X-ST-Token": service.token,
+                "Content-Type": "application/json",
+            })
+            response = conn.getresponse()
+            return response.status, json.loads(response.read().decode("utf-8"))
+
+        invalid_status, invalid = post({"kind": "demo", "id": "yolo_01_overview", "track": "operator",
+                                        "demo_id": "arbitrary-command"})
+        assert invalid_status == 409
+        assert "не зарегистрирована" in invalid["error"]
+
+        status, started = post({"kind": "demo", "id": "yolo_01_overview", "track": "operator",
+                                "demo_id": "yolo_info"})
+        assert status == 202
+        deadline = time.monotonic() + 2
+        job = service.jobs.get(started["job_id"])
+        while job["state"] in {"queued", "running"} and time.monotonic() < deadline:
+            time.sleep(0.01)
+            job = service.jobs.get(started["job_id"])
+        assert job["state"] == "passed"
+        assert Path(job["result"]["result_path"], "demo_report.json").is_file()
+        files = service._result_files(started["job_id"])
+        assert any(item["path"] == "demo_report.json" for item in files["files"])
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)

@@ -406,7 +406,7 @@ class LearningService:
                             result = service.jobs.start(body.get("kind", "run"), body.get("id", ""),
                                                         body.get("track") or service.workspace.load_progress()["track"],
                                                         task_id=body.get("task_id"), device=body.get("device"),
-                                                        answers=body.get("answers"))
+                                                        answers=body.get("answers"), demo_id=body.get("demo_id"))
                             self._json(202, result)
                         except LearningError as exc:
                             self._json(409, {"error": str(exc)})

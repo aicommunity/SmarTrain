@@ -69,6 +69,11 @@ def _validate_unit(unit: dict[str, Any], *, source: str) -> None:
     shared = unit.get("shared_illustrations", [])
     if not isinstance(shared, list) or not all(isinstance(item, str) for item in shared):
         raise CatalogError(f"{source}: unit {ident} shared_illustrations must be a list of paths")
+    demos = unit.get("demos", [])
+    if (not isinstance(demos, list) or not all(isinstance(item, str) for item in demos)
+            or len(set(demos)) != len(demos)
+            or any(item != "yolo_info" or ident != "yolo_01_overview" for item in demos)):
+        raise CatalogError(f"{source}: unit {ident} declares an unsupported or duplicate demonstration")
 
 
 @lru_cache(maxsize=1)

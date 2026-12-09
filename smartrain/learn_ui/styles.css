@@ -213,6 +213,14 @@ main:focus{outline:none}
 .job-diagnosis h4{margin:0 0 .3rem;color:var(--warn-ink)}
 .job-diagnosis p{margin:.25rem 0;line-height:1.5}
 .job-diagnosis .advice{font-weight:600}
+.demo-card{margin-top:1rem;padding:1rem;border:1px solid var(--line);border-radius:.7rem;background:var(--panel-soft)}
+.demo-card p{margin:.45rem 0 .75rem}
+.demo-report{border-color:var(--ok-line);background:var(--ok-bg)}
+.demo-report h4{color:var(--ok-ink)}
+.demo-report-table{width:100%;border-collapse:collapse}
+.demo-report-table th,.demo-report-table td{padding:.45rem .6rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.demo-report-table th{width:11rem}
+@media(max-width:600px){.demo-report-table th{width:7rem}.demo-report-table td{overflow-wrap:anywhere}}
 .feedback{min-height:1.3rem;margin:.5rem 0;color:var(--muted)}
 .feedback.error{color:var(--danger)}
 .result-tabs{display:flex;gap:.3rem;margin:.75rem 0;border-bottom:1px solid var(--line);overflow-x:auto}

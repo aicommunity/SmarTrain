@@ -81,8 +81,9 @@ task = "yolo_01_overview_practice"
 skills = ["yolo_basics"]
 operator_intro = "Разберите понятный путь от готовой модели к результату на изображении."
 engineer_intro = "Свяжите объект обнаружения, веса, интерфейс Ultralytics и этапы работы с моделью."
-version = 5
-project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = [], first_step = "Проверьте понимание YOLO и этапов Ultralytics.", result_location = "Результат и объяснение появятся под вопросами." }
+demos = ["yolo_info"]
+version = 6
+project = { interaction = "quiz", default_file = "", editable_files = [], run = { kind = "none" }, artifact_patterns = ["demo_report.json"], first_step = "Сначала изучите теорию и ответьте на вопросы; затем при подготовленной модели можно открыть демонстрацию.", result_location = "Отчёт model.info() появится во вкладках вывода и файлов; квиз можно пройти без модели." }
 
 [[units]]
 id = "ult_01_dataset"
