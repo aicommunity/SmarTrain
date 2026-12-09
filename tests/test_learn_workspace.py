@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,50 @@ def test_manifest_selects_explicit_editor_file_and_run_command(tmp_path) -> None
     assert code["relative_path"] == "setup_and_scan.py"
     assert code["editable"] is True
     assert workspace.run_argv("st_02_scan", "operator")[-1].endswith("setup_and_scan.py")
+
+
+def test_run_check_writes_server_owned_exercise_report_with_job_and_input_context(tmp_path) -> None:
+    from smartrain.services.learn.catalog import load_checks
+
+    workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.create_project("ml_01_neural_networks", "operator")
+    attempt_id = workspace.load_progress()["active_attempts"]["operator:ml_01_neural_networks"]
+    check = load_checks()["ml_01_neural_networks_practice"]
+    answers = {question["id"]: question["correct"] for question in check["questions"]}
+    job_id = "server-owned-report-test"
+
+    result = workspace.run_check(
+        check["id"], track="operator", unit_id="ml_01_neural_networks", attempt_id=attempt_id,
+        phase="practice", answers=answers, job_id=job_id,
+    )
+
+    report_path = Path(result["result_path"]) / result["exercise_report"]
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert result["ok"] is True
+    assert result["exercise_report"].endswith("learn-result.json")
+    assert report["job_id"] == job_id
+    assert report["attempt_id"] == attempt_id
+    assert report["unit_id"] == "ml_01_neural_networks"
+    assert report["exercise_version"] == workspace.get_unit("ml_01_neural_networks")["version"]
+    assert report["check_version"] == check["version"]
+    assert report["inputs"]["source_fingerprint"] == result["input_fingerprint"]
+    assert report["observations"]["ok"] is True
+    assert report["artifacts"] == []
+
+
+def test_exercise_report_hashes_only_declared_result_artifacts(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    results = tmp_path / "results" / "project"
+    passport = results / "datasets" / "learn_demo" / "dataset_passport.json"
+    passport.parent.mkdir(parents=True)
+    passport.write_text('{"frames": 36}\n', encoding="utf-8")
+    (results / "private-note.txt").write_text("not a declared artifact", encoding="utf-8")
+
+    artifacts = workspace._exercise_artifacts(results, "st_02_scan")
+
+    assert len(artifacts) == 1
+    assert artifacts[0]["path"] == "datasets/learn_demo/dataset_passport.json"
+    assert artifacts[0]["sha256"] == hashlib.sha256(passport.read_bytes()).hexdigest()
 
 
 def test_legacy_track_ids_resolve_to_one_shared_lesson_intro(tmp_path) -> None:

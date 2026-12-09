@@ -856,6 +856,102 @@ class LearningWorkspace:
             result.append(([command, "--reuse-window", file_path], "Visual Studio Code"))
         return result
 
+    def _exercise_artifacts(self, result_root: Path, unit_id: str) -> list[dict[str, Any]]:
+        root = result_root.resolve()
+        patterns = self.project_manifest(unit_id).get("artifact_patterns") or []
+        artifacts: dict[str, dict[str, Any]] = {}
+        for raw_pattern in patterns:
+            pattern = str(raw_pattern).replace("\\", "/")
+            parts = pattern.split("/")
+            if not pattern or pattern.startswith("/") or ":" in parts[0] or any(part == ".." for part in parts):
+                continue
+            try:
+                matches = root.glob(pattern)
+            except (OSError, ValueError):
+                continue
+            for match in matches:
+                if is_link_or_junction(match) or has_link_component(root, match):
+                    continue
+                candidates = [match] if match.is_file() else match.rglob("*") if match.is_dir() else []
+                for path in candidates:
+                    if len(artifacts) >= 2000:
+                        break
+                    if is_link_or_junction(path) or has_link_component(root, path) or not path.is_file():
+                        continue
+                    try:
+                        relative = path.resolve().relative_to(root).as_posix()
+                        digest = hashlib.sha256()
+                        with path.open("rb") as stream:
+                            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                                digest.update(chunk)
+                        artifacts[relative] = {
+                            "path": relative, "size": path.stat().st_size, "sha256": digest.hexdigest(),
+                        }
+                    except (OSError, ValueError):
+                        continue
+        return [artifacts[key] for key in sorted(artifacts)]
+
+    def _write_exercise_report(
+        self,
+        *,
+        result: dict[str, Any],
+        result_dir: Path,
+        result_root: Path,
+        unit: dict[str, Any],
+        ident: str,
+        track: str,
+        attempt_id: str,
+        phase: str,
+        task_id: str,
+        source_fingerprint: str,
+        expected_input_fingerprint: str | None,
+    ) -> Path:
+        from smartrain.services.learn.job_metrics import collect_metric_summaries
+
+        base = result_dir.resolve()
+        root = result_root.resolve()
+        if root != base and base not in root.parents:
+            root = base
+        root.mkdir(parents=True, exist_ok=True)
+        report_path = root / "learn-result.json"
+        report = {
+            "schema_version": 1,
+            "job_id": result["job_id"],
+            "unit_id": ident,
+            "track": track,
+            "attempt_id": attempt_id,
+            "phase": phase,
+            "task_id": task_id,
+            "exercise_version": unit.get("version", 1),
+            "check_version": result.get("check_version", self.checks.get(task_id, {}).get("version", 1)),
+            "parameters": {
+                "device": result.get("device"),
+                "execution_profile": result.get("execution_profile"),
+            },
+            "inputs": {
+                "source_fingerprint": source_fingerprint,
+                "expected_input_fingerprint": expected_input_fingerprint,
+                "data_fingerprint": self._data_fingerprint(self.project_dir(ident, track, attempt_id), unit),
+                "editable_files": list(unit.get("project", {}).get("editable_files") or []),
+                "input_patterns": list(unit.get("project", {}).get("input_patterns") or []),
+            },
+            "artifacts": self._exercise_artifacts(root, ident),
+            "metrics": collect_metric_summaries(root, self.state_dir / "results"),
+            "observations": {
+                "status": result.get("status"),
+                "ok": bool(result.get("ok")),
+                "skipped": bool(result.get("skipped")),
+                "stale": bool(result.get("stale")),
+                "exit_code": result.get("exit_code"),
+                "message": result.get("message") or result.get("detail"),
+                "diagnostics": result.get("diagnostics") or [],
+            },
+        }
+        report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        public_root = Path(result.get("result_path") or result_dir).resolve()
+        result["exercise_report"] = report_path.relative_to(public_root).as_posix()
+        return report_path
+
     def run_check(
         self,
         task_id: str | None = None,
@@ -924,9 +1020,22 @@ class LearningWorkspace:
             result["detail"] = "Исходники изменились во время проверки. Результат сохранён для старой версии; повторите проверку."
         try:
             result_dir.mkdir(parents=True, exist_ok=True)
+            self._write_exercise_report(
+                result=result,
+                result_dir=result_dir,
+                result_root=Path(result.get("workdir") or (result_dir / "project")),
+                unit=unit,
+                ident=ident,
+                track=track,
+                attempt_id=attempt_id,
+                phase=phase,
+                task_id=task_id,
+                source_fingerprint=before,
+                expected_input_fingerprint=expected_input_fingerprint,
+            )
             (result_dir / "job.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         except OSError:
-            pass
+            result["exercise_report_error"] = "Не удалось сохранить структурированный отчёт задания."
         level = "transfer" if phase == "transfer" or unit.get("check_level") == "transfer" else "practice"
         with self.lock:
             data = self.load_progress()

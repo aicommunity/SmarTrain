@@ -150,6 +150,11 @@ def test_http_catalog_and_auth(tmp_path) -> None:
         assert result["job_id"]
         result_path = Path(result["result_path"])
         assert result_path.name == result["job_id"] and result_path.parent.name == "results"
+        exercise_report = result_path / result["exercise_report"]
+        assert exercise_report.is_file()
+        result_files = service._result_files(result["job_id"])["files"]
+        assert any(item["path"].endswith("learn-result.json") for item in result_files)
+        assert not any(item["path"].endswith("job.json") for item in result_files)
 
         conn = HTTPConnection("127.0.0.1", port, timeout=5)
         conn.request(

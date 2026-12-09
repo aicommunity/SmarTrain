@@ -58,6 +58,8 @@ class LearningService:
             base = Path(current)
             dirs[:] = [name for name in dirs if not is_link_or_junction(base / name)]
             for name in names:
+                if name.casefold() == "job.json":
+                    continue
                 path = base / name
                 if len(entries) >= 2000:
                     break
