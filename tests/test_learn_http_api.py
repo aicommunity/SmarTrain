@@ -135,5 +135,36 @@ def test_http_catalog_and_auth(tmp_path) -> None:
         jobs = json.loads(conn.getresponse().read().decode("utf-8"))["jobs"]
         assert len(jobs) == 1
         assert jobs[0]["job_id"] == result["job_id"]
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request(
+            "POST", "/api/new-attempt", body=json.dumps({"id": result["unit_id"], "track": "engineer"}),
+            headers={"Host": "127.0.0.1", "Origin": "http://127.0.0.1", "X-ST-Token": service.token,
+                     "Content-Type": "application/json"},
+        )
+        new_attempt = json.loads(conn.getresponse().read().decode("utf-8"))
+        assert new_attempt["attempt_id"] != result["attempt_id"]
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request(
+            "GET", f"/api/attempts?id={result['unit_id']}&track=engineer",
+            headers={"Host": "127.0.0.1", "X-ST-Token": service.token},
+        )
+        attempts = json.loads(conn.getresponse().read().decode("utf-8"))
+        assert attempts["active_attempt_id"] == new_attempt["attempt_id"]
+        assert len(attempts["attempts"]) == 2
+        first_record = next(item for item in attempts["attempts"] if item["id"] == result["attempt_id"])
+        assert first_record["latest_successful_check"]["job_id"] == result["job_id"]
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request(
+            "POST", "/api/attempts/activate",
+            body=json.dumps({"id": result["unit_id"], "track": "engineer", "attempt_id": result["attempt_id"]}),
+            headers={"Host": "127.0.0.1", "Origin": "http://127.0.0.1", "X-ST-Token": service.token,
+                     "Content-Type": "application/json"},
+        )
+        activated = json.loads(conn.getresponse().read().decode("utf-8"))
+        assert activated["attempt_id"] == result["attempt_id"]
+        assert activated["unit"]["attempts"][0]["active"] is True
     finally:
         httpd.shutdown()

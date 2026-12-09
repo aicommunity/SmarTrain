@@ -88,6 +88,8 @@
     $("btn-hint").disabled = busy || $("btn-hint").hidden || !currentUnit || currentUnit.hints_revealed >= currentUnit.hints_total;
     $("btn-load-disk").disabled = busy || $("conflict-panel").hidden;
     $("btn-branch-draft").disabled = busy || $("conflict-panel").hidden;
+    document.querySelectorAll("[data-attempt-activate]").forEach((button) => { button.disabled = busy; });
+    document.querySelectorAll("[data-attempt-view]").forEach((button) => { button.disabled = busy; });
     $("file-select").disabled = busy || $("file-select").options.length < 2;
     editor.readOnly = busy || !codeMeta.editable;
     editor.closest(".editor-code").classList.toggle("readonly", editor.readOnly);
@@ -524,18 +526,82 @@
   }
   function renderAttempts(unit) {
     const box = $("attempts"); box.replaceChildren();
+    const stateNames = { queued: "в очереди", running: "выполняется", passed: "успешно", failed: "не пройдено", error: "ошибка", timeout: "тайм-аут", cancelled: "остановлено", skipped: "пропущено" };
     const attempts = unit.attempts || [];
     if (!attempts.length) { box.append(make("p", "muted", "Попыток пока нет.")); return; }
     box.append(make("p", "", "Попытки этого урока:"));
     attempts.forEach((attempt, index) => {
       const when = attempt.created_at ? new Date(attempt.created_at * 1000).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "дата неизвестна";
-      box.append(make("p", attempt.active ? "current" : "", `${index + 1}. ${when}${attempt.active ? " — текущая" : ""}`));
+      const success = attempt.latest_successful_check;
+      const status = success
+        ? success.current ? (success.phase === "transfer" ? "Навык подтверждён" : "Практика пройдена") : "Нужно повторно проверить"
+        : attempt.latest_job ? `Последнее задание: ${stateNames[attempt.latest_job.state] || attempt.latest_job.state}` : "Проверок пока нет";
+      const row = make("section", `attempt-entry${attempt.active ? " current" : ""}`);
+      row.append(make("strong", "", `${attempt.number || index + 1}. ${when}${attempt.active ? " — текущая" : ""}`));
+      row.append(make("p", "attempt-status", status));
+      const actions = make("div", "attempt-actions");
+      if (attempt.latest_job && attempt.latest_job.job_id) {
+        const view = make("button", "secondary", "Посмотреть результат"); view.type = "button";
+        view.dataset.attemptView = attempt.latest_job.job_id;
+        view.addEventListener("click", () => showSavedJob(attempt.latest_job.job_id).catch(showError));
+        actions.append(view);
+      }
+      if (!attempt.active) {
+        const activate = make("button", "secondary", "Сделать текущей"); activate.type = "button";
+        activate.dataset.attemptActivate = attempt.id;
+        activate.addEventListener("click", () => activateAttempt(attempt.id).catch(showError));
+        actions.append(activate);
+      }
+      if (actions.childElementCount) row.append(actions);
+      box.append(row);
+    });
+  }
+  async function showSavedJob(jobId) {
+    if (isJobBusy() && jobId !== activeJob) {
+      setFeedback("Сначала завершите текущее задание. Его журнал и контекст остаются на панели результатов.");
+      return;
+    }
+    const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
+    activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
+    if (["queued", "running"].includes(job.state)) localStorage.setItem("smartrain-learn-active-job", job.job_id);
+    else localStorage.removeItem("smartrain-learn-active-job");
+    renderJob(job); showResultTab("output");
+    if (["queued", "running"].includes(job.state)) pollJob(job.job_id);
+    else if (!((job.result || {}).kind === "quiz")) await refreshResultFiles(job.job_id, job);
+  }
+  async function activateAttempt(attemptId) {
+    if (!window.confirm("Сделать эту попытку текущей? Файлы текущей попытки сохранятся отдельно.")) return;
+    await withActionLock(async () => {
+      if (!await prepareAction()) return;
+      await api("/api/attempts/activate", { method: "POST", body: JSON.stringify({
+        id: currentId, track: activeTrack, attempt_id: attemptId,
+      }) });
+      await openUnit(currentId, activeTrack, { history: "none", focus: false });
+      setFeedback(`Текущая попытка изменена: ${attemptId}.`);
     });
   }
   function unitHash(id) { return `#/unit/${encodeURIComponent(id)}`; }
   function unitFromHash() {
     const match = /^#\/unit\/([^/?#]+)/.exec(location.hash || "");
     return match ? decodeURIComponent(match[1]) : null;
+  }
+  function clearJobResult() {
+    activeJob = null; activeJobKind = null; activeJobState = null; lastLogText = null;
+    localStorage.removeItem("smartrain-learn-active-job");
+    imageUrls.forEach((url) => URL.revokeObjectURL(url)); imageUrls = [];
+    $("job-state").textContent = "Нет задания";
+    $("job-context").textContent = ""; $("job-meta").textContent = "";
+    $("log").textContent = ""; $("job-diagnosis").replaceChildren(); $("job-diagnosis").hidden = true;
+    $("file-list").replaceChildren(); $("image-list").replaceChildren();
+    $("file-preview").replaceChildren(); $("metric-summary").replaceChildren();
+    $("metric-preview").textContent = "Результаты появятся после запуска или проверки.";
+    $("job-progress").hidden = true; $("stdin-form").hidden = true;
+    setJobSummary("Результаты появятся после запуска или проверки.");
+  }
+  async function restoreUnitLatestJob(unit) {
+    if (["queued", "running"].includes(activeJobState)) return;
+    if (!unit.latest_job) { clearJobResult(); return; }
+    await showSavedJob(unit.latest_job.job_id);
   }
 
   async function openUnit(id, track = activeTrack, { focusTask = false, history = "push", focus = true } = {}) {
@@ -571,6 +637,7 @@
     else await loadCode();
     setFeedback(unit.phase === "transfer" ? "Практика пройдена. Подтвердите навык на новом варианте." : "Начните с текущего задания.");
     await refreshCatalog();
+    await restoreUnitLatestJob(unit);
     setExternalStatus("");
     if (!$("welcome").hidden) { updateActionAvailability(); return; }
     if (focusTask) {
@@ -594,6 +661,7 @@
       try {
         currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
         $("phase-badge").textContent = phaseLabel(currentUnit);
+        renderAttempts(currentUnit);
         await refreshCatalog();
       } catch (_) { /* The save is committed; status refresh can happen on the next action. */ }
       return true;
@@ -842,14 +910,15 @@
       exitCode === null || exitCode === undefined ? "Код завершения: —" : `Код завершения: ${exitCode}`,
       job.log_truncated ? "Журнал сокращён" : "",
     ].filter(Boolean).join(" · ");
-    const isQuiz = Boolean(job.kind === "check" && job.unit_id === currentId && job.track === activeTrack && (
-      job.result && job.result.kind === "quiz" || currentUnit && currentUnit.interaction === "quiz"
-    ));
+    const result = job.result || {};
+    const isQuiz = Boolean(job.kind === "check" && result.kind === "quiz"
+      && job.unit_id === currentId && job.track === activeTrack);
     document.querySelector(".results-card").classList.toggle("quiz-result-mode", isQuiz);
     renderLog(job.log || (job.detail || "Ожидание вывода…"), isQuiz);
     renderProgress(job);
     $("stdin-form").hidden = !(job.kind === "run" && job.state === "running");
-    const result = job.result || {};
+    const activeAttemptId = currentUnit && (currentUnit.attempts || []).find((item) => item.active)?.id;
+    const sameAttempt = job.unit_id === currentId && job.track === activeTrack && job.attempt_id === activeAttemptId;
     let summary = ""; let summaryState = "neutral";
     if (["queued", "running"].includes(job.state)) {
       summaryState = "running";
@@ -861,10 +930,12 @@
     } else if (job.state === "passed" && job.kind === "check") {
       summaryState = "passed";
       if (result.kind === "quiz") {
-        summary = `Квиз по уроку «${job.unit_id || ""}» пройден. Ответы и пояснения сохранены в карточке вопросов.`;
-      } else if (job.phase === "practice" && job.unit_id === currentId && job.track === activeTrack && currentUnit && currentUnit.has_transfer) {
+        summary = sameAttempt
+          ? `Квиз по уроку «${job.unit_id || ""}» пройден. Ответы и пояснения сохранены в карточке вопросов.`
+          : `Квиз по уроку «${job.unit_id || ""}» пройден в другой попытке. Исторический результат сохранён.`;
+      } else if (job.phase === "practice" && sameAttempt && currentUnit && currentUnit.has_transfer) {
         summary = "Практика пройдена. После проверки новое условие появится в карточке задания. Навык подтвердится после него.";
-      } else if (job.phase === "transfer" || job.unit_id === currentId && currentUnit && !currentUnit.has_transfer) {
+      } else if (sameAttempt && (job.phase === "transfer" || currentUnit && !currentUnit.has_transfer)) {
         summary = "Задание пройдено. Навык подтверждён.";
       } else {
         summary = `Проверка урока «${job.unit_id || ""}» пройдена. Результат сохранён для указанного урока и попытки.`;
@@ -902,7 +973,7 @@
     $("phase-badge").textContent = phaseLabel(unit, isDirty());
     $("task-title").textContent = unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
     renderAssignment(unit);
-    renderHints(unit);
+    renderHints(unit); renderAttempts(unit);
     return previousPhase !== unit.phase;
   }
   function renderDiagnostics(items) {
@@ -916,11 +987,15 @@
   function renderQuizOutcome(result) {
     const old = quizEl.querySelector(".quiz-outcome"); if (old) old.remove();
     const passed = result.ok && !result.stale;
+    const activeAttemptId = currentUnit && (currentUnit.attempts || []).find((item) => item.active)?.id;
+    const sameAttempt = result.attempt_id === activeAttemptId;
     const banner = make("div", `quiz-outcome ${passed ? "passed" : "failed"}`);
     banner.setAttribute("role", "status");
     const answerCount = (result.diagnostics || []).length;
     banner.textContent = passed
-      ? (result.phase === "practice" && currentUnit && currentUnit.has_transfer
+      ? !sameAttempt
+        ? "Квиз пройден в предыдущей попытке. Результат не засчитывает текущую попытку."
+        : (result.phase === "practice" && currentUnit && currentUnit.has_transfer
         ? "Практика пройдена. Переходим к новому варианту задания."
         : `Навык подтверждён. Ответы на ${answerCount} вопросов и пояснения сохранены.`)
       : (result.stale ? "Проверка устарела. Отправьте ответы ещё раз." : "Проверка не пройдена. Исправьте ответы по пояснениям ниже.");
@@ -935,8 +1010,8 @@
         if (["queued", "running"].includes(job.state)) { pollTimer = setTimeout(poll, 400); return; }
         pollTimer = null; localStorage.removeItem("smartrain-learn-active-job");
         const result = job.result || {};
-        const isQuiz = job.kind === "check" && job.unit_id === currentId && job.track === activeTrack
-          && (result.kind === "quiz" || currentUnit && currentUnit.interaction === "quiz");
+        const isQuiz = job.kind === "check" && result.kind === "quiz"
+          && job.unit_id === currentId && job.track === activeTrack;
         if (!isQuiz) setFeedback(job.state === "passed" ? (job.kind === "run" ? "Программа завершилась без ошибки." : (result.success || result.detail || "Задание пройдено")) : (job.detail || result.detail || `Итог: ${job.state}`), !["passed", "skipped"].includes(job.state));
         let phaseChanged = false;
         if (job.kind === "check") {
@@ -1184,6 +1259,26 @@
     skillNames = progress.skill_names || {};
     const status = await api("/api/status"); service.instance = status.instance_id || "";
     $("service-id").textContent = `${status.instance_id} · ${status.ui_version}`;
+    let startupJob = null;
+    const storedJobId = localStorage.getItem("smartrain-learn-active-job");
+    if (storedJobId) {
+      try {
+        const savedJob = await api(`/api/jobs/${encodeURIComponent(storedJobId)}`);
+        if (["queued", "running"].includes(savedJob.state)) startupJob = savedJob;
+        else localStorage.removeItem("smartrain-learn-active-job");
+      } catch (error) {
+        if (error.status === 404) localStorage.removeItem("smartrain-learn-active-job");
+        else throw error;
+      }
+    }
+    if (!startupJob) {
+      const recentJobs = await api("/api/jobs?limit=100");
+      startupJob = (recentJobs.jobs || []).find((job) => ["queued", "running"].includes(job.state)) || null;
+      if (startupJob) localStorage.setItem("smartrain-learn-active-job", startupJob.job_id);
+    }
+    if (startupJob) {
+      activeJob = startupJob.job_id; activeJobKind = startupJob.kind; activeJobState = startupJob.state;
+    }
     const catalog = await refreshCatalog(), route = routeProgress(progress, activeTrack);
     const fromHash = unitFromHash();
     const saved = route.current_unit || progress.current_unit;
@@ -1192,13 +1287,10 @@
     const fresh = !fromHash && !saved && !(route.mastered || []).length && !(route.completed || []).length;
     if (fresh) showWelcome();
     if (initial) await openUnit(initial, activeTrack, { history: "replace", focus: !fresh });
-    const jobId = localStorage.getItem("smartrain-learn-active-job");
-    if (jobId) {
-      activeJob = jobId;
-      try {
-        const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`); renderJob(job);
-        if (["queued", "running"].includes(job.state)) pollJob(jobId); else if (!(job.result && job.result.kind === "quiz")) await refreshResultFiles(jobId);
-      } catch (error) { if (error.status === 404) localStorage.removeItem("smartrain-learn-active-job"); else throw error; }
+    if (startupJob) {
+      renderJob(startupJob);
+      if (["queued", "running"].includes(startupJob.state)) pollJob(startupJob.job_id);
+      else if ((startupJob.result || {}).kind !== "quiz") await refreshResultFiles(startupJob.job_id, startupJob);
     }
     setInterval(heartbeat, 5000);
   }

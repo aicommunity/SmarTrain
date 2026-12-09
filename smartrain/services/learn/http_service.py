@@ -117,13 +117,71 @@ class LearningService:
         return {"path": relative, "size": size, "preview": False,
                 "message": "Для этого типа файла предпросмотр недоступен."}
 
+    @staticmethod
+    def _job_brief(job: dict[str, Any] | None, *, current: bool | None = None) -> dict[str, Any] | None:
+        if not job:
+            return None
+        result = job.get("result") or {}
+        return {
+            "job_id": job.get("job_id"), "kind": job.get("kind"), "state": job.get("state"),
+            "phase": job.get("phase"), "created_at": job.get("created_at"),
+            "finished_at": job.get("finished_at"), "detail": job.get("detail"),
+            "ok": result.get("ok"), "stale": result.get("stale", False), "current": current,
+        }
+
+    def _check_is_current(self, job: dict[str, Any] | None, unit_id: str, track: str, attempt_id: str) -> bool:
+        if not job or job.get("state") != "passed":
+            return False
+        result = job.get("result") or {}
+        if result.get("stale"):
+            return False
+        unit = self.workspace.get_unit(unit_id)
+        if result.get("unit_version", unit.get("version", 1)) != unit.get("version", 1):
+            return False
+        task_id = str(result.get("task_id") or job.get("task_id") or "")
+        check = self.workspace.checks.get(task_id) or {}
+        if result.get("check_version", check.get("version", 1)) != check.get("version", 1):
+            return False
+        try:
+            folder = self.workspace.project_dir(unit_id, track, attempt_id)
+            fingerprint = self.workspace._source_fingerprint(folder, unit)
+        except LearningError:
+            return False
+        return job.get("input_fingerprint") == fingerprint
+
+    def _attempts(self, unit_id: str, track: str) -> dict[str, Any]:
+        unit = self.workspace.get_unit(unit_id)
+        if track not in unit["tracks"]:
+            raise LearningError(f"unit {unit_id} not in track {track}")
+        key = f"{track}:{unit_id}"
+        progress = self.workspace.load_progress()
+        active_id = (progress.get("active_attempts") or {}).get(key)
+        attempts = []
+        for index, attempt in enumerate((progress.get("attempts") or {}).get(key, []), start=1):
+            attempt_id = attempt.get("id")
+            latest = self.jobs.latest(unit_id=unit_id, track=track, attempt_id=attempt_id)
+            successful = self.jobs.latest(kind="check", state="passed", unit_id=unit_id,
+                                          track=track, attempt_id=attempt_id)
+            success_current = self._check_is_current(successful, unit_id, track, str(attempt_id))
+            attempts.append({
+                "id": attempt_id, "number": index, "created_at": attempt.get("created_at"),
+                "active": attempt_id == active_id, "branched_from": attempt.get("branched_from"),
+                "latest_job": self._job_brief(latest),
+                "latest_successful_check": self._job_brief(successful, current=success_current),
+            })
+        return {"unit_id": unit_id, "track": track, "active_attempt_id": active_id, "attempts": attempts}
+
     def _unit_view(self, unit_id: str, track: str) -> dict[str, Any]:
         view = self.workspace.unit_view(unit_id, track)
         key = f"{track}:{unit_id}"
         attempt_id = (self.workspace.load_progress().get("active_attempts") or {}).get(key)
+        view["attempts"] = self._attempts(unit_id, track)["attempts"]
         view["latest_job"] = self.jobs.latest(unit_id=unit_id, track=track, attempt_id=attempt_id)
-        view["latest_successful_check"] = self.jobs.latest(
+        successful = self.jobs.latest(
             kind="check", state="passed", unit_id=unit_id, track=track, attempt_id=attempt_id,
+        )
+        view["latest_successful_check"] = self._job_brief(
+            successful, current=self._check_is_current(successful, unit_id, track, str(attempt_id)),
         )
         verification = (self.workspace.load_progress().get("verified_files") or {}).get(key) or {}
         view["verified_result_id"] = verification.get("result_id")
@@ -228,6 +286,10 @@ class LearningService:
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, service._unit_view(ident, track))
+                    elif path == "/api/attempts":
+                        ident = query.get("id", [""])[0]
+                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
+                        self._json(200, service._attempts(ident, track))
                     elif path == "/api/code":
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
@@ -329,6 +391,16 @@ class LearningService:
                     elif path == "/api/new-attempt":
                         self._json(200, service.workspace.new_attempt(body.get("id", ""), body.get("track"),
                                                                       body.get("path"), body.get("content")))
+                    elif path == "/api/attempts/activate":
+                        try:
+                            result = service.jobs.activate_attempt(
+                                body.get("id", ""), body.get("track") or service.workspace.load_progress()["track"],
+                                body.get("attempt_id", ""),
+                            )
+                            result["unit"] = service._unit_view(result["unit_id"], result["track"])
+                            self._json(200, result)
+                        except LearningError as exc:
+                            self._json(409, {"error": str(exc)})
                     elif path == "/api/jobs":
                         try:
                             result = service.jobs.start(body.get("kind", "run"), body.get("id", ""),

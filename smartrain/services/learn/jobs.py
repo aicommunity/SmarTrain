@@ -117,19 +117,6 @@ class JobManager:
             profile = execution_profile(device=device, profile=profile_id_for_device(device))
         except (RuntimeError, ValueError) as exc:
             raise LearningError(f"Не удалось выбрать профиль вычислений: {exc}") from exc
-        project_path = self.workspace.create_project(unit_id, track)
-        context = self.workspace.unit_view(unit_id, track)
-        progress = self.workspace.load_progress()
-        attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
-        fingerprint = self.workspace._source_fingerprint(project_path, self.workspace.get_unit(unit_id))
-        if kind == "run":
-            argv = self.workspace.run_argv(unit_id, track)
-        else:
-            expected = context.get("task_id")
-            if not expected or task_id not in {None, expected}:
-                raise LearningError("Проверка не соответствует текущему этапу урока")
-            task_id = expected
-            argv = None
         with self._lock:
             if self._active is not None:
                 active = self._jobs.get(self._active)
@@ -138,23 +125,40 @@ class JobManager:
             job_id = uuid.uuid4().hex
             lease = WorkspaceJobLease(self.workspace, job_id)
             lease.acquire()
-            job: dict[str, Any] = {
-                "job_id": job_id, "kind": kind, "unit_id": unit_id, "track": track,
-                "attempt_id": attempt_id, "phase": context["phase"],
-                "project_path": str(project_path), "input_fingerprint": fingerprint,
-                "command": list(argv) if argv is not None else ["check", str(task_id)],
-                "device": device,
-                "execution_profile": profile,
-                "task_id": task_id, "state": "queued", "created_at": time.time(),
-                "started_at": None, "finished_at": None, "exit_code": None,
-                "log": "", "log_truncated": False, "detail": "Задание добавлено в очередь.",
-                "result": None,
-            }
-            self._jobs[job_id] = job
-            self._cancel[job_id] = threading.Event()
-            self._leases[job_id] = lease
-            self._active = job_id
-            self._write(job)
+            try:
+                project_path = self.workspace.create_project(unit_id, track)
+                context = self.workspace.unit_view(unit_id, track)
+                progress = self.workspace.load_progress()
+                attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
+                fingerprint = self.workspace._source_fingerprint(project_path, unit)
+                if kind == "run":
+                    argv = self.workspace.run_argv(unit_id, track)
+                else:
+                    expected = context.get("task_id")
+                    if not expected or task_id not in {None, expected}:
+                        raise LearningError("Проверка не соответствует текущему этапу урока")
+                    task_id = expected
+                    argv = None
+                job: dict[str, Any] = {
+                    "job_id": job_id, "kind": kind, "unit_id": unit_id, "track": track,
+                    "attempt_id": attempt_id, "phase": context["phase"],
+                    "project_path": str(project_path), "input_fingerprint": fingerprint,
+                    "command": list(argv) if argv is not None else ["check", str(task_id)],
+                    "device": device,
+                    "execution_profile": profile,
+                    "task_id": task_id, "state": "queued", "created_at": time.time(),
+                    "started_at": None, "finished_at": None, "exit_code": None,
+                    "log": "", "log_truncated": False, "detail": "Задание добавлено в очередь.",
+                    "result": None,
+                }
+                self._jobs[job_id] = job
+                self._cancel[job_id] = threading.Event()
+                self._leases[job_id] = lease
+                self._active = job_id
+                self._write(job)
+            except Exception:
+                lease.release()
+                raise
         thread = threading.Thread(target=self._execute, args=(job_id, argv, device, answers),
                                   daemon=True, name=f"learn-job-{job_id[:8]}")
         try:
@@ -331,6 +335,24 @@ class JobManager:
         if not job_id:
             return self.run_session.stop()
         return self.cancel(job_id)
+
+    def active_job(self) -> dict[str, Any] | None:
+        with self._lock:
+            job = self._jobs.get(self._active or "")
+            if not job or job.get("state") not in {"queued", "running"}:
+                return None
+            return dict(job)
+
+    def activate_attempt(self, unit_id: str, track: str, attempt_id: str) -> dict[str, Any]:
+        with self._lock:
+            if self.active_job() is not None:
+                raise LearningError("Нельзя менять текущую попытку, пока выполняется задание")
+            lease = WorkspaceJobLease(self.workspace, "attempt-activation")
+            lease.acquire()
+            try:
+                return self.workspace.activate_attempt(unit_id, track, attempt_id)
+            finally:
+                lease.release()
 
     def input(self, job_id: str, value: str) -> dict[str, Any]:
         job = self.get(job_id)

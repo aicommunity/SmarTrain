@@ -183,3 +183,74 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_browser_can_view_and_activate_registered_attempts(tmp_path) -> None:
+    playwright_api = pytest.importorskip("playwright.sync_api", reason="install the ui-test extra")
+    PlaywrightError = playwright_api.Error
+    expect = playwright_api.expect
+    sync_playwright = playwright_api.sync_playwright
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    original_path = workspace.create_project("st_02_scan", "operator")
+    original_attempt = workspace.load_progress()["active_attempts"]["operator:st_02_scan"]
+
+    # Persist a completed result exactly as the job manager does so the browser
+    # must restore it from the server-side job history.
+    job_id = "browser-history-attempt-test"
+    result_path = workspace.state_dir / "results" / job_id / "project"
+    result_path.mkdir(parents=True)
+    (result_path / "summary.txt").write_text("Исторический журнал проверки попытки.\n", encoding="utf-8")
+    unit = workspace.get_unit("st_02_scan")
+    service.jobs._jobs[job_id] = {
+        "job_id": job_id, "kind": "run", "unit_id": "st_02_scan", "track": "operator",
+        "attempt_id": original_attempt, "phase": "practice", "project_path": str(original_path),
+        "input_fingerprint": workspace._source_fingerprint(original_path, unit),
+        "command": ["python", "setup_and_scan.py"], "device": "cpu", "task_id": None,
+        "state": "passed", "created_at": 10.0, "started_at": 10.0, "finished_at": 11.0,
+        "exit_code": 0, "log": "HISTORICAL RUN OUTPUT", "log_truncated": False,
+        "detail": "Запуск завершён, код 0", "result": {"exit_code": 0, "outcome": "success",
+                                                        "result_path": str(result_path)},
+    }
+    service.jobs._write(service.jobs._jobs[job_id])
+    workspace.new_attempt("st_02_scan", "operator")
+    active_attempt = workspace.load_progress()["active_attempts"]["operator:st_02_scan"]
+    assert active_attempt != original_attempt
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server.expected_host = "127.0.0.1"
+    server.origin = "http://127.0.0.1"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    errors: list[str] = []
+    try:
+        with sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch(headless=True)
+            except PlaywrightError as exc:
+                pytest.skip(f"Playwright browser is not installed: {exc}")
+            page = browser.new_page(viewport={"width": 1440, "height": 1000})
+            page.set_default_timeout(10000)
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.on("dialog", lambda dialog: dialog.accept())
+            page.goto(f"http://127.0.0.1:{server.server_address[1]}/#/unit/st_02_scan", wait_until="networkidle")
+            expect(page.locator("#unit-title")).to_be_visible()
+            page.locator("#more-actions summary").click()
+            expect(page.locator(".attempt-entry")).to_have_count(2)
+
+            first = page.locator(".attempt-entry").filter(has_text="1.")
+            first.get_by_role("button", name="Посмотреть результат").click()
+            expect(page.locator("#job-context")).to_contain_text(job_id)
+            expect(page.locator("#log")).to_contain_text("HISTORICAL RUN OUTPUT")
+            assert workspace.load_progress()["active_attempts"]["operator:st_02_scan"] == active_attempt
+
+            first.get_by_role("button", name="Сделать текущей").click()
+            expect(page.locator("#feedback")).to_contain_text(original_attempt)
+            assert workspace.load_progress()["active_attempts"]["operator:st_02_scan"] == original_attempt
+            assert page.locator("#project-path").get_attribute("data-full") == str(original_path)
+            expect(page.locator(".attempt-entry.current")).to_have_count(1)
+            assert not errors, "browser errors: " + "; ".join(errors)
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

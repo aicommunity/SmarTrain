@@ -79,3 +79,14 @@ def test_job_manager_marks_interrupted_jobs_as_terminal_history(tmp_path) -> Non
     restored = restarted.latest(unit_id="ult_02_train", track="operator")
     assert restored["state"] == "error"
     assert "перезапустился" in restored["detail"]
+
+
+def test_job_manager_rejects_attempt_switch_during_active_job(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.create_project("st_02_scan", "operator")
+    manager = JobManager(workspace, RunSession(workspace.state_dir / "inspector.json"))
+    manager._active = "busy-job"
+    manager._jobs["busy-job"] = {"job_id": "busy-job", "state": "running"}
+
+    with pytest.raises(LearningError, match="пока выполняется"):
+        manager.activate_attempt("st_02_scan", "operator", "operator:st_02_scan:attempt-1")

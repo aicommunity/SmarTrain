@@ -307,6 +307,37 @@ class LearningWorkspace:
         return {"attempt_id": new_id, "path": str(folder), "branched": branch,
                 "code": code, "unit": self.unit_view(ident, track)}
 
+    def activate_attempt(self, ident: str, track: str, attempt_id: str) -> dict[str, Any]:
+        unit = self.get_unit(ident)
+        if track not in unit["tracks"]:
+            raise LearningError(f"unit {ident} not in track {track}")
+        key = f"{track}:{ident}"
+        with self.lock:
+            data = self.load_progress()
+            attempt = next((item for item in (data.get("attempts") or {}).get(key, [])
+                            if item.get("id") == attempt_id), None)
+            if attempt is None:
+                raise LearningError("Попытка не зарегистрирована для этого урока и маршрута")
+            raw_path = Path(str(attempt.get("path") or ""))
+            candidate = raw_path if raw_path.is_absolute() else self.root / raw_path
+            candidate = Path(os.path.abspath(candidate))
+            if has_link_component(self.root, candidate):
+                raise LearningError("Папка попытки содержит символическую ссылку или находится вне обучения")
+            try:
+                folder = candidate.resolve(strict=True)
+            except OSError as exc:
+                raise LearningError("Папка попытки больше недоступна") from exc
+            if self.root not in folder.parents or not folder.is_dir():
+                raise LearningError("Папка попытки больше недоступна")
+            data.setdefault("active_attempts", {})[key] = attempt_id
+            data.setdefault("projects", {})[key] = {"path": str(folder)}
+            data["track"] = track
+            data["tracks"][track]["current_unit"] = ident
+            self.save_progress(data)
+        self._activity("attempt_activated", track=track, unit_id=ident, attempt_id=attempt_id)
+        return {"unit_id": ident, "track": track, "attempt_id": attempt_id,
+                "path": str(folder), "active": True}
+
     def set_track(self, track: str) -> dict[str, Any]:
         if track not in TRACKS:
             raise LearningError("track must be operator or engineer")
@@ -860,6 +891,7 @@ class LearningWorkspace:
         )
         result.update({"job_id": job_id, "unit_id": ident, "track": track, "phase": phase,
                        "attempt_id": attempt_id,
+                       "unit_version": unit.get("version", 1),
                        "stale": stale, "input_fingerprint": before,
                        "result_path": result.get("workdir") or str(result_dir)})
         if stale:

@@ -67,6 +67,23 @@ def test_conflict_branch_creates_separate_attempt_and_preserves_old_project(tmp_
     assert (workspace.root / "work/operator/st_02_scan/setup_and_scan.py").read_bytes() == original_bytes
 
 
+def test_registered_attempt_can_be_activated_without_moving_its_files(tmp_path) -> None:
+    workspace = LearningWorkspace(tmp_path / "learn")
+    first_folder = workspace.create_project("st_02_scan", "operator")
+    first_id = workspace.load_progress()["active_attempts"]["operator:st_02_scan"]
+    second = workspace.new_attempt("st_02_scan", "operator")
+    second_bytes = (Path(second["path"]) / "setup_and_scan.py").read_bytes()
+
+    activated = workspace.activate_attempt("st_02_scan", "operator", first_id)
+
+    assert activated["attempt_id"] == first_id
+    assert workspace.project_dir("st_02_scan", "operator") == first_folder.resolve()
+    assert workspace.load_progress()["active_attempts"]["operator:st_02_scan"] == first_id
+    assert (Path(second["path"]) / "setup_and_scan.py").read_bytes() == second_bytes
+    with pytest.raises(LearningError, match="не зарегистрирована"):
+        workspace.activate_attempt("st_02_scan", "operator", "operator:st_02_scan:attempt-999")
+
+
 def test_quiz_is_not_given_an_editor_or_python_runner(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     code = workspace.read_code("ml_01_neural_networks", "operator")
