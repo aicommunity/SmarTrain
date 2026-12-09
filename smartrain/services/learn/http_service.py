@@ -325,7 +325,7 @@ class LearningService:
                     page = ui_resource("index.html").replace("__ST_TOKEN__", service.token)
                     self._send(200, "text/html; charset=utf-8", page)
                     return
-                if path in ("/app.js", "/api.js", "/lesson.js", "/styles.css"):
+                if path in ("/app.js", "/api.js", "/lesson.js", "/log.js", "/styles.css"):
                     name = path[1:]
                     ctype = "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8"
                     self._send(200, ctype, ui_resource(name))
