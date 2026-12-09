@@ -13,6 +13,32 @@ sys.path.insert(0, str(ROOT / "installer" / "build"))
 import runtime_validation  # noqa: E402
 
 
+def test_course_catalog_accepts_current_18_unit_course() -> None:
+    course_root = ROOT / "smartrain" / "courses"
+
+    assert runtime_validation.validate_course_catalog(course_root) == "18 lesson manifests parsed"
+
+
+def test_course_catalog_rejects_duplicate_unit_ids(tmp_path: Path) -> None:
+    (tmp_path / "catalog.toml").write_text(
+        '[[units]]\nid = "lesson_one"\n', encoding="utf-8"
+    )
+    (tmp_path / "labs.toml").write_text(
+        '[[units]]\nid = "lesson_one"\n', encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match="duplicate Learn unit ids: lesson_one"):
+        runtime_validation.validate_course_catalog(tmp_path)
+
+
+def test_course_catalog_rejects_missing_unit_id(tmp_path: Path) -> None:
+    (tmp_path / "catalog.toml").write_text("[[units]]\ntitle = \"Missing ID\"\n", encoding="utf-8")
+    (tmp_path / "labs.toml").write_text("units = []\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="missing a non-empty id"):
+        runtime_validation.validate_course_catalog(tmp_path)
+
+
 def test_validation_uses_temporary_ultralytics_config_not_inherited_user_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

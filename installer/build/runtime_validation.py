@@ -31,6 +31,39 @@ def _lock_versions(path: Path) -> dict[str, str]:
     return versions
 
 
+def validate_course_catalog(course_root: Path) -> str:
+    """Validate the installed course manifests without pinning a lesson count.
+
+    The course is versioned independently from the installer, so adding a lesson
+    must not make an otherwise valid runtime impossible to install.
+    """
+    import tomllib
+
+    manifests = (course_root / "catalog.toml", course_root / "labs.toml")
+    ids: list[str] = []
+    for manifest in manifests:
+        if not manifest.is_file():
+            raise FileNotFoundError(f"Learn course manifest is missing: {manifest.name}")
+        value = tomllib.loads(manifest.read_text(encoding="utf-8"))
+        units = value.get("units")
+        if not isinstance(units, list):
+            raise ValueError(f"{manifest.name} must contain a units array")
+        for index, unit in enumerate(units):
+            if not isinstance(unit, dict):
+                raise ValueError(f"{manifest.name} units[{index}] must be a table")
+            unit_id = unit.get("id")
+            if not isinstance(unit_id, str) or not unit_id.strip():
+                raise ValueError(f"{manifest.name} units[{index}] is missing a non-empty id")
+            ids.append(unit_id)
+
+    if not ids:
+        raise ValueError("Learn course catalog contains no units")
+    duplicates = sorted({unit_id for unit_id in ids if ids.count(unit_id) > 1})
+    if duplicates:
+        raise ValueError(f"duplicate Learn unit ids: {', '.join(duplicates)}")
+    return f"{len(ids)} lesson manifests parsed"
+
+
 def validate(profile: str, lock_path: Path, manifest_path: Path, course_root: Path | None) -> dict:
     checks: list[dict] = []
 
@@ -147,17 +180,7 @@ def validate(profile: str, lock_path: Path, manifest_path: Path, course_root: Pa
         check("cuda_tensor_and_convolution", cuda_ops)
 
     def course_catalog() -> str:
-        import tomllib
-
-        course = course_root / "catalog.toml"
-        labs = course_root / "labs.toml"
-        if not course.is_file() or not labs.is_file():
-            raise FileNotFoundError("Learn course catalog.toml or labs.toml is missing")
-        units = tomllib.loads(course.read_text(encoding="utf-8")).get("units", [])
-        lab_units = tomllib.loads(labs.read_text(encoding="utf-8")).get("units", [])
-        if len(units) + len(lab_units) != 17:
-            raise RuntimeError(f"expected 17 course units, got {len(units) + len(lab_units)}")
-        return "17 lesson manifests parsed"
+        return validate_course_catalog(course_root)
 
     check("course_catalog", course_catalog)
 
