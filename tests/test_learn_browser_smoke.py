@@ -128,6 +128,9 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             page.keyboard.press("Home")
             expect(page.locator("#tab-output")).to_have_attribute("aria-selected", "true")
 
+            # Transfer selects its label file; choose YAML explicitly for this diagnostic.
+            page.locator("#file-select").select_option("dataset/data.yaml")
+            expect(page.locator("#editor")).to_have_value(re.compile("val: val/images"))
             # A broken YAML file gets a plain-language diagnosis above the raw log.
             good_yaml = page.locator("#editor").input_value()
             page.locator("#editor").fill(good_yaml.replace("val: val/images", "val: : [broken"))
@@ -158,6 +161,8 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             page.locator('[data-id="ult_01_dataset"]').click()
             lesson_ready(page)
             expect(page.locator("#workbench")).to_be_visible(timeout=10000)
+            page.locator("#file-select").select_option("dataset/data.yaml")
+            expect(page.locator("#editor")).to_have_value(re.compile("val: val/images"))
             page.locator("#editor").fill(page.locator("#editor").input_value() + "\n# browser draft")
             expect(page.locator("#save-state")).to_have_text("Есть изменения")
             disk_path = workspace.project_dir("ult_01_dataset", "operator") / "dataset" / "data.yaml"
@@ -166,7 +171,10 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
                 page.locator("#btn-save").click()
             assert save_response.value.status == 409, save_response.value.text()
             expect(page.locator("#conflict-panel")).to_be_visible()
-            page.locator("#btn-branch-draft").click()
+            with page.expect_response("**/api/new-attempt") as branch_response:
+                page.locator("#btn-branch-draft").click()
+            assert branch_response.value.status == 200, branch_response.value.text()
+            lesson_ready(page)
             expect(page.locator("#editor")).to_have_value(re.compile("browser draft"))
             expect(page.locator("#feedback")).to_contain_text("Черновик сохранён", timeout=10000)
             page.locator("#editor").focus()
