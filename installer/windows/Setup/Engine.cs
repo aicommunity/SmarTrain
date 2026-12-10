@@ -86,6 +86,21 @@ namespace SmarTrain.Setup
 
         public InstallRecord Run(InstallPlan plan, InstallRecord existing, CancellationToken cancel)
         {
+            string normalized = Path.GetFullPath(plan.ProgramDir).TrimEnd('\\').ToUpperInvariant();
+            string key;
+            using (var hash = SHA256.Create()) key = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(normalized))).Replace("-", "");
+            using (var mutex = new Mutex(false, @"Global\SmarTrain.Setup." + key))
+            {
+                bool acquired;
+                try { acquired = mutex.WaitOne(0); } catch (AbandonedMutexException) { acquired = true; }
+                if (!acquired) throw new IOException("Для этой папки уже выполняется установка SmarTrain.");
+                try { return RunCore(plan, existing, cancel); }
+                finally { mutex.ReleaseMutex(); }
+            }
+        }
+
+        InstallRecord RunCore(InstallPlan plan, InstallRecord existing, CancellationToken cancel)
+        {
             if (plan.ComputeProfile != "cpu" && plan.ComputeProfile != "cuda")
                 throw new InvalidOperationException("Неизвестный профиль вычислений: " + plan.ComputeProfile);
             string dir = Path.GetFullPath(plan.ProgramDir);

@@ -155,6 +155,7 @@ def dry_run(version, manifest, *, lite_only=False):
 def main(argv=None):
     p = argparse.ArgumentParser(description="Сборка установщиков SmarTrain")
     p.add_argument("--msbuild")
+    p.add_argument("--out-dir", type=Path, help="новый пустой каталог кандидата внутри installer/.cache")
     p.add_argument("--skip-fetch", action="store_true", help="не проверять сеть, если всё уже в кэше")
     p.add_argument("--dry-run", action="store_true", help="показать размеры и готовность профилей без сборки")
     p.add_argument("--lite-only", action="store_true",
@@ -163,6 +164,13 @@ def main(argv=None):
                    help="явно пересобрать lock/wheelhouse выбранного профиля")
     args = p.parse_args(argv)
 
+    dist = args.out_dir.resolve() if args.out_dir else DIST
+    if args.out_dir:
+        cache_root = (INSTALLER / ".cache").resolve()
+        if cache_root not in dist.parents or args.out_dir.is_symlink():
+            fail("Candidate output must stay inside installer/.cache")
+        if dist.exists() and any(dist.iterdir()):
+            fail(f"Candidate output is not empty: {dist}")
     version = version_mod.version_string()
     say(f"Версия: {version} ({version_mod.numeric(version)})")
     manifest = load_manifest()
@@ -203,17 +211,17 @@ def main(argv=None):
     # dist is an output-only directory. Clear it only after resolving and
     # verifying its exact target so stale sidecar parts cannot leak into a new
     # Full bundle and a junction cannot redirect cleanup elsewhere.
-    resolved_dist = DIST.resolve()
-    if resolved_dist.name.casefold() != "dist" or resolved_dist.parent != INSTALLER.resolve() or DIST.is_symlink():
+    resolved_dist = dist.resolve()
+    if not args.out_dir and (resolved_dist.name.casefold() != "dist" or resolved_dist.parent != INSTALLER.resolve() or dist.is_symlink()):
         fail(f"Refusing to clean unexpected installer output directory: {resolved_dist}")
-    if hasattr(DIST, "is_junction") and DIST.is_junction():
+    if hasattr(dist, "is_junction") and dist.is_junction():
         fail(f"Refusing to clean junction installer output directory: {resolved_dist}")
-    if DIST.exists():
+    if not args.out_dir and dist.exists():
         try:
-            shutil.rmtree(DIST)
+            shutil.rmtree(dist)
         except OSError as exc:
             fail(f"Cannot clean installer output directory (close running Setup instances first): {exc}")
-    DIST.mkdir(parents=True, exist_ok=True)
+    dist.mkdir(parents=True, exist_ok=True)
     full_name = rel["full_installer"].format(version=version)
     lite_name = rel["lite_installer"].format(version=version)
     setup_exe = WINDOWS / "Setup" / "bin" / "Release" / "SmarTrainSetup.exe"
@@ -225,27 +233,32 @@ def main(argv=None):
         msbuild(msb, WINDOWS / "Setup" / "Setup.csproj", target="Rebuild",
                 PayloadManifest=WORK / "payload-full.json", ProbePy=INSTALLER / "build" / "probe.py",
                 LauncherExe=launcher, IconFile=icon)
-        full = DIST / full_name
+        full = dist / full_name
         shutil.copy(setup_exe, full)
     msbuild(msb, WINDOWS / "Setup" / "Setup.csproj", target="Rebuild",
             PayloadManifest=WORK / "payload-lite.json", ProbePy=INSTALLER / "build" / "probe.py",
             LauncherExe=launcher, IconFile=icon, LiteEmbeddedPayload=payloads["lite_embedded"])
-    lite = DIST / lite_name
+    lite = dist / lite_name
     shutil.copy(setup_exe, lite)
 
     # Full carries all checked sidecar parts; Lite is a single network installer.
     mirror = None
     if not args.lite_only:
         for part in payloads["parts"]:
-            shutil.copy2(part, DIST / part.name)
-        mirror = make_mirror(payloads["parts"], DIST)
+            shutil.copy2(part, dist / part.name)
+        mirror = make_mirror(payloads["parts"], dist)
     installer_files = [lite] if full is None else [full, lite]
     sums = [(sha256(f), f.name) for f in installer_files]
     if mirror is not None:
         sums += [(sha256(f), "mirror/" + f.name) for f in sorted(mirror.iterdir())]
-    (DIST / "SHA256SUMS.txt").write_text("".join(f"{h}  {n}\n" for h, n in sums), encoding="utf-8")
+    (dist / "SHA256SUMS.txt").write_text("".join(f"{h}  {n}\n" for h, n in sums), encoding="utf-8")
 
     report = {
+        "candidate": bool(args.out_dir),
+        "wheel": {"filename": wheel.name, "sha256": sha256(wheel)},
+        "runtime_validator_sha256": sha256(INSTALLER / "build/runtime_validation.py"),
+        "documentation": {name: sha256(docs / "pdf" / name) for name in
+                          ("SmarTrain-User-Guide-ru.pdf", "SmarTrain-Learn-ru.pdf")},
         "product": "SmarTrain", "version": version, "build_id": version_mod.git_build_id(),
         "dirty": version_mod.git_build_id().endswith("-dirty"), "architecture": "win-x64",
         "distribution_type": "lite-only" if full is None else "full-and-lite",
@@ -256,7 +269,7 @@ def main(argv=None):
         "full_parts": len(payloads["parts"]),
         "files": [{"name": f.name, "bytes": f.stat().st_size, "sha256": sha256(f)} for f in installer_files],
     }
-    (DIST / "build-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (dist / "build-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     say("")
     say("Готово:")
@@ -264,7 +277,7 @@ def main(argv=None):
         say(f"  {f.relative_to(ROOT)}  {f.stat().st_size / 1e6:.1f} МБ")
     if mirror is not None:
         say(f"  {mirror.relative_to(ROOT)}  ({len(list(mirror.iterdir()))} файлов)")
-    say(f"  {(DIST / 'SHA256SUMS.txt').relative_to(ROOT)}")
+    say(f"  {(dist / 'SHA256SUMS.txt').relative_to(ROOT)}")
     return 0
 
 
