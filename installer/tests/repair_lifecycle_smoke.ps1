@@ -79,6 +79,7 @@ try {
     if ((Get-Sha256 $workspaceSentinel) -ne $workspaceHash -or (Get-Sha256 $learnSentinel) -ne $learnHash) {
         throw 'Repair changed a Workspace or Learn sentinel.'
     }
+    if (Test-Path -LiteralPath $oldRuntime) { throw 'Repair left the old unused runtime behind.' }
 
     Invoke-SetupStep 'uninstall' @('/quiet', '/action=uninstall', ('/dir=' + $program), '/noarp', ('/log=' + $setupLog)) 0
     if (Test-Path -LiteralPath $program) { throw 'Uninstall left the program directory behind.' }
