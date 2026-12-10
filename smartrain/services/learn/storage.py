@@ -43,6 +43,8 @@ def cleanup_results(workspace, jobs, job_ids, *, dry_run: bool = True) -> dict:
         for attempts in progress.get("attempts", {}).values():
             for attempt in attempts:
                 protected.update(attempt.get("input_job_ids") or [])
+        for job in jobs._jobs.values():
+            protected.update(job.get("input_job_ids") or [])
         plans = []
         allowed = (workspace.state_dir / "results").resolve()
         for job_id in dict.fromkeys(job_ids):

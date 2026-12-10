@@ -10,7 +10,7 @@ export function isRunning(state) { return state === "queued" || state === "runni
 export function jobStateLabel(job) {
   if (job.state !== "passed") return JOB_STATE_NAMES[job.state] || job.state;
   if (job.result && job.result.stale) return "Результат устарел";
-  return job.kind === "prepare" ? "Модель подготовлена" : job.kind === "run" ? "Запуск завершён" : job.kind === "demo" ? "Демонстрация завершена" : "Проверка пройдена";
+  return job.kind === "experiment" ? "Эксперимент завершён" : job.kind === "prepare" ? "Модель подготовлена" : job.kind === "run" ? "Запуск завершён" : job.kind === "demo" ? "Демонстрация завершена" : "Проверка пройдена";
 }
 
 export function jobMetaText(job, now = Date.now() / 1000) {

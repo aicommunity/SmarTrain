@@ -126,11 +126,13 @@ class JobManager:
     def start(self, kind: str, unit_id: str, track: str, *, task_id: str | None = None,
               device: str | None = None, answers: dict[str, Any] | None = None,
               demo_id: str | None = None, model_name: str | None = None) -> dict[str, Any]:
-        if kind not in {"run", "check", "demo", "prepare"}:
+        if kind not in {"run", "check", "demo", "prepare", "experiment"}:
             raise LearningError("Тип задания должен быть run, check или demo")
         unit = self.workspace.get_unit(unit_id)
         if track not in unit["tracks"]:
             raise LearningError(f"Урок {unit_id} отсутствует в маршруте {track}")
+        if kind == "experiment" and unit_id != "ult_02_train":
+            raise LearningError("CPU-эксперимент доступен в уроке обучения")
         if kind == "prepare" and model_name not in (unit.get("requires_models") or []):
             raise LearningError("Модель не зарегистрирована для этого урока")
         if kind == "demo":
@@ -144,8 +146,8 @@ class JobManager:
                     "message", "Сначала подготовьте закреплённую модель командой learn doctor --prefetch"
                 ))
         try:
-            device = resolve_learn_device("cpu" if kind in {"demo", "prepare"} else device)
-            profile = execution_profile(device=device, profile=profile_id_for_device(device))
+            device = resolve_learn_device("cpu" if kind in {"demo", "prepare", "experiment"} else device)
+            profile = execution_profile(device=device, profile="cpu_experiment" if kind == "experiment" else profile_id_for_device(device))
         except (RuntimeError, ValueError) as exc:
             raise LearningError(f"Не удалось выбрать профиль вычислений: {exc}") from exc
         with self._lock:
@@ -157,6 +159,26 @@ class JobManager:
             lease = WorkspaceJobLease(self.workspace, job_id)
             lease.acquire()
             try:
+                baseline_path = None
+                baseline_job_id = None
+                if kind == "experiment":
+                    baseline_job = self.latest(unit_id=unit_id, track=track, state="passed")
+                    if not baseline_job or baseline_job.get("kind") not in {"run", "check"}:
+                        raise LearningError("Сначала выполните короткий запуск обучения", code="baseline_required", status=409)
+                    base_root = Path((baseline_job.get("result") or {}).get("result_path") or "")
+                    baseline_path = base_root / "runs/detect/learn_train/weights/best.pt"
+                    if (not baseline_path.is_file() or has_link_component(self.workspace.root, baseline_path)
+                            or (self.workspace.state_dir / "results").resolve() not in baseline_path.resolve().parents):
+                        raise LearningError("Checkpoint короткого запуска недоступен")
+                    baseline_job_id = baseline_job["job_id"]
+                    attempt = self.workspace.new_attempt(unit_id, track)
+                    with self.workspace.lock:
+                        progress = self.workspace.load_progress()
+                        for entry in progress["attempts"][f"{track}:{unit_id}"]:
+                            if entry["id"] == attempt["attempt_id"]:
+                                entry["execution_profile"] = profile
+                                entry["input_job_ids"] = [baseline_job_id]
+                        self.workspace.save_progress(progress)
                 project_path = self.workspace.create_project(unit_id, track)
                 if kind != "prepare" and unit.get("requires_models"):
                     from smartrain.services.learn.demo_dataset import DatasetProfileMismatch, _check_existing_profile
@@ -173,6 +195,8 @@ class JobManager:
                 data_fingerprint = self.workspace._data_fingerprint(project_path, unit)
                 if kind == "run":
                     argv = self.workspace.run_argv(unit_id, track)
+                elif kind == "experiment":
+                    argv = [os.sys.executable, "-m", "smartrain.services.learn.experiment_worker", "--baseline", str(baseline_path)]
                 elif kind == "prepare":
                     argv = ["prepare", str(model_name)]
                 elif kind == "demo":
@@ -193,7 +217,7 @@ class JobManager:
                     "command": list(argv) if argv is not None else ["check", str(task_id)],
                     "device": device,
                     "execution_profile": profile,
-                    "model_name": model_name, "task_id": task_id, "demo_id": demo_id if kind == "demo" else None,
+                    "input_job_ids": [baseline_job_id] if baseline_job_id else [], "model_name": model_name, "task_id": task_id, "demo_id": demo_id if kind == "demo" else None,
                     "state": "queued", "created_at": time.time(),
                     "started_at": None, "finished_at": None, "exit_code": None,
                     "log": "", "log_truncated": False, "detail": "Задание добавлено в очередь.",
@@ -253,7 +277,7 @@ class JobManager:
                                    detail="Модель подготовлена и проверена по SHA-256.",
                                    result={"ok": True, "model": prepared, "detail": "Модель подготовлена."})
                     self._write(current)
-            elif job["kind"] in {"run", "demo"}:
+            elif job["kind"] in {"run", "demo", "experiment"}:
                 folder = Path(job["project_path"])
                 self.run_session.start_argv(
                     argv or [],
@@ -281,7 +305,7 @@ class JobManager:
                             "timeout" if status["outcome"] == "timeout" else
                             "error" if status["outcome"] == "error" and status.get("exit_code") is None else "failed")
                         result_path = None
-                        if state == "passed" and job["kind"] == "run":
+                        if state == "passed" and job["kind"] in {"run", "experiment"}:
                             result_path = self._snapshot_artifacts(job_id, folder, job["unit_id"])
                             status["result_path"] = result_path
                         elif state == "passed" and job["kind"] == "demo":
@@ -542,7 +566,8 @@ class JobManager:
     def _snapshot_artifacts(self, job_id: str, folder: Path, unit_id: str) -> str:
         destination = new_result_dir(self.workspace.state_dir / "results", job_id) / RESULT_PROJECT_DIRNAME
         destination.mkdir(parents=True, exist_ok=False)
-        patterns = self.workspace.project_manifest(unit_id).get("artifact_patterns") or []
+        patterns = list(self.workspace.project_manifest(unit_id).get("artifact_patterns") or [])
+        patterns.append("dataset/dataset_manifest.json")
         copied: set[str] = set()
         for pattern in patterns:
             for match in folder.glob(str(pattern)):

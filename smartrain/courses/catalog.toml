@@ -122,7 +122,7 @@ engineer_intro = "Проследите параметры вызова train: da
 self_check = "ult_02_train_self"
 version = 5
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", default_file = "train.py", editable_files = ["train.py"], run = { kind = "python", target = "train.py" }, artifact_patterns = ["runs/detect/learn_train/weights/best.pt", "runs/detect/learn_train/results.csv", "runs/detect/learn_train/args.yaml"], first_step = "Посмотрите параметры и запустите однократное обучение.", result_location = "Вывод появится в журнале; веса и метрики — во вкладках файлов и метрик.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+project = { interaction = "code", default_file = "train.py", editable_files = ["train.py"], run = { kind = "python", target = "train.py" }, artifact_patterns = ["runs/detect/learn_train/weights/best.pt", "runs/detect/learn_train/results.csv", "runs/detect/learn_train/args.yaml", "runs/detect/experiment*.json", "runs/detect/experiment*/*.jpg", "runs/detect/experiment*/*.png"], first_step = "Посмотрите параметры и запустите однократное обучение.", result_location = "Вывод появится в журнале; веса и метрики — во вкладках файлов и метрик.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "ult_03_val"

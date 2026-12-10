@@ -93,6 +93,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     });
     $("btn-load-disk").disabled = busy || $("conflict-panel").hidden;
     $("btn-branch-draft").disabled = busy || $("conflict-panel").hidden;
+    document.querySelectorAll("[data-experiment-action]").forEach((button) => { button.disabled = busy; });
     document.querySelectorAll("[data-prepare-model]").forEach((button) => { button.disabled = busy; });
     document.querySelectorAll("[data-attempt-activate]").forEach((button) => { button.disabled = busy; });
     document.querySelectorAll("[data-attempt-view]").forEach((button) => { button.disabled = busy; });
@@ -215,6 +216,12 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   function renderAssignment(unit) {
     const text = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
     window.LearnLesson.renderMarkdown(assignmentEl, text || "", { glossary: unit.glossary || {} });
+    if (unit.id === "ult_02_train") {
+      const button = make("button", "secondary", "Расширенный CPU-эксперимент: 120 кадров, 10 эпох, 128 px");
+      button.type = "button"; button.dataset.experimentAction = "true";
+      button.addEventListener("click", () => startJob("experiment").catch(showError));
+      assignmentEl.append(make("p", "muted", "После короткого запуска эксперимент создаст отдельную попытку. Он не меняет достижения и сравнит модели на одинаковых 64 test-кадрах."), button);
+    }
     for (const demo of unit.available_demos || []) {
       const card = make("section", "demo-card");
       card.append(make("strong", "", demo.title));
@@ -543,6 +550,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
         const message = `Сервис недоступен: ${error.message}. Если сервис перезапускался, обновите вкладку.`;
         if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
         else { setFeedback(message, true); setJobSummary(message, "failed"); }
+    if (error.code === "dataset_profile_mismatch") {
+      const button = make("button", "secondary", "Создать новую попытку под выбранное устройство"); button.type = "button";
+      button.addEventListener("click", () => $("btn-new-attempt").click()); $("job-summary").append(button);
+    }
         if (!service.restarted) pollTimer = setTimeout(poll, 1500);
       }
     }
@@ -577,6 +588,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const message = error.message || String(error);
     if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
     else { setFeedback(message, true); setJobSummary(message, "failed"); }
+    if (error.code === "dataset_profile_mismatch") {
+      const button = make("button", "secondary", "Создать новую попытку под выбранное устройство"); button.type = "button";
+      button.addEventListener("click", () => $("btn-new-attempt").click()); $("job-summary").append(button);
+    }
   }
 
   // ------------------------------------------------------------------ start
