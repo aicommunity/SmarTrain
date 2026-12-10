@@ -19,6 +19,7 @@ from smartrain.core.workflow_adapters.analyze_runtime_api import (
     read_test_system_profile_by_format_artifacts,
 )
 from smartrain.run_model_contract.gateway import load_metrics as unified_load_metrics
+from smartrain.services.analyze.json_values import json_mapping
 from smartrain.tasks.metric_columns import (
     metric_agg_columns,
     metric_agg_columns_with_fallback,
@@ -245,8 +246,8 @@ def write_format_compare_artifacts(session_root: str, run_dirs: list[str]) -> di
                 }
             ti = payload.get("training_info") if isinstance(payload, dict) else {}
             if isinstance(ti, dict):
-                ut = ti.get("ultralytics_train") if isinstance(ti.get("ultralytics_train"), dict) else {}
-                hp = ti.get("hyperparameters") if isinstance(ti.get("hyperparameters"), dict) else {}
+                ut = json_mapping(ti.get("ultralytics_train"))
+                hp = json_mapping(ti.get("hyperparameters"))
                 imgsz = ut.get("imgsz")
                 if imgsz is None:
                     imgsz = hp.get("image_size")
@@ -263,7 +264,7 @@ def write_format_compare_artifacts(session_root: str, run_dirs: list[str]) -> di
         try:
             with open(args_yaml, "r", encoding="utf-8") as f:
                 payload = yaml.safe_load(f) or {}
-            return payload if isinstance(payload, dict) else {}
+            return json_mapping(payload)
         except Exception:
             return {}
 
@@ -363,10 +364,10 @@ def write_format_compare_artifacts(session_root: str, run_dirs: list[str]) -> di
     def _extract_perf_details(
         perf: dict[str, Any], eval_args: dict[str, Any], profile: dict[str, Any]
     ) -> dict[str, Any]:
-        lat_all = perf.get("latency_ms") if isinstance(perf.get("latency_ms"), dict) else {}
-        all_stats = lat_all.get("all") if isinstance(lat_all.get("all"), dict) else {}
-        steady_stats = lat_all.get("steady") if isinstance(lat_all.get("steady"), dict) else {}
-        breakdown = perf.get("breakdown_ms") if isinstance(perf.get("breakdown_ms"), dict) else {}
+        lat_all = json_mapping(perf.get("latency_ms"))
+        all_stats = json_mapping(lat_all.get("all"))
+        steady_stats = json_mapping(lat_all.get("steady"))
+        breakdown = json_mapping(perf.get("breakdown_ms"))
 
         def _stage(*names: str) -> dict[str, Any]:
             for name in names:
@@ -384,9 +385,9 @@ def write_format_compare_artifacts(session_root: str, run_dirs: list[str]) -> di
         diag_h2d = _stage("diagnostics_h2d_ms")
         diag_exec = _stage("diagnostics_execute_ms")
         diag_d2h = _stage("diagnostics_d2h_ms")
-        diagnostics = perf.get("diagnostics_overhead") if isinstance(perf.get("diagnostics_overhead"), dict) else {}
+        diagnostics = json_mapping(perf.get("diagnostics_overhead"))
 
-        runtime = profile.get("runtime") if isinstance(profile.get("runtime"), dict) else {}
+        runtime = json_mapping(profile.get("runtime"))
         device = (
             perf.get("eval_device")
             if perf.get("eval_device") is not None
@@ -405,7 +406,7 @@ def write_format_compare_artifacts(session_root: str, run_dirs: list[str]) -> di
         infer_p50 = inference.get("p50") if inference.get("p50") is not None else inference.get("mean")
         infer_p95 = inference.get("p95") if inference.get("p95") is not None else inference.get("p90")
         try:
-            infer_ms = float(inference.get("mean")) if inference.get("mean") is not None else None
+            infer_ms = float(str(inference.get("mean"))) if inference.get("mean") is not None else None
         except (TypeError, ValueError):
             infer_ms = None
         pure_infer_throughput = (1000.0 / infer_ms) if (infer_ms is not None and infer_ms > 0) else None
@@ -442,7 +443,7 @@ def write_format_compare_artifacts(session_root: str, run_dirs: list[str]) -> di
         perf_candidate: Any,
         entry: dict[str, Any],
     ) -> tuple[dict[str, Any], str]:
-        perf = perf_candidate if isinstance(perf_candidate, dict) else {}
+        perf = json_mapping(perf_candidate)
         if perf:
             return perf, "perf_present"
         perf_map = read_test_performance_by_format_artifacts(run_dir)
@@ -901,22 +902,22 @@ def write_format_compare_artifacts(session_root: str, run_dirs: list[str]) -> di
         for issue in issues:
             if not isinstance(issue, dict):
                 continue
-            key = (
+            issue_key = (
                 str(issue.get("run_name") or ""),
                 str(issue.get("split") or ""),
                 str(issue.get("format") or ""),
                 str(issue.get("reason_code") or ""),
             )
-            existing = deduped_issues.get(key)
+            existing = deduped_issues.get(issue_key)
             if existing is None:
-                deduped_issues[key] = issue
+                deduped_issues[issue_key] = issue
                 continue
             cur_target = str(issue.get("target_path") or "").strip()
             prev_target = str(existing.get("target_path") or "").strip()
             cur_failed = str(issue.get("status") or "").strip().lower() in {"failed", "unavailable"}
             prev_failed = str(existing.get("status") or "").strip().lower() in {"failed", "unavailable"}
             if (cur_target and not prev_target) or (prev_failed and not cur_failed):
-                deduped_issues[key] = issue
+                deduped_issues[issue_key] = issue
         issues = list(deduped_issues.values())
     if issues:
         issues_json = os.path.join(out_dir, "format_compare_issues.json")

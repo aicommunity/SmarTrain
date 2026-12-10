@@ -12,6 +12,7 @@ from smartrain.core.analyze.run_metrics_discovery import (
 )
 from smartrain.core.runtime.run_discovery import discover_analysis_targets
 from smartrain.run_model_contract.io.read.resolvers import infer_source_kind
+from smartrain.services.analyze.json_values import json_list, json_mapping
 from smartrain.services.analyze.models import RunRecord
 
 
@@ -130,12 +131,12 @@ def _system_profile_flat_from_training_metadata(run_dir: str) -> dict[str, Any]:
     sp = meta.get("system_profile")
     if not isinstance(sp, dict):
         return {}
-    cpu = sp.get("cpu") if isinstance(sp.get("cpu"), dict) else {}
-    ram = sp.get("ram") if isinstance(sp.get("ram"), dict) else {}
-    gpu = sp.get("gpu") if isinstance(sp.get("gpu"), dict) else {}
-    disk = sp.get("disk") if isinstance(sp.get("disk"), dict) else {}
-    plat = sp.get("platform") if isinstance(sp.get("platform"), dict) else {}
-    devices = gpu.get("devices") if isinstance(gpu.get("devices"), list) else []
+    cpu = json_mapping(sp.get("cpu"))
+    ram = json_mapping(sp.get("ram"))
+    gpu = json_mapping(sp.get("gpu"))
+    disk = json_mapping(sp.get("disk"))
+    plat = json_mapping(sp.get("platform"))
+    devices = json_list(gpu.get("devices"))
     dev0 = devices[0] if len(devices) >= 1 and isinstance(devices[0], dict) else {}
     return {
         "sys_cpu_model": cpu.get("model"),
