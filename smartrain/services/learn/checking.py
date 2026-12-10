@@ -1053,7 +1053,8 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             if configured_imgsz != imgsz:
                 return False, f"default --imgsz в export.py={configured_imgsz!r}; ожидается {imgsz}"
             return verify_model("onnx", project, {"weights": str(weights), "onnx": str(onnx_path),
-                                "images": str(frames_dir), "imgsz": imgsz, "rtol": 1e-3, "atol": 1e-4}, report)
+                                "images": str(frames_dir), "imgsz": imgsz, "rtol": 1e-3, "atol": 1e-4,
+                                "claimed_report": str(report_path)}, report)
         except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as exc:
             return False, f"ONNX parity report is incomplete or invalid: {exc}"
     if kind == "scan_index_contract":

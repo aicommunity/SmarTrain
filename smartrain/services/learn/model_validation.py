@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 import uuid
 from pathlib import Path
@@ -111,6 +112,12 @@ def main() -> int:
             result = run(Path(parameters["weights"]), Path(parameters["onnx"]),
                          Path(parameters["images"]), int(parameters["imgsz"]), args.output,
                          float(parameters["rtol"]), float(parameters["atol"]))
+            claimed = json.loads(Path(parameters["claimed_report"]).read_text(encoding="utf-8"))
+            claims = {item["image"]: item for item in claimed["comparisons"]}
+            for actual in result["comparisons"]:
+                reported = float(claims[actual["image"]]["max_abs_error"])
+                if not math.isclose(reported, actual["max_abs_error"], rel_tol=1e-3, abs_tol=1e-6):
+                    raise ValueError(f"Численная ошибка кадра {actual['image']} в отчёте не совпала с независимой сверкой")
         args.output.write_text(json.dumps({**result, "status": "passed", "validator_version": 1}), encoding="utf-8")
         return 0
     except Exception as exc:

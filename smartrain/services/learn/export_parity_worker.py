@@ -37,6 +37,8 @@ def run(weights: Path, onnx_path: Path, images: Path, imgsz: int, report_path: P
     from PIL import Image
     from ultralytics import YOLO
 
+    torch.set_num_threads(1)  # Match the independent verifier deterministically on CPU.
+
     model_proto = onnx.load(str(onnx_path), load_external_data=False)
     onnx.checker.check_model(model_proto)
     if any(node.op_type == "NonMaxSuppression" for node in model_proto.graph.node):
