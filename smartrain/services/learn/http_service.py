@@ -108,7 +108,8 @@ class LearningService:
                     "message": "Активная HTML/SVG-разметка не отображается в учебном интерфейсе."}
         if suffix in {".csv", ".json", ".yaml", ".yml", ".txt", ".md", ".py", ".log"}:
             if size > 512 * 1024:
-                payload = path.read_bytes()[:512 * 1024].decode("utf-8", errors="replace")
+                with path.open("rb") as stream:
+                    payload = stream.read(512 * 1024).decode("utf-8", errors="replace")
                 return {"path": relative, "text": payload, "truncated": True, "size": size}
             payload = path.read_text(encoding="utf-8", errors="replace")
             if suffix == ".csv":

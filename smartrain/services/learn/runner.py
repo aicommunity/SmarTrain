@@ -78,6 +78,7 @@ def run_command(
 ) -> dict[str, Any]:
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
+    env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env[LEARN_CHECK_ENV] = "1"
     if env_extra:
