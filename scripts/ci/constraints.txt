@@ -1,0 +1,23 @@
+# Stable CPU test cohort. Refresh deliberately; release runtime locks remain separate.
+pytest==9.0.2
+pytest-cov==7.1.0
+ruff==0.17.1
+mypy==2.4.1
+Markdown==3.11.4; python_version >= "3.11"
+Markdown==3.7; python_version < "3.11"
+torch==2.8.0
+torchvision==0.23.0
+ultralytics==8.3.196
+numpy==2.2.6
+pandas==2.3.2
+matplotlib==3.10.6
+Pillow==11.3.0
+albumentations==2.0.8
+PyYAML==6.0.2
+typer==0.17.4
+click==8.2.1
+rich==14.1.0
+prompt_toolkit==3.0.52
+fpdf2==2.8.7
+odfpy==1.4.1
+pypandoc-binary==1.17

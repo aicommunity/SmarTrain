@@ -53,6 +53,10 @@ jobs:
             -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe `
             -ScratchDirectory $scratch
 
+      - name: Recoverable installation switch
+        shell: powershell
+        run: powershell.exe -NoProfile -File installer/tests/switch_transaction_smoke.ps1 -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe -ScratchDirectory "${{ runner.temp }}/smartrain-installer-switch"
+
       - name: GPU probe and CUDA profile policy
         shell: powershell
         run: |
