@@ -35,8 +35,34 @@ jobs:
       - name: Layer boundary import guardrails
         run: python -m pytest tests/regression/test_layer_import_guardrails.py -q
 
-      - name: Full test suite
-        run: python -m pytest -q
+      - name: Fast test suite
+        run: python -m pytest -q -m "not learn_slow and not learn_ui and not learn_gpu"
+
+      - name: Coverage gate (core / contract / backends)
+        run: >-
+          python -m pytest -q
+          --cov=smartrain.core
+          --cov=smartrain.run_model_contract
+          --cov=smartrain.backends
+          --cov-report=term-missing:skip-covered
+          --cov-fail-under=40
+          tests/regression/test_layer_import_guardrails.py
+          tests/test_imports.py
+          tests/test_registry_models_add.py
+          tests/test_confidence_recommendation.py
+          tests/run_model_contract
+          tests/test_file_lock.py
+
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install development dependencies
+        run: pip install -e ".[dev]"
 
       - name: Lint baseline guard
         run: python scripts/ci/check_lint_baseline.py
@@ -73,20 +99,16 @@ jobs:
           tests/test_workspace_sync_service.py
           tests/test_file_lock.py
 
-      - name: Coverage gate (core / contract / backends)
-        run: >-
-          python -m pytest -q
-          --cov=smartrain.core
-          --cov=smartrain.run_model_contract
-          --cov=smartrain.backends
-          --cov-report=term-missing:skip-covered
-          --cov-fail-under=40
-          tests/regression/test_layer_import_guardrails.py
-          tests/test_imports.py
-          tests/test_registry_models_add.py
-          tests/test_confidence_recommendation.py
-          tests/run_model_contract
-          tests/test_file_lock.py
+
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install development dependencies
+        run: pip install -e ".[dev]"
 
       - name: Mypy
         run: >-
