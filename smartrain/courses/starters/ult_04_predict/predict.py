@@ -36,8 +36,12 @@ if not weights.is_file():
 
 # Одинаковая CPU-арифметика в запуске и независимой проверке рамок.
 import torch
+import torchvision
 
 torch.set_num_threads(1)
+# Явно загружаем один NMS backend даже при использовании выбранных готовых весов.
+if not callable(torchvision.ops.nms):
+    raise RuntimeError("torchvision NMS недоступен")
 model = YOLO(str(weights))
 source = ds / "test" / "images"
 # Сравниваем те же test-кадры, а не случайные изображения из проекта.

@@ -70,9 +70,12 @@ def _checkpoint(parameters: dict) -> dict:
 
 def _predict(parameters: dict) -> dict:
     import torch
+    import torchvision
     from ultralytics import YOLO
 
     torch.set_num_threads(1)
+    if not callable(torchvision.ops.nms):
+        raise RuntimeError("torchvision NMS недоступен")
     payload = json.loads(Path(parameters["report"]).read_text(encoding="utf-8"))
     images = Path(parameters["images"])
     weights = Path(parameters["weights"])

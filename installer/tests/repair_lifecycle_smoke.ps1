@@ -15,8 +15,8 @@ if (-not (Test-Path -LiteralPath $ScratchDirectory -PathType Container)) {
     New-Item -ItemType Directory -Force -Path $ScratchDirectory | Out-Null
 }
 $FullBundleDirectory = (Resolve-Path -LiteralPath $FullBundleDirectory).Path
-$root = Join-Path (Resolve-Path -LiteralPath $ScratchDirectory).Path ('r' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $root | Out-Null
+$root = Join-Path (Resolve-Path -LiteralPath $ScratchDirectory).Path ('r' + [Guid]::NewGuid().ToString('N').Substring(0, 12))
+New-Item -ItemType Directory -Path $root | Out-Null
 
 $program = Join-Path $root 'Program'
 $userData = Join-Path $root 'User Data'
