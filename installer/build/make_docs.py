@@ -535,7 +535,7 @@ def _build_books(manifest: dict, pages: list[tuple[str, str, str, str, str]], ou
         title_key = "user_guide_title" if key == "user_guide" else "learn_title"
         pdf_key = "user_guide_pdf" if key == "user_guide" else "learn_pdf"
         cover = f'<section class="book-cover"><h1>{html.escape(books[title_key])}</h1><p>SmarTrain · {len(chapters)} разделов</p></section>'
-        cover += "<p>Переходы к главам работают внутри книги. Дополнительные материалы доступны в локальном HTML-руководстве.</p>"
+        cover = cover.replace("</section>", "<p>Переходы к главам работают внутри книги. Дополнительные материалы доступны в локальном HTML-руководстве.</p></section>")
         parts = [cover]
         targets = {rel: ("chapter-" + hashlib.sha256(rel.encode()).hexdigest()[:12],
                          set(re.findall(r'id="([^"]+)"', body))) for _, body, rel in chapters}
