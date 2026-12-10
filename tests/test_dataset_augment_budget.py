@@ -256,3 +256,12 @@ def test_augment_bbox_cap_disabled_allows_flip(workspace_two_train_images) -> No
     out = workspace_two_train_images / "datasets" / "ds_cap_aug"
     flip_like = list((out / "train" / "labels").glob("*__a-f*.txt"))
     assert flip_like
+
+
+def test_bbox_budget_order_is_independent_of_directory_enumeration():
+    from smartrain.services.datasets.augment_budget import _reorder_items_for_bbox_budget
+
+    items = [{"split": "train", "stem": name, "ext": ".jpg"} for name in ("z_tail", "b_bulk", "a_head")]
+    result = _reorder_items_for_bbox_budget(items, split_filter={"train"}, cls_counts={},
+        extra_budget=1, tail_first=False, gamma=1)
+    assert [row["stem"] for row in result] == ["a_head", "b_bulk", "z_tail"]
