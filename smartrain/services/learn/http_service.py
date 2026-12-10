@@ -56,7 +56,7 @@ class LearningService:
 
     def _result_files(self, job_id: str) -> dict[str, Any]:
         root = self._job_root(job_id)
-        entries = []
+        entries: list[dict[str, Any]] = []
         for current, dirs, names in os.walk(root, followlinks=False):
             base = Path(current)
             dirs[:] = [name for name in dirs if not is_link_or_junction(base / name)]

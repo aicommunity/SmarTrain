@@ -21,6 +21,8 @@ def is_interactive_allowed(argv: list[str] | tuple[str, ...] | None = None) -> b
 
 def _windows_stdin_is_console() -> bool:
     """True when STD_INPUT_HANDLE is a real console (GetConsoleMode succeeds)."""
+    if sys.platform != "win32":
+        return False
     try:
         import ctypes
         from ctypes import wintypes
@@ -77,4 +79,4 @@ def ensure_stdin_isatty_truthful() -> None:
         return
     if isinstance(sys.stdin, _NonTtyStdinProxy):
         return
-    sys.stdin = _NonTtyStdinProxy(sys.stdin)  # type: ignore[assignment]
+    sys.stdin = _NonTtyStdinProxy(sys.stdin)

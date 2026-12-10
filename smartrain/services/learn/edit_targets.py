@@ -22,7 +22,7 @@ def edit_targets(content: str, *, fields=(), label_class: int | None = None) -> 
             if re.match(r'\s*"' + re.escape(field) + r'"\s*:', line):
                 targets.append({"id": field, "line": index + 1, "kind": "field"})
     if label_class is not None:
-        line = next((i + 1 for i, row in enumerate(lines) if row.strip().startswith(f"{label_class} ")),
+        label_line = next((i + 1 for i, row in enumerate(lines) if row.strip().startswith(f"{label_class} ")),
                     len(lines))
-        targets.append({"id": "yolo-label", "line": line, "kind": "label", "class_id": label_class})
+        targets.append({"id": "yolo-label", "line": label_line, "kind": "label", "class_id": label_class})
     return targets

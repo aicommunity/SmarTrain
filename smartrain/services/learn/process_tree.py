@@ -5,10 +5,14 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import sys
+from threading import Lock
+
+_ownership_lock = Lock()
 
 
 def attach(process: subprocess.Popen) -> None:
-    if os.name != "nt":
+    if sys.platform != "win32":
         return
     import ctypes
     from ctypes import wintypes
@@ -38,22 +42,23 @@ def attach(process: subprocess.Popen) -> None:
     info = Extended()
     info.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
     if (not kernel.SetInformationJobObject(handle, 9, ctypes.byref(info), ctypes.sizeof(info))
-            or not kernel.AssignProcessToJobObject(handle, int(process._handle))):
+            or not kernel.AssignProcessToJobObject(handle, int(getattr(process, "_handle")))):
         error = ctypes.get_last_error()
         kernel.CloseHandle(handle)
         process.kill()
         process.wait()
         raise ctypes.WinError(error)
-    process._learn_job = (kernel, handle)
+    setattr(process, "_learn_job", (kernel, handle))
 
 
 def close_descendants(process: subprocess.Popen) -> None:
-    owned = getattr(process, "_learn_job", None)
+    with _ownership_lock:
+        owned = getattr(process, "_learn_job", None)
+        setattr(process, "_learn_job", None)
     if owned is not None:
-        process._learn_job = None
         kernel, handle = owned
         kernel.CloseHandle(handle)
-    elif os.name != "nt":
+    elif sys.platform != "win32":
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:

@@ -72,16 +72,16 @@ def copy_project(
                 shutil.copy2(source, destination_file)
 
     project = dst / project_dirname
-    for relative in clean_paths:
-        normalized = str(relative).replace("\\", "/")
+    for clean_relative in clean_paths:
+        normalized = str(clean_relative).replace("\\", "/")
         parts = normalized.split("/")
         if (not normalized or normalized.startswith("/") or ":" in parts[0]
                 or any(part in {"", ".", ".."} for part in parts)):
-            raise ValueError(f"unsafe generated path in learn manifest: {relative}")
+            raise ValueError(f"unsafe generated path in learn manifest: {clean_relative}")
         target = project.joinpath(*parts)
         resolved = target.resolve(strict=False)
         if project.resolve() not in resolved.parents and resolved != project.resolve():
-            raise ValueError(f"generated path escapes the verification project: {relative}")
+            raise ValueError(f"generated path escapes the verification project: {clean_relative}")
         if target.is_dir():
             shutil.rmtree(target)
         elif target.exists():

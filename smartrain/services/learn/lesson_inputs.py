@@ -6,6 +6,7 @@ import hashlib
 import json
 import shutil
 from pathlib import Path
+from typing import Any
 
 from smartrain.services.learn.demo_dataset import GENERATOR_VERSION
 from smartrain.services.learn.jobs import WorkspaceJobLease
@@ -30,7 +31,7 @@ def checkpoint_options(workspace, jobs, unit_id: str, track: str) -> list[dict]:
     unit = workspace.get_unit(unit_id)
     if unit_id not in {"ult_03_val", "ult_04_predict"} or track not in unit["tracks"]:
         return []
-    result = []
+    result: list[dict[str, Any]] = []
     offset = 0
     while True:
         page = jobs.list_jobs(unit_id="ult_02_train", track=track, state="passed", limit=50, offset=offset)
@@ -66,7 +67,7 @@ def bind_checkpoint(workspace, jobs, unit_id: str, track: str, source_job_id: st
         source_job = jobs.get(source_job_id)
         source = Path(source_job["result"]["result_path"]) / "runs/detect/learn_train/weights/best.pt"
         target = workspace.create_project(unit_id, track)
-        context = {}
+        context: dict[str, Any] = {}
         ok, detail = verify("checkpoint", target, {"weights": str(source)}, context)
         if not ok or context["independent_validations"][0].get("class_count") != 2:
             raise LearningError(detail)

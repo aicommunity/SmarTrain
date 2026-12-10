@@ -93,7 +93,7 @@ deploy_workspace(str(root))
 seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
 # Относительный корень сохраняет идентичность входного набора в проверочной копии.
 # Иначе длина абсолютного пути изменяет метаданные хеша и заставляет обучать новые run.
-data_yaml = root / "datasets/learn_demo/data.yaml"
+data_yaml = root / "raw_data/learn_demo/data.yaml"
 data_config = yaml.safe_load(data_yaml.read_text(encoding="utf-8"))
 data_config.pop("path", None)  # Ultralytics использует папку самого data.yaml.
 data_yaml.write_text(yaml.safe_dump(data_config, allow_unicode=True, sort_keys=False), encoding="utf-8")

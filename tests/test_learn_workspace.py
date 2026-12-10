@@ -314,3 +314,23 @@ def test_dataset_practice_and_transfer_validate_saved_yaml_without_syncing_resul
     transfer = workspace.run_check("ult_01_dataset_transfer", track="operator", unit_id="ult_01_dataset")
     assert transfer["ok"] is True
     assert workspace.unit_view("ult_01_dataset", "operator")["mastered"] is True
+
+
+def test_vscode_launcher_receives_flat_argv_and_preserves_its_label(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    workspace = LearningWorkspace(tmp_path / "learn")
+    captured = []
+    monkeypatch.setattr(workspace, "_vscode_commands", lambda path: [(["fake-code.exe", "--reuse-window", path], "VS Code fixture")])
+    monkeypatch.setattr(workspace, "_idle_available", lambda: False)
+    monkeypatch.setenv("DISPLAY", ":fixture")
+
+    def launch(argv, **kwargs):
+        captured.append(argv)
+        return SimpleNamespace(poll=lambda: None)
+
+    monkeypatch.setattr("smartrain.services.learn.workspace.subprocess.Popen", launch)
+    monkeypatch.setattr("smartrain.services.learn.workspace.time.sleep", lambda _: None)
+    result = workspace.open_external_file("st_01_workspace")
+    assert result["editor"] == "VS Code fixture"
+    assert captured == [["fake-code.exe", "--reuse-window", result["path"]]]

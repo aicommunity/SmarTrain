@@ -12,7 +12,7 @@ from typing import Any
 
 @lru_cache(maxsize=1)
 def reference_model_manifest() -> dict[str, Any]:
-    root = Path(resources.files("smartrain")).joinpath("courses", "assets", "learn_reference")
+    root = Path(str(resources.files("smartrain"))).joinpath("courses", "assets", "learn_reference")
     manifest_path = root / "reference-manifest.json"
     try:
         value = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -25,7 +25,7 @@ def reference_model_manifest() -> dict[str, Any]:
 
 def reference_model_path() -> Path:
     """Return the packaged model only when its checksum matches the accepted manifest."""
-    root = Path(resources.files("smartrain")).joinpath("courses", "assets", "learn_reference")
+    root = Path(str(resources.files("smartrain"))).joinpath("courses", "assets", "learn_reference")
     manifest = reference_model_manifest()
     checkpoint = manifest.get("checkpoint") or {}
     relative = str(checkpoint.get("path") or "")

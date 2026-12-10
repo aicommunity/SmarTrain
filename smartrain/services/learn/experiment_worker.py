@@ -17,7 +17,10 @@ def run(root: Path, baseline: Path) -> dict:
 
     dataset = seed_demo_into_project(root, profile="cpu_experiment")
     started = time.monotonic()
-    model = YOLO(resolve_managed_model("yolo11n.pt"))
+    model_path = resolve_managed_model("yolo11n.pt")
+    if model_path is None:
+        raise FileNotFoundError("Подготовьте yolo11n.pt перед экспериментом")
+    model = YOLO(model_path)
     model.train(data=str(dataset / "data.yaml"), epochs=10, imgsz=128, batch=4, device="cpu",
                 seed=20261209, project=str(root / "runs/detect"), name="learn_train", exist_ok=True,
                 verbose=False)

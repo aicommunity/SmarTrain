@@ -600,7 +600,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         )
         return True, detail
     if kind == "training_run_image_size":
-        expected = int(check.get("expected"))
+        expected = int(str(check.get("expected")))
         pattern = str(check.get("pattern") or "runs/**/training_metadata.json")
         metadata_paths = [path for path in _glob_paths(project, pattern) if path.is_file()]
         if not metadata_paths:
@@ -723,7 +723,8 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                         if len(fields) != 5:
                             raise ValueError(f"{label.name}:{line_no}: неверная строка разметки")
                         class_id = int(fields[0])
-                        coordinates = tuple(round(float(value), 6) for value in fields[1:])
+                        coordinates = (round(float(fields[1]), 6), round(float(fields[2]), 6),
+                                       round(float(fields[3]), 6), round(float(fields[4]), 6))
                         rows.append((class_id, coordinates))
             return rows
 

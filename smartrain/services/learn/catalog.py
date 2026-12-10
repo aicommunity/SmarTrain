@@ -14,7 +14,7 @@ from smartrain.services.learn.resources import course_resource, course_resource_
 if sys.version_info >= (3, 11):
     import tomllib
 else:
-    import tomli as tomllib  # type: ignore
+    import tomli as tomllib
 
 _ID = re.compile(r"^[a-z0-9_]+$")
 _CATEGORIES = {"foundations", "ultralytics", "smartrain", "lab", "project"}

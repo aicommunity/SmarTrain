@@ -187,7 +187,7 @@ def prompt_choice(
         raise ValueError("options is empty")
     if show_options:
         print_numbered_options(label, options)
-    choice_default = default if default in options else options[0]
+    choice_default = default if default is not None and default in options else options[0]
     while True:
         raw = _prompt_raw(
             _prompt_label(f"{label} (number or value)", choice_default),

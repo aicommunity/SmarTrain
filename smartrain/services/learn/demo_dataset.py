@@ -6,7 +6,7 @@ import hashlib
 import json
 import random
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import Any, Callable, Iterable
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
@@ -66,7 +66,7 @@ def _draw_worker(
     *,
     helmet: bool,
     vest: bool,
-    paint: Callable[[str], object],
+    paint: Callable[[str], int | tuple[int, ...] | str],
 ) -> None:
     """Draw one worker; ``paint`` maps a body part to its fill (a colour, or an ID in a mask)."""
     s = scale
@@ -154,7 +154,7 @@ def render_scene(
     for _ in range(rng.choice((0, 1, 2, 2, 3, 4))):
         _draw_distractor(draw, rng, horizon)
 
-    workers = []
+    workers: list[dict[str, Any]] = []
     for _ in range(rng.choice((1, 2, 2, 3, 3, 4))):
         far = rng.random() < 0.5
         scale = rng.uniform(0.26, 0.52) if far else rng.uniform(0.66, 1.05)
@@ -181,7 +181,7 @@ def render_scene(
                   "cap": CAP_COLOR if worker["cap"] else (60, 40, 30)}
         helmet_id, vest_id = 2 * number + 1, 2 * number + 2
         ids = {"vest": vest_id, "stripe": vest_id, "helmet": helmet_id}
-        geometry = {"helmet": worker["helmet"], "vest": worker["vest"]}
+        geometry: dict[str, Any] = {"helmet": worker["helmet"], "vest": worker["vest"]}
         _draw_worker(draw, worker["cx"], worker["top"], worker["scale"], paint=colors.__getitem__, **geometry)
         _draw_worker(mask_draw, worker["cx"], worker["top"], worker["scale"],
                      paint=lambda part: ids.get(part, _OCCLUDER), **geometry)
@@ -238,7 +238,7 @@ def _write_scene(
     label_path = labels / f"{stem}.txt"
     img, boxes = render_scene(index, seed=seed, split=split, class_names=class_names)
     img.save(image_path, quality=94, optimize=False)
-    rows = [f"{class_index} {_norm_box(*box)}" for class_index, box in boxes]
+    rows = [f"{class_index} {_norm_box(box[0], box[1], box[2], box[3])}" for class_index, box in boxes]
     label_path.write_text("\n".join(rows) + ("\n" if rows else ""), encoding="utf-8")
     return image_path, label_path, [class_index for class_index, _ in boxes]
 

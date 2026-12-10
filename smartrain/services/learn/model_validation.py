@@ -47,7 +47,10 @@ def _checkpoint(parameters: dict) -> dict:
     model = YOLO(str(path))
     if model.task != parameters.get("task", "detect") or not model.names:
         raise ValueError("Checkpoint не содержит ожидаемую задачу и классы")
-    network = model.model.to("cpu").float().eval()
+    network = model.model
+    if not isinstance(network, torch.nn.Module):
+        raise ValueError("Checkpoint не содержит исполняемую нейросеть")
+    network = network.to("cpu").float().eval()
     with torch.inference_mode():
         outputs = network(torch.zeros(1, 3, 64, 64))
 
@@ -89,13 +92,13 @@ def _predict(parameters: dict) -> dict:
         for result in model.predict(source=str(images), conf=float(group["conf"]),
                                     imgsz=64, device=parameters["device"], batch=1, iou=0.7, max_det=300,
                                     agnostic_nms=False, half=False, save=False, verbose=False):
-            counts = {}
+            counts: dict[str, int] = {}
             for value in result.boxes.cls.tolist() if result.boxes is not None else []:
                 key = str(int(value))
                 counts[key] = counts.get(key, 0) + 1
             name = Path(result.path).name
             actual[name] = counts
-            observed = result.boxes.data.cpu().tolist() if result.boxes is not None else []
+            observed = torch.as_tensor(result.boxes.data).cpu().tolist() if result.boxes is not None else []
             claimed = expected_frames.get(name, {}).get("boxes")
             if not isinstance(claimed, list) or len(claimed) != len(observed):
                 raise ValueError(f"{label}/{name}: отсутствуют сохранённые предсказания рамок")

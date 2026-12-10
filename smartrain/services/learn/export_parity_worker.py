@@ -55,7 +55,10 @@ def run(weights: Path, onnx_path: Path, images: Path, imgsz: int, report_path: P
         raise ValueError(f"Нет тестовых кадров в {images}")
 
     yolo = YOLO(str(weights))
-    network = yolo.model.to("cpu").eval()
+    network = yolo.model
+    if not isinstance(network, torch.nn.Module):
+        raise ValueError("Checkpoint не содержит исполняемую нейросеть")
+    network = network.to("cpu").eval()
     input_name = model_input.name
     comparisons = []
     for image_path in image_paths:

@@ -804,7 +804,7 @@ class LearningWorkspace:
     @staticmethod
     def _focus_explorer_window(folder: Path, process_id: int) -> bool:
         """Ask Windows to foreground the Explorer window opened for this project."""
-        if os.name != "nt":
+        if sys.platform != "win32":
             return True
         try:
             import ctypes
@@ -871,7 +871,7 @@ class LearningWorkspace:
                 if sys.version_info >= (3, 11):
                     import tomllib
                 else:
-                    import tomli as tomllib  # type: ignore
+                    import tomli as tomllib
                 config = tomllib.loads(settings.read_text(encoding="utf-8"))
                 editor = config.get("editor", "auto")
                 custom = config.get("editor_argv")
@@ -887,7 +887,7 @@ class LearningWorkspace:
                 candidates.append(([sys.executable, "-m", "idlelib", info["path"]], "IDLE"))
         else:
             if editor == "auto":
-                candidates.extend((command, "Visual Studio Code") for command in self._vscode_commands(info["path"]))
+                candidates.extend(self._vscode_commands(info["path"]))
             if Path(info["path"]).suffix.lower() == ".py" and self._idle_available():
                 candidates.append(([sys.executable, "-m", "idlelib", info["path"]], "IDLE"))
         if os.name != "nt" and sys.platform != "darwin" and not (
@@ -1090,6 +1090,8 @@ class LearningWorkspace:
             folder = self.create_project(ident, track)
             progress_at_start = self.load_progress()
             attempt_id = (progress_at_start.get("active_attempts") or {}).get(f"{track}:{ident}")
+            if not attempt_id:
+                raise LearningError("Не зарегистрирована активная попытка урока")
         else:
             folder = self.project_dir(ident, track, attempt_id)
             if not folder.is_dir():

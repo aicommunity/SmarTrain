@@ -7,14 +7,14 @@ THIRD_PARTY_NOTICES.md for source attribution and license.
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
+import sys
 import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from smartrain.services.learn import LEARN_DEVICE_ENV, LEARN_PROFILE_ENV, LEARN_ROOT_ENV
 from smartrain.services.learn.device_policy import resolve_learn_device
@@ -32,7 +32,7 @@ class WorkspaceJobLease:
     def __init__(self, workspace: LearningWorkspace, job_id: str = "cli-check") -> None:
         self.path = workspace.state_dir / "active-job.lock"
         self.job_id = job_id
-        self._handle = None
+        self._handle: BinaryIO | None = None
 
     def acquire(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -42,7 +42,7 @@ class WorkspaceJobLease:
                 handle.write(b"\0")
                 handle.flush()
             handle.seek(0)
-            if os.name == "nt":
+            if sys.platform == "win32":
                 import msvcrt
 
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
@@ -61,7 +61,7 @@ class WorkspaceJobLease:
             return
         try:
             handle.seek(0)
-            if os.name == "nt":
+            if sys.platform == "win32":
                 import msvcrt
 
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
@@ -196,7 +196,7 @@ class JobManager:
                 if kind == "run":
                     argv = self.workspace.run_argv(unit_id, track)
                 elif kind == "experiment":
-                    argv = [os.sys.executable, "-m", "smartrain.services.learn.experiment_worker", "--baseline", str(baseline_path)]
+                    argv = [sys.executable, "-m", "smartrain.services.learn.experiment_worker", "--baseline", str(baseline_path)]
                 elif kind == "prepare":
                     argv = ["prepare", str(model_name)]
                 elif kind == "demo":
@@ -317,16 +317,16 @@ class JobManager:
                                 state = "failed"
                                 status["error"] = "Демонстрация завершилась без корректного отчёта модели."
                             else:
-                                result_path = new_result_dir(self.workspace.state_dir / "results",
-                                                             job_id) / RESULT_PROJECT_DIRNAME
-                                result_path.mkdir(parents=True, exist_ok=False)
-                                (result_path / "demo_report.json").write_text(
+                                demo_result_dir = new_result_dir(self.workspace.state_dir / "results",
+                                                                 job_id) / RESULT_PROJECT_DIRNAME
+                                demo_result_dir.mkdir(parents=True, exist_ok=False)
+                                (demo_result_dir / "demo_report.json").write_text(
                                     json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8",
                                 )
                                 status = {
                                     **status, "kind": "demo", "demo_id": job["demo_id"],
                                     "ok": True, "status": 0, "report": report,
-                                    "result_path": str(result_path),
+                                    "result_path": str(demo_result_dir),
                                 }
                         with self._lock:
                             current = self._jobs[job_id]

@@ -307,7 +307,7 @@ def _analysis_comparison_contract(check: dict[str, Any], project: Path) -> tuple
     if answer.get("metric_source") != metric_source:
         return False, f"В {answer_rel} укажите источник {metric_source}"
     try:
-        answer_metric = float(answer.get("metric_value"))
+        answer_metric = float(str(answer.get("metric_value")))
     except (TypeError, ValueError):
         return False, f"В {answer_rel} metric_value должен быть числом из таблицы"
     expected_metric = runs_by_size[selected]["metric"]
@@ -660,8 +660,8 @@ def _knob_runs_contract(check: dict[str, Any], project: Path, run_context: dict[
         if not isinstance(report_run, dict):
             return False, f"{report_rel}: отсутствует запись {name}"
         try:
-            elapsed = float(report_run.get("time_s"))
-            reported_metric = float((report_run.get("metrics") or {}).get("mAP50(B)"))
+            elapsed = float(str(report_run.get("time_s")))
+            reported_metric = float(str((report_run.get("metrics") or {}).get("mAP50(B)")))
         except (TypeError, ValueError):
             return False, f"{report_rel}: {name} не содержит время и mAP50(B)"
         if not math.isfinite(elapsed) or elapsed <= 0 or reported_metric != metric:
@@ -787,6 +787,7 @@ def _capstone_experiment_contract(check: dict[str, Any], project: Path) -> tuple
     run_path, error = relative_file(run_rel, "run")
     if error:
         return False, error
+    assert run_path is not None
     if not run_path.is_dir():
         return False, f"experiment.run={run_rel!r}: каталог запуска не найден"
     expected_run = str(check.get("run") or "runs/detect/capstone").replace("\\", "/")
@@ -817,6 +818,7 @@ def _capstone_experiment_contract(check: dict[str, Any], project: Path) -> tuple
         return False, error
     if str(experiment.get("weights")).replace("\\", "/") != weights_rel:
         return False, f"experiment.weights должен указывать на checkpoint этого run: {weights_rel}"
+    assert weights_path is not None
     if not weights_path.is_file() or run_path.resolve() not in weights_path.resolve().parents:
         return False, f"Checkpoint {experiment.get('weights')!r} отсутствует в указанном run"
 
@@ -834,6 +836,7 @@ def _capstone_experiment_contract(check: dict[str, Any], project: Path) -> tuple
     csv_path, error = relative_file(csv_rel, "metric.source")
     if error:
         return False, error
+    assert csv_path is not None
     if not csv_path.is_file():
         return False, f"Не найден {csv_rel} для проверки метрики"
     try:

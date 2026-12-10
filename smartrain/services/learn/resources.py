@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 
 
 def course_root() -> Path:
-    return Path(resources.files("smartrain")).joinpath("courses")
+    return Path(str(resources.files("smartrain"))).joinpath("courses")
 
 
 def course_resource(relative: str) -> str:
@@ -45,4 +45,4 @@ def course_resource_path(relative: str) -> Path:
 
 
 def ui_resource(name: str) -> str:
-    return Path(resources.files("smartrain")).joinpath("learn_ui", name).read_text(encoding="utf-8")
+    return Path(str(resources.files("smartrain"))).joinpath("learn_ui", name).read_text(encoding="utf-8")
