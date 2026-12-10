@@ -93,6 +93,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     });
     $("btn-load-disk").disabled = busy || $("conflict-panel").hidden;
     $("btn-branch-draft").disabled = busy || $("conflict-panel").hidden;
+    document.querySelectorAll("[data-prepare-model]").forEach((button) => { button.disabled = busy; });
     document.querySelectorAll("[data-attempt-activate]").forEach((button) => { button.disabled = busy; });
     document.querySelectorAll("[data-attempt-view]").forEach((button) => { button.disabled = busy; });
     $("file-select").disabled = busy || $("file-select").options.length < 2;
@@ -208,20 +209,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderModelStatusBox(unit, { onPrepare: (name, button) => prepareModel(name, button).catch(showError) });
   }
   async function prepareModel(name, button) {
-    const unitId = currentId;
-    button.disabled = true; button.textContent = `Скачиваем ${name}…`;
-    try {
-      await api("/api/models/prepare", { method: "POST", body: JSON.stringify({ name }) });
-    } catch (error) {
-      button.disabled = false; button.textContent = `Подготовить модель ${name}`;
-      throw error;
-    }
-    if (currentId !== unitId) return;
-    const unit = await api(`/api/unit?id=${encodeURIComponent(unitId)}&track=${encodeURIComponent(activeTrack)}`);
-    if (currentId !== unitId) return;
-    currentUnit = unit; renderModelStatus(unit);
-    setFeedback(`Модель ${name} подготовлена и проверена по контрольной сумме.`);
+    await startJob("prepare", null, name);
   }
+
   function renderAssignment(unit) {
     const text = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
     window.LearnLesson.renderMarkdown(assignmentEl, text || "", { glossary: unit.glossary || {} });
@@ -409,7 +399,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
   }
   // ------------------------------------------------------------------ jobs
-  async function startJob(kind, demoId = null) {
+  async function startJob(kind, demoId = null, modelName = null) {
     if (!currentId || unitLoading) return;
     if (kind === "check" && currentUnit && currentUnit.interaction === "quiz") {
       const questions = Array.from(quizEl.querySelectorAll("fieldset.quiz-question"));
@@ -424,10 +414,11 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
     await withActionLock(async () => {
       if (!await prepareAction()) return;
-      setFeedback(kind === "check" ? "Проверка запущена…" : kind === "demo" ? "Загружаем готовый checkpoint и читаем сведения…" : "Программа запускается…");
+      setFeedback(kind === "prepare" ? "Готовим модель; загрузку можно остановить." : kind === "check" ? "Проверка запущена…" : kind === "demo" ? "Загружаем готовый checkpoint и читаем сведения…" : "Программа запускается…");
       const body = { kind, id: currentId, track: activeTrack };
       if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(quizEl); }
       if (kind === "demo") body.demo_id = demoId;
+      if (kind === "prepare") body.model_name = modelName;
       const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
       activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
       localStorage.setItem("smartrain-learn-active-job", activeJob);
@@ -518,6 +509,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
         const isQuiz = job.kind === "check" && result.kind === "quiz"
           && job.unit_id === currentId && job.track === activeTrack;
         if (!isQuiz) setFeedback(job.state === "passed" ? (job.kind === "run" ? "Программа завершилась без ошибки." : (result.success || result.detail || "Задание пройдено")) : (job.detail || result.detail || `Итог: ${job.state}`), !["passed", "skipped"].includes(job.state));
+        if (job.kind === "prepare" && job.unit_id === currentId) {
+          currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
+          renderModelStatus(currentUnit);
+        }
         let phaseChanged = false;
         if (job.kind === "check") {
           await refreshCatalog();
@@ -542,7 +537,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
           const next = nextUnitAfter(catalogUnits, currentId);
           if (next && !next.done) $("job-summary").append(" ", nextUnitButton(next));
         }
-        if (!isQuiz) await refreshResultFiles(jobId, job);
+        if (!isQuiz && job.kind !== "prepare") await refreshResultFiles(jobId, job);
       } catch (error) {
         $("job-state").textContent = "Переподключение";
         const message = `Сервис недоступен: ${error.message}. Если сервис перезапускался, обновите вкладку.`;

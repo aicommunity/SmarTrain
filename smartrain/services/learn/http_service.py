@@ -496,16 +496,17 @@ class LearningService:
                             result["unit"] = service._unit_view(result["unit_id"], result["track"])
                             self._json(200, result)
                         except LearningError as exc:
-                            self._json(409, {"error": str(exc)})
+                            self._json(exc.status, {"code": exc.code, "error": str(exc)})
                     elif path == "/api/jobs":
                         try:
                             result = service.jobs.start(body.get("kind", "run"), body.get("id", ""),
                                                         body.get("track") or service.workspace.load_progress()["track"],
                                                         task_id=body.get("task_id"), device=body.get("device"),
-                                                        answers=body.get("answers"), demo_id=body.get("demo_id"))
+                                                        answers=body.get("answers"), demo_id=body.get("demo_id"),
+                                                        model_name=body.get("model_name"))
                             self._json(202, result)
                         except LearningError as exc:
-                            self._json(409, {"error": str(exc)})
+                            self._json(exc.status, {"code": exc.code, "error": str(exc)})
                     elif path.startswith("/api/jobs/") and path.endswith("/cancel"):
                         job_id = path.split("/")[3]
                         self._json(200, service.jobs.cancel(job_id))

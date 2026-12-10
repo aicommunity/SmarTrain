@@ -41,7 +41,7 @@ export function renderModelStatus(unit, { onPrepare }) {
   }
   for (const model of missing) {
     box.append(make("p", "", `Для урока нужна предобученная модель ${model.name} (${formatMegabytes(model.size_bytes)}, лицензия ${model.license || "см. THIRD_PARTY_NOTICES"}). `
-      + "Её ещё нет на компьютере. Подготовьте её заранее — один раз для всех уроков; иначе первый запуск сам скачает её из интернета в папку урока."));
+      + "Её ещё нет на компьютере. Подготовьте её заранее — один раз для всех уроков; загрузка требует интернета и доступна отдельным отменяемым действием."));
     const button = make("button", "secondary", `Подготовить модель ${model.name}`);
     button.type = "button"; button.dataset.prepareModel = model.name;
     button.addEventListener("click", () => onPrepare(model.name, button));

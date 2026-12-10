@@ -125,12 +125,14 @@ class JobManager:
 
     def start(self, kind: str, unit_id: str, track: str, *, task_id: str | None = None,
               device: str | None = None, answers: dict[str, Any] | None = None,
-              demo_id: str | None = None) -> dict[str, Any]:
-        if kind not in {"run", "check", "demo"}:
+              demo_id: str | None = None, model_name: str | None = None) -> dict[str, Any]:
+        if kind not in {"run", "check", "demo", "prepare"}:
             raise LearningError("Тип задания должен быть run, check или demo")
         unit = self.workspace.get_unit(unit_id)
         if track not in unit["tracks"]:
             raise LearningError(f"Урок {unit_id} отсутствует в маршруте {track}")
+        if kind == "prepare" and model_name not in (unit.get("requires_models") or []):
+            raise LearningError("Модель не зарегистрирована для этого урока")
         if kind == "demo":
             if not isinstance(demo_id, str) or demo_id not in (unit.get("demos") or []):
                 raise LearningError("Для этого урока не зарегистрирована такая демонстрация")
@@ -142,7 +144,7 @@ class JobManager:
                     "message", "Сначала подготовьте закреплённую модель командой learn doctor --prefetch"
                 ))
         try:
-            device = resolve_learn_device("cpu" if kind == "demo" else device)
+            device = resolve_learn_device("cpu" if kind in {"demo", "prepare"} else device)
             profile = execution_profile(device=device, profile=profile_id_for_device(device))
         except (RuntimeError, ValueError) as exc:
             raise LearningError(f"Не удалось выбрать профиль вычислений: {exc}") from exc
@@ -156,7 +158,7 @@ class JobManager:
             lease.acquire()
             try:
                 project_path = self.workspace.create_project(unit_id, track)
-                if unit.get("requires_models"):
+                if kind != "prepare" and unit.get("requires_models"):
                     from smartrain.services.learn.demo_dataset import DatasetProfileMismatch, _check_existing_profile
                     candidates = [project_path / "dataset", *(project_path / "raw_data").glob("*")]
                     try:
@@ -171,6 +173,8 @@ class JobManager:
                 data_fingerprint = self.workspace._data_fingerprint(project_path, unit)
                 if kind == "run":
                     argv = self.workspace.run_argv(unit_id, track)
+                elif kind == "prepare":
+                    argv = ["prepare", str(model_name)]
                 elif kind == "demo":
                     from smartrain.services.learn.demo_worker import worker_argv
 
@@ -189,7 +193,7 @@ class JobManager:
                     "command": list(argv) if argv is not None else ["check", str(task_id)],
                     "device": device,
                     "execution_profile": profile,
-                    "task_id": task_id, "demo_id": demo_id if kind == "demo" else None,
+                    "model_name": model_name, "task_id": task_id, "demo_id": demo_id if kind == "demo" else None,
                     "state": "queued", "created_at": time.time(),
                     "started_at": None, "finished_at": None, "exit_code": None,
                     "log": "", "log_truncated": False, "detail": "Задание добавлено в очередь.",
@@ -237,7 +241,19 @@ class JobManager:
                     current["finished_at"] = time.time()
                     self._write(current)
                 return
-            if job["kind"] in {"run", "demo"}:
+            if job["kind"] == "prepare":
+                prepared = self.workspace.prepare_model(
+                    job["model_name"], cancel_event=self._cancel[job_id],
+                    progress_callback=lambda done, total: self._append_check_output(
+                        job_id, f"Подготовка модели: {done}/{total} байт\n"),
+                )
+                with self._lock:
+                    current = self._jobs[job_id]
+                    current.update(state="passed", finished_at=time.time(), exit_code=0,
+                                   detail="Модель подготовлена и проверена по SHA-256.",
+                                   result={"ok": True, "model": prepared, "detail": "Модель подготовлена."})
+                    self._write(current)
+            elif job["kind"] in {"run", "demo"}:
                 folder = Path(job["project_path"])
                 self.run_session.start_argv(
                     argv or [],
@@ -331,7 +347,7 @@ class JobManager:
         except Exception as exc:  # noqa: BLE001 - async failures are visible job results
             with self._lock:
                 current = self._jobs[job_id]
-                current["state"] = "error"
+                current["state"] = "cancelled" if self._cancel[job_id].is_set() else "error"
                 current["detail"] = f"{type(exc).__name__}: {exc}"
                 current["finished_at"] = time.time()
                 self._write(current)

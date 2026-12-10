@@ -576,7 +576,7 @@ class LearningWorkspace:
             })
         return status
 
-    def prepare_model(self, name: str) -> dict[str, Any]:
+    def prepare_model(self, name: str, *, cancel_event=None, progress_callback=None) -> dict[str, Any]:
         """Download one pinned model into the shared Learn cache (verified by size and SHA-256)."""
         from smartrain.core.training.managed_model_resolver import PINNED_MODELS, prefetch_learn_model
 
@@ -586,9 +586,12 @@ class LearningWorkspace:
         if not any(key == str(item).casefold() for unit in self.units.values()
                    for item in unit.get("requires_models") or []):
             raise LearningError("Эта модель не нужна ни одному уроку")
-        with self.lock:
+        with StateLock(self.state_dir / f"model-{key}.lock"):
             try:
-                prefetch_learn_model(key, self.root)
+                if cancel_event is None and progress_callback is None:
+                    prefetch_learn_model(key, self.root)
+                else:
+                    prefetch_learn_model(key, self.root, cancel_event=cancel_event, progress_callback=progress_callback)
             except ValueError as exc:
                 raise LearningError(str(exc)) from exc
             except OSError as exc:
