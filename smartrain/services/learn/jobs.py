@@ -504,7 +504,13 @@ class JobManager:
 
     @staticmethod
     def _brief(job: dict[str, Any]) -> dict[str, Any]:
-        return {key: value for key, value in job.items() if key != "log"}
+        brief = {key: value for key, value in job.items() if key != "log"}
+        # Full metadata can repeat the same large manifest for every CSV. Keep it
+        # in the full receipt only; comparisons need metric values and provenance.
+        if job.get("metric_summaries"):
+            brief["metric_summaries"] = [{key: value for key, value in metric.items() if key != "parameters"}
+                                         for metric in job["metric_summaries"]]
+        return brief
 
     def _write_index(self, job: dict[str, Any]) -> None:
         target = self._index / f"{job['job_id']}.json"

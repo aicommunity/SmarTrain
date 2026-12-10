@@ -43,10 +43,13 @@ def test_job_index_keeps_one_thousand_logs_out_of_memory(tmp_path):
     workspace = LearningWorkspace(tmp_path / "learn")
     manager = JobManager(workspace, RunSession())
     for i in range(1000):
-        manager._write({"job_id": f"job-{i}", "state": "failed", "created_at": i, "log": "x" * 10000})
+        manager._write({"job_id": f"job-{i}", "state": "failed", "created_at": i, "log": "x" * 10000,
+                        "metric_summaries": [{"run_id": "run", "parameters": {"large_manifest": "y" * 10000}}]})
     restarted = JobManager(workspace, RunSession())
     assert len(restarted._jobs) == 1000
     assert all("log" not in item for item in restarted._jobs.values())
+    assert all("parameters" not in item["metric_summaries"][0] for item in restarted._jobs.values())
+    assert len(restarted.get("job-999")["metric_summaries"][0]["parameters"]["large_manifest"]) == 10000
     assert len(restarted.get("job-999")["log"]) == 10000
     assert restarted.list_jobs(limit=1, offset=1)[0]["job_id"] == "job-998"
     assert "log" in json.loads((workspace.state_dir / "jobs/job-999.json").read_text())
