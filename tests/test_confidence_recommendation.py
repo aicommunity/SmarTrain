@@ -98,3 +98,16 @@ def test_collect_confidence_recommendation_tables_exports_csv(tmp_path: Path) ->
     df = pd.read_csv(out["A"])
     assert {"run_dir", "level", "recommended_conf", "objective"}.issubset(df.columns)
     assert set(df["level"].astype(str).unique()) >= {"global", "class"}
+
+
+def test_zero_recall_does_not_produce_a_usable_operating_threshold():
+    import numpy as np
+
+    from smartrain.core.training.confidence_recommendation import _global_from_pr
+
+    result = _global_from_pr(np.array([0.001, 0.25, 0.5]), np.ones(3), np.zeros(3),
+                             1.0, 0.25, aggregation="macro")
+    assert result["status"] == "fallback"
+    assert result["reason"] == "no_positive_recall"
+    assert result["threshold"] == 0.25
+    assert result["metric_value"] is None

@@ -132,7 +132,9 @@ def _compute_fbeta(precision: np.ndarray, recall: np.ndarray, beta: float) -> np
     den = (beta2 * precision) + recall
     with np.errstate(divide="ignore", invalid="ignore"):
         score = (1.0 + beta2) * (precision * recall) / den
-    score[~np.isfinite(score)] = np.nan
+    valid = (np.isfinite(precision) & np.isfinite(recall)
+             & (precision > 0) & (precision <= 1) & (recall > 0) & (recall <= 1))
+    score[~np.isfinite(score) | ~valid] = np.nan
     return score
 
 
@@ -198,7 +200,8 @@ def _global_from_pr(
             "recall": None,
             "f1": None,
             "status": "fallback",
-            "reason": reason or "global_curve_unavailable",
+            "reason": reason or ("no_positive_recall" if not np.any(np.isfinite(r_global) & (r_global > 0))
+                                 else "global_curve_unavailable"),
             "aggregation": aggregation,
         }
     f1_g = _compute_fbeta(p_global, r_global, 1.0)
@@ -276,7 +279,7 @@ def _build_objective_payload(
                     "recall": None,
                     "f1": None,
                     "status": "fallback",
-                    "reason": "class_curve_unavailable",
+                    "reason": "no_positive_recall" if not np.any(np.isfinite(rc) & (rc > 0)) else "class_curve_unavailable",
                     "support_instances": support_i,
                 }
             )
