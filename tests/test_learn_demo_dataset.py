@@ -123,3 +123,14 @@ def test_ult01_transfer_frame_has_exactly_the_vest_the_check_expects() -> None:
     vests = [box for class_id, box in boxes if class_id == ULT01_TRANSFER_CLASS_ID]
     assert len(vests) == 1
     assert [round(value) for value in vests[0]] == condition["box_px"]
+
+
+def test_existing_cpu_data_is_not_silently_reused_for_cuda(tmp_path):
+    import pytest
+    from smartrain.services.learn.demo_dataset import DatasetProfileMismatch, seed_demo_into_project
+
+    dataset = seed_demo_into_project(tmp_path, profile="cpu")
+    before = (dataset / "dataset_manifest.json").read_bytes()
+    with pytest.raises(DatasetProfileMismatch, match="dataset_profile_mismatch"):
+        seed_demo_into_project(tmp_path, profile="cuda")
+    assert (dataset / "dataset_manifest.json").read_bytes() == before

@@ -299,15 +299,23 @@ class LearningService:
                 self._send(status, "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False))
 
             def _read_json(self) -> dict[str, Any]:
-                length = int(self.headers.get("Content-Length") or 0)
-                if length <= 0 or length > 2_000_000:
-                    return {}
-                raw = self.rfile.read(length)
                 try:
-                    data = json.loads(raw.decode("utf-8"))
-                except json.JSONDecodeError:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError as exc:
+                    raise LearningError("Некорректный Content-Length") from exc
+                if length > 2_000_000:
+                    raise LearningError("Запрос превышает лимит 2 МБ", code="request_too_large", status=413)
+                if length < 0:
+                    raise LearningError("Некорректный Content-Length")
+                if length == 0:
                     return {}
-                return data if isinstance(data, dict) else {}
+                try:
+                    data = json.loads(self.rfile.read(length).decode("utf-8"))
+                except (UnicodeError, ValueError) as exc:
+                    raise LearningError("Ожидается JSON в кодировке UTF-8") from exc
+                if not isinstance(data, dict):
+                    raise LearningError("Ожидается JSON-объект")
+                return data
 
             def do_GET(self) -> None:  # noqa: N802
                 path = urlsplit(self.path).path
@@ -438,7 +446,7 @@ class LearningService:
                     else:
                         self._json(404, {"error": "not found"})
                 except LearningError as exc:
-                    self._json(400, {"error": str(exc)})
+                    self._json(exc.status, {"code": exc.code, "error": str(exc)})
                 except Exception as exc:  # noqa: BLE001
                     self._json(500, {"error": str(exc)})
 
@@ -448,8 +456,8 @@ class LearningService:
                     self._json(403, auth_error)
                     return
                 path = urlsplit(self.path).path
-                body = self._read_json()
                 try:
+                    body = self._read_json()
                     if path == "/api/session/shutdown":
                         self._json(202, {"status": "shutting_down", "instance_id": service.instance_id})
                         # BaseHTTPRequestHandler must finish its response before shutdown starts.
@@ -542,7 +550,7 @@ class LearningService:
                                      "current_sha256": exc.current_sha256,
                                      "disk_content": exc.disk_content})
                 except LearningError as exc:
-                    self._json(400, {"error": str(exc)})
+                    self._json(exc.status, {"code": exc.code, "error": str(exc)})
                 except Exception as exc:  # noqa: BLE001
                     self._json(500, {"error": str(exc)})
 

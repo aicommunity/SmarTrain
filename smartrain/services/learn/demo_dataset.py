@@ -360,6 +360,26 @@ def write_yolo_split_dataset(
     return ds
 
 
+class DatasetProfileMismatch(ValueError):
+    """Existing learner inputs must never be silently rebuilt for another device."""
+
+
+def _check_existing_profile(dataset: Path, profile: str | None) -> None:
+    import json
+
+    manifest_path = dataset / "dataset_manifest.json"
+    if not manifest_path.is_file():
+        return
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    _, expected = _profile_counts(profile, None)
+    if manifest.get("split_counts") != expected:
+        raise DatasetProfileMismatch(
+            "dataset_profile_mismatch: существующий набор содержит "
+            f"{manifest.get('split_counts')}, выбранный профиль требует {expected}. "
+            "Создайте новую попытку для выбранного устройства; прежние файлы сохранены."
+        )
+
+
 def seed_demo_into_workspace(
     workspace: Path,
     *,
@@ -372,6 +392,7 @@ def seed_demo_into_workspace(
     workspace = Path(workspace).resolve()
     raw = workspace / "raw_data" / dataset_name
     if raw.exists() and not force:
+        _check_existing_profile(raw, profile)
         return raw
     if raw.exists() and force:
         import shutil
@@ -406,6 +427,7 @@ def seed_demo_into_project(
     project = Path(project).resolve()
     target = project / dataset_name
     if target.exists() and not force:
+        _check_existing_profile(target, profile)
         _refresh_data_yaml_path(target)
         return target
     if target.exists() and force:

@@ -52,7 +52,7 @@ class WorkspaceJobLease:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except (OSError, ImportError) as exc:
             handle.close()
-            raise LearningError("В этом учебном проекте уже выполняется запуск или проверка") from exc
+            raise LearningError("В этом учебном проекте уже выполняется запуск или проверка", code="job_busy", status=409) from exc
         self._handle = handle
 
     def release(self) -> None:
@@ -143,12 +143,20 @@ class JobManager:
             if self._active is not None:
                 active = self._jobs.get(self._active)
                 if active and active.get("state") in {"queued", "running"}:
-                    raise LearningError(f"Уже выполняется задание {self._active}; дождитесь завершения или остановите его")
+                    raise LearningError(f"Уже выполняется задание {self._active}; дождитесь завершения или остановите его", code="job_busy", status=409)
             job_id = uuid.uuid4().hex
             lease = WorkspaceJobLease(self.workspace, job_id)
             lease.acquire()
             try:
                 project_path = self.workspace.create_project(unit_id, track)
+                if unit.get("requires_models"):
+                    from smartrain.services.learn.demo_dataset import DatasetProfileMismatch, _check_existing_profile
+                    candidates = [project_path / "dataset", *(project_path / "raw_data").glob("*")]
+                    try:
+                        for dataset in candidates:
+                            _check_existing_profile(dataset, str(profile["id"]))
+                    except DatasetProfileMismatch as exc:
+                        raise LearningError(str(exc), code="dataset_profile_mismatch", status=409) from exc
                 context = self.workspace.unit_view(unit_id, track)
                 progress = self.workspace.load_progress()
                 attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
@@ -232,6 +240,7 @@ class JobManager:
                         LEARN_PROFILE_ENV: str(job.get("execution_profile", {}).get("id") or "cpu"),
                         LEARN_ROOT_ENV: str(self.workspace.root),
                     },
+                    timeout_sec=float(self.workspace.project_manifest(job["unit_id"]).get("run", {}).get("timeout_sec", 1800)),
                 )
                 while True:
                     if self._cancel[job_id].is_set():
@@ -246,6 +255,7 @@ class JobManager:
                     if not status["running"]:
                         state = "cancelled" if self._cancel[job_id].is_set() else (
                             "passed" if status["outcome"] == "success" else
+                            "timeout" if status["outcome"] == "timeout" else
                             "error" if status["outcome"] == "error" and status.get("exit_code") is None else "failed")
                         result_path = None
                         if state == "passed" and job["kind"] == "run":
