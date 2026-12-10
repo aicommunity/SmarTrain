@@ -307,6 +307,7 @@ class JobManager:
                         result_path = None
                         if state == "passed" and job["kind"] in {"run", "experiment"}:
                             result_path = self._snapshot_artifacts(job_id, folder, job["unit_id"])
+                            job["data_fingerprint"] = self.workspace._data_fingerprint(folder, self.workspace.get_unit(job["unit_id"]))
                             status["result_path"] = result_path
                         elif state == "passed" and job["kind"] == "demo":
                             from smartrain.services.learn.demo_worker import parse_report

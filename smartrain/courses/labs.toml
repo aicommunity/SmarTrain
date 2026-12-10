@@ -15,7 +15,7 @@ operator_intro = "Запустите готовый prep-скрипт."
 engineer_intro = "Сравните, как balance и augment меняют объём набора."
 self_check = "lab_01_prep_self"
 version = 3
-project = { interaction = "code", default_file = "prep.py", editable_files = ["prep.py"], run = { kind = "python", target = "prep.py" }, artifact_patterns = ["raw_data/prep_source/data.yaml", "datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"], first_step = "Запустите copy и изучите распределение синтетического train-набора.", result_location = "Исходный и подготовленный наборы, data.yaml и отчёт balance появятся среди результатов.", check_clean_paths = ["datasets", "raw_data/prep_source"] }
+project = { interaction = "code", support_files = [], default_file = "prep.py", editable_files = ["prep.py"], run = { kind = "python", target = "prep.py" }, artifact_patterns = ["raw_data/prep_source/data.yaml", "datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"], first_step = "Запустите copy и изучите распределение синтетического train-набора.", result_location = "Исходный и подготовленный наборы, data.yaml и отчёт balance появятся среди результатов.", check_clean_paths = ["datasets", "raw_data/prep_source"] }
 
 [[units]]
 id = "lab_02_knobs"
@@ -35,7 +35,7 @@ engineer_intro = "Зафиксируйте влияние imgsz на время 
 self_check = "lab_02_knobs_self"
 version = 6
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", default_file = "compare_knobs.py", editable_files = ["compare_knobs.py"], run = { kind = "python", target = "compare_knobs.py" }, artifact_patterns = ["runs/detect/knob_*/weights/best.pt", "runs/detect/knob_*/results.csv", "runs/detect/knob_comparison.json"], first_step = "Сравните два запуска, отличающиеся только размером входа.", result_location = "Сводка, args.yaml, таблицы метрик и веса появятся среди результатов.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+project = { interaction = "code", support_files = [], default_file = "compare_knobs.py", editable_files = ["compare_knobs.py"], run = { kind = "python", target = "compare_knobs.py" }, artifact_patterns = ["runs/detect/knob_*/weights/best.pt", "runs/detect/knob_*/results.csv", "runs/detect/knob_comparison.json"], first_step = "Сравните два запуска, отличающиеся только размером входа.", result_location = "Сводка, args.yaml, таблицы метрик и веса появятся среди результатов.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "project_capstone"
@@ -54,4 +54,4 @@ engineer_intro = "Свяжите Ultralytics API и/или SmarTrain CLI в од
 self_check = "project_capstone_self"
 version = 5
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", default_file = "README.md", editable_files = ["README.md", "train_capstone.py"], run = { kind = "python", target = "train_capstone.py" }, artifact_patterns = ["runs/**/weights/*.pt"], first_step = "Опишите задачу и план мини-пайплайна в README, затем запустите обучение.", result_location = "Описание останется в README; веса и журнал появятся в результатах.", input_patterns = ["dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+project = { interaction = "code", support_files = [], default_file = "README.md", editable_files = ["README.md", "train_capstone.py"], run = { kind = "python", target = "train_capstone.py" }, artifact_patterns = ["runs/**/weights/*.pt"], first_step = "Опишите задачу и план мини-пайплайна в README, затем запустите обучение.", result_location = "Описание останется в README; веса и журнал появятся в результатах.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }

@@ -23,6 +23,7 @@ def copy_project(
     *,
     clean_paths: list[str] | tuple[str, ...] = (),
     project_dirname: str = "project",
+    include_patterns: list[str] | None = None,
 ) -> Path:
     if is_link_or_junction(Path(src)):
         raise ValueError(f"project root is a symbolic link or junction: {src}")
@@ -51,7 +52,25 @@ def copy_project(
     )
     if project_dirname in {"", ".", ".."} or "/" in project_dirname or "\\" in project_dirname:
         raise ValueError(f"unsafe check copy folder name: {project_dirname!r}")
-    shutil.copytree(src, dst / project_dirname, ignore=ignore, dirs_exist_ok=True)
+    if include_patterns is None:
+        shutil.copytree(src, dst / project_dirname, ignore=ignore, dirs_exist_ok=True)
+    else:
+        project = dst / project_dirname
+        project.mkdir(parents=True, exist_ok=True)
+        for pattern in include_patterns:
+            normalized = str(pattern).replace("\\", "/")
+            if Path(normalized).is_absolute() or ".." in normalized.split("/"):
+                raise ValueError(f"unsafe input pattern: {pattern}")
+            for source in src.glob(normalized):
+                if not source.is_file():
+                    continue
+                relative = source.relative_to(src)
+                if relative.parts[0] in excluded_roots:
+                    continue
+                destination_file = project / relative
+                destination_file.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination_file)
+
     project = dst / project_dirname
     for relative in clean_paths:
         normalized = str(relative).replace("\\", "/")

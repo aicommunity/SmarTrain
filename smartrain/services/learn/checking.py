@@ -548,6 +548,14 @@ def _learn_execution_profile_contract(
         if manifest.get("split_counts") != expected_counts:
             return False, f"{manifest_rel}: split_counts={manifest.get('split_counts')!r}; ожидается {expected_counts!r}"
 
+    if check.get("allow_selected_checkpoint") and (project / "inputs/checkpoint.json").is_file():
+        from smartrain.services.learn.lesson_inputs import selected_checkpoint
+        try:
+            selected_checkpoint(project, project / "missing.pt")
+        except (OSError, ValueError) as exc:
+            return False, str(exc)
+        return True, "Оценка использует явно выбранный checkpoint; обучение относится к исходному заданию"
+
     args_paths: list[Path] = []
     if check.get("args_path"):
         args_paths.append(_safe_project_file(project, str(check["args_path"])))
@@ -1792,6 +1800,7 @@ def check_task(
     cancel_event: Event | None = None,
     output_callback: Callable[[str, str], None] | None = None,
     project_dirname: str = "project",
+    include_patterns: list[str] | None = None,
 ) -> dict[str, Any]:
     checks = load_checks()
     if task_id not in checks:
@@ -1851,7 +1860,7 @@ def check_task(
     }
     try:
         work = copy_project(project, Path(workdir) if workdir is not None else None,
-                            clean_paths=clean_paths, project_dirname=project_dirname)
+                            clean_paths=clean_paths, project_dirname=project_dirname, include_patterns=include_patterns)
         _rebase_project_paths(project, work)
         env_extra = {
             "SMART_TRAIN_LEARN_DEVICE": resolved,

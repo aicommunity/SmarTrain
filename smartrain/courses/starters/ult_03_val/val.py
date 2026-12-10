@@ -10,6 +10,7 @@ from smartrain.core.training.course_reference_model import reference_model_path
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution
+from smartrain.services.learn.lesson_inputs import selected_checkpoint
 
 
 def finite_number(value, name: str) -> float:
@@ -28,7 +29,7 @@ execution = configure_learn_execution()
 # Данные и checkpoint находятся в текущем проекте; устройство берётся из профиля Learn.
 root = Path(__file__).resolve().parent
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
-weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
+weights = selected_checkpoint(root, root / "runs" / "detect" / "learn_train" / "weights" / "best.pt")
 device = execution["device"]
 print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
 from ultralytics import YOLO
@@ -85,7 +86,7 @@ report = {
     "unit_id": "ult_03_val",
     "imgsz": args.imgsz,
     "device": device,
-    "checkpoint": "runs/detect/learn_train/weights/best.pt",
+    "checkpoint": weights.relative_to(root).as_posix(),
     "checkpoint_sha256": hashlib.sha256(weights.read_bytes()).hexdigest(),
     "result_dir": run_dir.relative_to(root).as_posix(),
     "metrics": metric_values,

@@ -332,7 +332,7 @@ def validate_catalog_integrity() -> list[str]:
             if not isinstance(pattern, str) or not pattern or PurePosixPath(pattern.replace("\\", "/")).is_absolute() \
                     or ".." in pattern.replace("\\", "/").split("/"):
                 problems.append(f"{unit['id']}: unsafe artifact pattern {pattern!r}")
-        for field in ("input_patterns", "check_clean_paths"):
+        for field in ("input_patterns", "check_clean_paths", "support_files"):
             values = project.get(field, [])
             if not isinstance(values, list):
                 problems.append(f"{unit['id']}: project.{field} must be a list")

@@ -1097,6 +1097,9 @@ class LearningWorkspace:
                             workdir=result_dir, record_workdir=True,
                             learn_root=self.root, project_dirname=RESULT_PROJECT_DIRNAME,
                             clean_paths=unit.get("project", {}).get("check_clean_paths", []),
+                            include_patterns=[*unit["project"].get("editable_files", []),
+                                              *unit["project"].get("support_files", []),
+                                              *unit["project"].get("input_patterns", [])],
                             cancel_event=cancel_event, output_callback=output_callback)
         after = self._source_fingerprint(folder, unit)
         stale = before != after or (
@@ -1203,7 +1206,7 @@ class LearningWorkspace:
         digest = hashlib.sha256()
         manifest = unit.get("project") or {}
         selected: dict[str, Path] = {}
-        for rel in manifest.get("editable_files") or []:
+        for rel in [*(manifest.get("editable_files") or []), *(manifest.get("support_files") or [])]:
             path = self._project_file(folder, str(rel))
             selected[str(rel).replace("\\", "/")] = path
         for pattern in manifest.get("input_patterns") or []:

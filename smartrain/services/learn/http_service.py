@@ -365,6 +365,10 @@ class LearningService:
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, service._unit_view(ident, track))
+                    elif path == "/api/checkpoints":
+                        from smartrain.services.learn.lesson_inputs import checkpoint_options
+                        self._json(200, {"checkpoints": checkpoint_options(service.workspace, service.jobs,
+                            query.get("id", [""])[0], query.get("track", [service.workspace.load_progress()["track"]])[0])})
                     elif path == "/api/attempts":
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
@@ -495,6 +499,10 @@ class LearningService:
                     elif path == "/api/new-attempt":
                         self._json(200, service.workspace.new_attempt(body.get("id", ""), body.get("track"),
                                                                       body.get("path"), body.get("content")))
+                    elif path == "/api/inputs/checkpoint":
+                        from smartrain.services.learn.lesson_inputs import bind_checkpoint
+                        self._json(200, bind_checkpoint(service.workspace, service.jobs, body.get("id", ""),
+                            body.get("track") or service.workspace.load_progress()["track"], body.get("job_id", "")))
                     elif path == "/api/attempts/activate":
                         try:
                             result = service.jobs.activate_attempt(

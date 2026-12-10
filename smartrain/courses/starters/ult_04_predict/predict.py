@@ -9,6 +9,7 @@ from smartrain.core.training.course_reference_model import reference_model_path
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution
+from smartrain.services.learn.lesson_inputs import selected_checkpoint
 
 parser = argparse.ArgumentParser()
 # ИЗМЕНИТЬ: порог для второго прогона; baseline всегда остаётся равным 0.25.
@@ -18,7 +19,7 @@ execution = configure_learn_execution()
 # Для всех трёх прогонов фиксируем один набор кадров и выбранное устройство.
 root = Path(__file__).resolve().parent
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
-weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
+weights = selected_checkpoint(root, root / "runs" / "detect" / "learn_train" / "weights" / "best.pt")
 device = execution["device"]
 print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
 from ultralytics import YOLO
@@ -78,7 +79,7 @@ report = {
     "schema_version": 1,
     "unit_id": "ult_04_predict",
     "device": device,
-    "checkpoint": "runs/detect/learn_train/weights/best.pt",
+    "checkpoint": weights.relative_to(root).as_posix(),
     "checkpoint_sha256": checkpoint_hash,
     "reference": {
         **reference,

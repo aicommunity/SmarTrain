@@ -241,6 +241,26 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       onActivate: (attemptId) => activateAttempt(attemptId).catch(showError),
     });
   }
+  async function renderCheckpointChoices(unit, sequence) {
+    if (!["ult_03_val", "ult_04_predict"].includes(unit.id)) return;
+    const response = await api(`/api/checkpoints?id=${encodeURIComponent(unit.id)}&track=${encodeURIComponent(activeTrack)}`);
+    if (sequence !== loadSequence || currentId !== unit.id) return;
+    const section = make("section", "checkpoint-choice");
+    section.append(make("p", "muted", "Можно явно выбрать свои веса из урока обучения. Без выбора урок подготовит короткую модель сам."));
+    const select = make("select"); select.setAttribute("aria-label", "Checkpoint из урока обучения");
+    for (const item of response.checkpoints || []) {
+      const option = make("option", "", `${item.attempt_id} · ${item.parameters?.id || "CPU"} · SHA-256 ${item.sha256.slice(0, 12)}`);
+      option.value = item.job_id; select.append(option);
+    }
+    const button = make("button", "secondary", "Использовать выбранные веса"); button.type = "button";
+    button.disabled = select.options.length === 0;
+    button.addEventListener("click", () => withActionLock(async () => {
+      if (!await prepareAction()) return;
+      await api("/api/inputs/checkpoint", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, job_id: select.value }) });
+      setFeedback("Веса скопированы как явный вход. Происхождение и хеш сохранены; запуск оценит эту модель.");
+    }).catch(showError));
+    section.append(select, button); assignmentEl.append(section);
+  }
   async function showSavedJob(jobId, expectedUnitSequence = null) {
     // Only a running job blocks another result; a pending action (saving a draft) does not.
     if (isRunning(activeJobState) && jobId !== activeJob) {
@@ -315,6 +335,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     window.LearnLesson.renderToc($("lesson-toc"), rendered.toc);
     selfCheck.render(unit);
     renderAssignment(unit);
+    await renderCheckpointChoices(unit, sequence);
+    if (sequence !== loadSequence) return;
     renderHints(unit); renderQuiz(quizEl, unit); renderRunPreview(unit); renderModelStatus(unit); renderAttempts(unit);
     const quiz = unit.interaction === "quiz";
     document.querySelector(".results-card").classList.toggle("quiz-result-mode", quiz);
@@ -502,6 +524,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("phase-badge").textContent = phaseLabel(unit, isDirty());
     $("task-title").textContent = unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
     renderAssignment(unit);
+    await renderCheckpointChoices(unit, sequence);
+    if (sequence !== loadSequence) return;
     renderHints(unit); renderAttempts(unit);
     return previousPhase !== unit.phase;
   }
