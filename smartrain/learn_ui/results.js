@@ -62,6 +62,8 @@ export function jobSummary(job, { sameAttempt, hasTransfer }) {
     return { state: "running", text: job.kind === "check" ? "Проверяем задание. Дождитесь результата ниже." : job.kind === "demo" ? "Читаем сведения о готовом checkpoint. Демонстрация не меняет прогресс урока." : "Программа запущена. Успешный запуск сам по себе ещё не подтверждает урок." };
   }
   if (job.state === "passed" && result.stale) return { state: "failed", text: "Проверка завершилась для старой версии файлов. Сохраните изменения и проверьте задание повторно." };
+  if (job.state === "passed" && job.kind === "experiment") return { state: "passed", text: "Эксперимент завершён. Сравните метрики и изображения обеих моделей; рост качества не является условием прохождения." };
+  if (job.state === "passed" && job.kind === "prepare") return { state: "passed", text: "Модель подготовлена и проверена по SHA-256. Можно выполнять урок без скачивания весов." };
   if (job.state === "passed" && job.kind === "run") return { state: "neutral", text: "Программа завершилась без ошибки. Чтобы подтвердить урок, нажмите «Проверить задание»." };
   if (job.state === "passed" && job.kind === "demo") return { state: "passed", text: "Сведения о готовой модели показаны ниже и сохранены во вкладке «Файлы». Демонстрация не обучает модель и не меняет прогресс урока." };
   if (job.state === "passed" && job.kind === "check") {
@@ -219,6 +221,9 @@ export function createResultFiles({ token, onError }) {
       else {
         const pre = make("pre", "log", data.text + (data.truncated ? "\n…файл сокращён до 512 КиБ" : ""));
         const target = /\.(json|ya?ml)$/i.test(relative) ? $("metric-preview") : $("file-preview"); target.replaceChildren(pre);
+        if (/confidence.*\.json$/i.test(relative) && /no_positive_recall/.test(data.text)) {
+          target.prepend(make("p", "status", "Рабочий порог не подтверждён: recall равен нулю. Значение fallback — запасное; проверьте данные и качество модели."));
+        }
       }
     } else {
       const p = make("p", "", `${relative}: ${data.message || "предпросмотр недоступен"} (${formatSize(data.size || 0)})`);
