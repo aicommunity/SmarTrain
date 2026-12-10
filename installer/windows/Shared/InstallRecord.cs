@@ -52,6 +52,13 @@ namespace SmarTrain.Setup
         public string LauncherExe { get { return Path.Combine(ProgramDir, "launcher.exe"); } }
         public string UninstallExe { get { return Path.Combine(ProgramDir, "uninstall.exe"); } }
 
+        public InstallRecord Copy()
+        {
+            var copy = (InstallRecord)MemberwiseClone();
+            copy.Shortcuts = new List<string>(Shortcuts ?? new List<string>());
+            return copy;
+        }
+
         public void Save()
         {
             Directory.CreateDirectory(ProgramDir);

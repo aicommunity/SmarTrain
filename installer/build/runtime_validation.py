@@ -108,6 +108,21 @@ def validate(profile: str, lock_path: Path, manifest_path: Path, course_root: Pa
         return f"profile={configured}; root={value['runtime_root']}"
 
     check("runtime_manifest", runtime_manifest)
+
+    def product_version() -> str:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        expected_version = manifest.get("product_version")
+        actual = metadata.version("smartrain")
+        if actual != expected_version:
+            raise RuntimeError(f"SmarTrain {actual}, expected {expected_version}")
+        from smartrain.services.learn.catalog import validate_catalog_integrity
+        problems = validate_catalog_integrity()
+        if problems:
+            raise RuntimeError("; ".join(problems))
+        return actual
+
+    check("product_version_and_resources", product_version)
+
     if course_root is None:
         try:
             import smartrain

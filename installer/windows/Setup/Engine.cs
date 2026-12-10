@@ -175,13 +175,15 @@ namespace SmarTrain.Setup
                 if (!File.Exists(lockPath) || !string.Equals(Downloader.Sha256(lockPath), Json.Str(lockInfo, "sha256"), StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Lock-файл профиля не совпадает с манифестом.");
 
+                Step(25, "Проверка системного Visual C++ Runtime");
+                string redist = source.Get(redistArtifact, payloadDir, null, cancel);
+                EnsureVCRedist(redist, cancel);
+
                 Step(28, "Установка закреплённых пакетов офлайн");
                 int pip = Proc.Run(python, new[] { "-E", "-X", "utf8", "-s", "-m", "pip", "install", "--no-index", "--find-links", wheels,
                     "--require-hashes", "--disable-pip-version-check", "-r", lockPath }, runtime, log.Write, 90 * 60 * 1000, python, null, cancel);
                 if (pip != 0) throw new InvalidOperationException("Установка пакетов из локального wheelhouse завершилась с кодом " + pip + ".");
-                int check = Proc.Run(python, new[] { "-E", "-X", "utf8", "-s", "-m", "pip", "check" }, runtime, log.Write,
-                    5 * 60 * 1000, python, null, cancel);
-                if (check != 0) throw new InvalidOperationException("pip check обнаружил несовместимые пакеты (код " + check + ").");
+
 
                 Artifact smartrainWheel = selected.FirstOrDefault(a => a.Kind == "wheel" && a.File.StartsWith("smartrain-", StringComparison.OrdinalIgnoreCase));
                 if (smartrainWheel == null) throw new InvalidDataException("В манифесте отсутствует wheel SmarTrain.");
@@ -189,6 +191,10 @@ namespace SmarTrain.Setup
                 int appRc = Proc.Run(python, new[] { "-E", "-X", "utf8", "-s", "-m", "pip", "install", "--no-index", "--no-deps", appWheel }, runtime, log.Write,
                     5 * 60 * 1000, python, null, cancel);
                 if (appRc != 0) throw new InvalidOperationException("Не удалось установить SmarTrain из комплекта (код " + appRc + ").");
+
+                int check = Proc.Run(python, new[] { "-E", "-X", "utf8", "-s", "-m", "pip", "check" }, runtime, log.Write,
+                    5 * 60 * 1000, python, null, cancel);
+                if (check != 0) throw new InvalidOperationException("pip check обнаружил несовместимые пакеты (код " + check + ").");
 
                 Step(78, "Подготовка checkpoint и документации");
                 string modelPath = source.Get(modelArtifact, payloadDir, null, cancel);
@@ -213,10 +219,6 @@ namespace SmarTrain.Setup
                         + ValidationFailureSummary(validation, validationRc));
                 cancel.ThrowIfCancellationRequested();
 
-                Step(90, "Проверка системного Visual C++ Runtime");
-                string redist = source.Get(redistArtifact, payloadDir, null, cancel);
-                EnsureVCRedist(redist, cancel);
-
                 if (existing != null) CloseExistingLearn(existing, plan.Quiet, cancel);
                 Step(91, "Удаление временных файлов установки");
                 if (Directory.Exists(wheels)) Directory.Delete(wheels, true);
@@ -230,7 +232,7 @@ namespace SmarTrain.Setup
                 if (Directory.Exists(newDocs)) throw new IOException("Каталог документации версии уже существует: " + newDocs);
                 Directory.Move(stagedDocs, newDocs);
 
-                record = existing ?? new InstallRecord();
+                record = existing == null ? new InstallRecord() : existing.Copy();
                 record.Version = payload.Version;
                 record.BuildId = payload.BuildId;
                 record.Mode = plan.OwnPython ? "own" : "existing";
