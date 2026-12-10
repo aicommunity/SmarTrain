@@ -282,6 +282,7 @@ def main(argv=None):
         "documentation": {name: sha256(docs / "pdf" / name) for name in
                           ("SmarTrain-User-Guide-ru.pdf", "SmarTrain-Learn-ru.pdf")},
         "product": "SmarTrain", "version": version, "build_id": build_id,
+        "commit": build_id.removeprefix("g").removesuffix("-dirty"),
         "dirty": build_id.endswith("-dirty"), "architecture": "win-x64",
         "distribution_type": "lite-only" if full is None else "full-and-lite",
         "profiles": payloads["sizes"],

@@ -68,3 +68,16 @@ def test_mermaid_output_survives_link_rewriting_and_missing_images_fail(tmp_path
     source.write_text("# Guide\n\n![missing](missing.png)", encoding="utf-8")
     with pytest.raises(FileNotFoundError, match="missing documentation image"):
         make_docs._render_page("guide.md", "guide/index.html", {}, out, "mmdc")
+
+
+def test_print_links_use_internal_destinations_and_never_build_paths(tmp_path):
+    body = '<h1 id="top">Guide</h1><a href="second.html#metric">Next</a><a href="#top">Top</a><a href="extra.html">Extra</a><img src="plot.svg">'
+    (tmp_path / "plot.svg").write_text("<svg/>")
+    chapters = {"index.html": ("first", {"top"}), "second.html": ("second", {"metric"})}
+    rendered = make_docs._print_body(body, "index.html", tmp_path, chapters)
+    assert 'id="first--top"' in rendered
+    assert 'href="#second--metric"' in rendered
+    assert 'href="#first--top"' in rendered
+    assert 'data-html-reference="extra.html"' in rendered
+    assert 'href="file:' not in rendered
+    assert 'src="file:' in rendered
