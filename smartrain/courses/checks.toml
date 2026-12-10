@@ -254,7 +254,7 @@ success = "Строка разметки жилета рассчитана ве�
 
 [[checks]]
 id = "ult_02_train_practice"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -270,7 +270,7 @@ success = "Обучение завершено, best.pt найден."
 
 [[checks]]
 id = "ult_02_train_transfer"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -324,7 +324,7 @@ success = "Валидация с изменённым imgsz сформирова
 
 [[checks]]
 id = "ult_04_predict_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
@@ -337,7 +337,7 @@ success = "Три predict-прогона на общих test-кадрах со�
 
 [[checks]]
 id = "ult_04_predict_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
@@ -350,7 +350,7 @@ success = "Predict с изменённым conf сравнил ученичес�
 
 [[checks]]
 id = "ult_05_export_practice"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
@@ -364,7 +364,7 @@ success = "Статический ONNX создан и численно свер
 
 [[checks]]
 id = "ult_05_export_transfer"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
@@ -446,7 +446,7 @@ success = "Набор пересобран только с классом vest; 
 
 [[checks]]
 id = "st_04_train_cli_practice"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
@@ -462,7 +462,7 @@ success = "CLI train создал metadata."
 
 [[checks]]
 id = "st_04_train_cli_transfer"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
@@ -504,7 +504,7 @@ success = "Analyze сформировал таблицу результатов.
 
 [[checks]]
 id = "st_06_test_registry_practice"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
@@ -521,7 +521,7 @@ success = "test/registry шаг выполнен."
 
 [[checks]]
 id = "st_06_test_registry_transfer"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
@@ -563,7 +563,7 @@ success = "oversample увеличил число примеров vest в train
 
 [[checks]]
 id = "lab_02_knobs_practice"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -580,7 +580,7 @@ success = "Новые прогоны 64/96 созданы; параметры, C
 
 [[checks]]
 id = "lab_02_knobs_transfer"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -598,7 +598,7 @@ success = "Новые прогоны 64/128 созданы; прочие усл�
 
 [[checks]]
 id = "project_capstone_review"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "train_capstone.py"
 timeout_sec = 900

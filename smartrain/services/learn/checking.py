@@ -24,6 +24,7 @@ from smartrain.services.learn.execution_profile import (
     resolve_execution_profile,
 )
 from smartrain.services.learn.execution_profile import execution_profile as get_execution_profile
+from smartrain.services.learn.model_validation import verify as verify_model
 from smartrain.services.learn.runner import cleanup_dir, copy_project, run_command, run_python_script
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 
@@ -967,13 +968,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                 return False, "эталонный checkpoint в отчёте не совпадает с упакованной моделью курса"
             source = _safe_project_file(project, str(check.get("script") or "predict.py"))
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=source.name)
-            if not _loads_packaged_reference_model(tree):
-                return False, "predict.py должен загружать закреплённый checkpoint через reference_model_path()"
             configured_conf = None
-            infer_wiring_ok = False
-            baseline_call_ok = False
-            selected_call_ok = False
-            reference_call_ok = False
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument" and node.args:
                     try:
@@ -984,54 +979,15 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                         keyword = next((kw for kw in node.keywords if kw.arg == "default"), None)
                         if keyword is not None:
                             configured_conf = float(ast.literal_eval(keyword.value))
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                        and node.func.id == "predict_at" and len(node.args) >= 2):
-                    try:
-                        confidence = ast.literal_eval(node.args[1])
-                    except (ValueError, TypeError):
-                        confidence = None
-                    selected_model = node.args[0]
-                    if (confidence == 0.25 and isinstance(selected_model, ast.Name)
-                            and selected_model.id == "model"):
-                        baseline_call_ok = True
-                    if (isinstance(selected_model, ast.Name) and selected_model.id == "model"
-                            and isinstance(node.args[1], ast.Attribute)
-                            and isinstance(node.args[1].value, ast.Name)
-                            and node.args[1].value.id == "args" and node.args[1].attr == "conf"):
-                        selected_call_ok = True
-                    if (isinstance(selected_model, ast.Name) and selected_model.id == "reference_model"
-                            and isinstance(node.args[1], ast.Attribute)
-                            and isinstance(node.args[1].value, ast.Name)
-                            and node.args[1].value.id == "args" and node.args[1].attr == "conf"):
-                        reference_call_ok = True
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                        and node.func.attr == "predict" and isinstance(node.func.value, ast.Name)
-                        and node.func.value.id == "selected_model"):
-                    keywords = {kw.arg: kw.value for kw in node.keywords}
-                    source_value = keywords.get("source")
-                    source_ok = isinstance(source_value, ast.Name) and source_value.id == "source"
-                    if (isinstance(source_value, ast.Call) and isinstance(source_value.func, ast.Name)
-                            and source_value.func.id == "str" and len(source_value.args) == 1
-                            and isinstance(source_value.args[0], ast.Name)
-                            and source_value.args[0].id == "source"):
-                        source_ok = True
-                    infer_wiring_ok = (
-                        isinstance(keywords.get("conf"), ast.Name)
-                        and keywords["conf"].id == "confidence"
-                        and source_ok
-                        and isinstance(keywords.get("imgsz"), ast.Constant)
-                        and keywords["imgsz"].value == 64
-                    )
             if configured_conf != expected_conf:
                 return False, f"default параметра --conf в predict.py={configured_conf!r}; ожидается {expected_conf:g}"
-            if not (baseline_call_ok and selected_call_ok and reference_call_ok and infer_wiring_ok):
-                return False, "predict.py должен выполнить baseline, изменённый conf и reference-модель на тех же кадрах"
             for group in (baseline, selected, reference):
                 output_dir = _safe_project_file(project, str(group.get("output_dir") or ""))
                 saved = [path for path in output_dir.glob("*") if path.is_file() and path.suffix.casefold() in {".jpg", ".jpeg", ".png"}] if output_dir.is_dir() else []
                 if len(saved) < len(expected_frames):
                     return False, f"{output_dir.name}: сохранены не все изображения predict"
-            return True, f"conf=0.25/{expected_conf:g}; {len(expected_frames)} общих кадров, рамки и checkpoint сверены"
+            return verify_model("predict", project, {"weights": str(checkpoint), "images": str(project / "dataset/test/images"),
+                                "report": str(report_path), "device": str(report.get("learn_execution", {}).get("device") or "cpu")}, report)
         except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as exc:
             return False, f"prediction report is incomplete or invalid: {exc}"
     if kind == "onnx_parity_report":
@@ -1088,7 +1044,8 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                         break
             if configured_imgsz != imgsz:
                 return False, f"default --imgsz в export.py={configured_imgsz!r}; ожидается {imgsz}"
-            return True, f"ONNX {expected_shape} сопоставлен с PyTorch на {len(comparisons)} кадрах"
+            return verify_model("onnx", project, {"weights": str(weights), "onnx": str(onnx_path),
+                                "images": str(frames_dir), "imgsz": imgsz, "rtol": 1e-3, "atol": 1e-4}, report)
         except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as exc:
             return False, f"ONNX parity report is incomplete or invalid: {exc}"
     if kind == "scan_index_contract":
@@ -1437,19 +1394,15 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         return False, f"no non-empty CSV matched {pattern}"
     if kind == "torch_checkpoint_valid":
         pattern = str(check.get("pattern") or check.get("path") or "**/best.pt")
+        details = []
         for path in _glob_paths(project, pattern):
             if not path.is_file() or path.stat().st_size < 1024 or not zipfile.is_zipfile(path):
                 continue
-            try:
-                with zipfile.ZipFile(path) as archive:
-                    names = archive.namelist()
-                    has_pickle = any(name.endswith("data.pkl") for name in names)
-                    has_tensor_storage = any(name.endswith("data/0") for name in names)
-                    if has_pickle and has_tensor_storage and archive.testzip() is None:
-                        return True, f"valid Torch checkpoint archive: {path.relative_to(project).as_posix()}"
-            except (OSError, zipfile.BadZipFile):
-                continue
-        return False, f"no valid Torch checkpoint matched {pattern}"
+            ok, detail = verify_model("checkpoint", project, {"weights": str(path)}, report)
+            if ok:
+                return True, detail
+            details.append(detail)
+        return False, "; ".join(details) or f"no valid Torch checkpoint matched {pattern}"
     if kind == "onnx_model_valid":
         pattern = str(check.get("pattern") or check.get("path") or "**/*.onnx")
         candidates = [path for path in _glob_paths(project, pattern) if path.is_file()]
@@ -1887,6 +1840,7 @@ def check_task(
         "stdout": "",
         "stderr": "",
         "exit_code": None,
+        "cancel_event": cancel_event,
         "learn_execution": {
             "id": execution_profile,
             "device": resolved,
@@ -2185,6 +2139,7 @@ def _result(
         "success": check.get("success") if status == STATUS_OK else None,
         "stdout_tail": (report.get("stdout") or "")[-1000:],
         "stderr_tail": (report.get("stderr") or "")[-1000:],
+        "independent_validations": report.get("independent_validations", []),
         "exit_code": report.get("exit_code"),
         "log_truncated": report.get("log_truncated", False),
     }

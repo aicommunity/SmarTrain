@@ -1,0 +1,118 @@
+"""Service-owned model verification; all model loading happens in a child process."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+import uuid
+from pathlib import Path
+
+from smartrain.services.learn.runner import run_command
+
+
+def verify(kind: str, project: Path, parameters: dict, context: dict) -> tuple[bool, str]:
+    destination = project.parent / ".validation" / f"{uuid.uuid4().hex}.json"
+    destination.parent.mkdir(exist_ok=True)
+    result = run_command(
+        [sys.executable, "-m", __name__, "--kind", kind, "--parameters", json.dumps(parameters),
+         "--output", str(destination)],
+        cwd=project, timeout_sec=float(context.get("validation_timeout", 120)),
+        cancel_event=context.get("cancel_event"),
+    )
+    if not result["ok"]:
+        return False, (result.get("error") or result.get("stderr") or result.get("stdout") or
+                       "Независимая проверка модели не завершена")[-2000:]
+    try:
+        report = json.loads(destination.read_text(encoding="utf-8"))
+        if report.get("validator_version") != 1 or report.get("status") != "passed":
+            return False, "Worker не подтвердил результат модели"
+    except (OSError, ValueError):
+        return False, "Worker не сохранил корректный отчёт проверки"
+    context.setdefault("independent_validations", []).append({"kind": kind, "report": str(destination), **report})
+    return True, f"Независимая проверка {kind} пройдена"
+
+
+def _checkpoint(parameters: dict) -> dict:
+    import torch
+    from ultralytics import YOLO
+
+    path = Path(parameters["weights"])
+    model = YOLO(str(path))
+    if model.task != parameters.get("task", "detect") or not model.names:
+        raise ValueError("Checkpoint не содержит ожидаемую задачу и классы")
+    network = model.model.to("cpu").float().eval()
+    with torch.inference_mode():
+        outputs = network(torch.zeros(1, 3, 64, 64))
+
+    def tensors(value):
+        if isinstance(value, torch.Tensor):
+            yield value
+        elif isinstance(value, (tuple, list)):
+            for item in value:
+                yield from tensors(item)
+        elif isinstance(value, dict):
+            for item in value.values():
+                yield from tensors(item)
+
+    values = list(tensors(outputs))
+    if not values or any(not torch.isfinite(value).all().item() for value in values):
+        raise ValueError("Forward модели вернул пустой или нечисловой результат")
+    return {"task": model.task, "class_count": len(model.names),
+            "weights_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+def _predict(parameters: dict) -> dict:
+    from ultralytics import YOLO
+
+    payload = json.loads(Path(parameters["report"]).read_text(encoding="utf-8"))
+    images = Path(parameters["images"])
+    weights = Path(parameters["weights"])
+    from smartrain.core.training.course_reference_model import reference_model_path
+
+    for label in ("baseline", "selected", "reference"):
+        group = payload[label]
+        model = YOLO(str(reference_model_path() if label == "reference" else weights))
+        actual = {}
+        for result in model.predict(source=str(images), conf=float(group["conf"]),
+                                    imgsz=64, device=parameters["device"], save=False, verbose=False):
+            counts = {}
+            for value in result.boxes.cls.tolist() if result.boxes is not None else []:
+                key = str(int(value))
+                counts[key] = counts.get(key, 0) + 1
+            actual[Path(result.path).name] = counts
+        expected = {row["name"]: row["class_counts"] for row in group["frames"]}
+        if actual != expected:
+            raise ValueError(f"{label}: число рамок по классам не совпало с независимым inference")
+    return {"groups_checked": 3, "frames_checked": len(actual),
+            "weights_sha256": hashlib.sha256(weights.read_bytes()).hexdigest()}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--kind", choices=("checkpoint", "onnx", "predict"), required=True)
+    parser.add_argument("--parameters", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        parameters = json.loads(args.parameters)
+        if args.kind == "checkpoint":
+            result = _checkpoint(parameters)
+        elif args.kind == "predict":
+            result = _predict(parameters)
+        else:
+            from smartrain.services.learn.export_parity_worker import run
+
+            result = run(Path(parameters["weights"]), Path(parameters["onnx"]),
+                         Path(parameters["images"]), int(parameters["imgsz"]), args.output,
+                         float(parameters["rtol"]), float(parameters["atol"]))
+        args.output.write_text(json.dumps({**result, "status": "passed", "validator_version": 1}), encoding="utf-8")
+        return 0
+    except Exception as exc:
+        print(f"Проверка {args.kind}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

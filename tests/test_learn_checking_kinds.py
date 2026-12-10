@@ -174,7 +174,9 @@ def test_registry_promotion_requires_same_run_checkpoint_and_test_metrics(tmp_pa
     assert not ok and "метрики" in detail.casefold()
 
 
-def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tmp_path) -> None:
+def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tmp_path, monkeypatch) -> None:
+    # This fixture tests report structure; inference itself is covered by the worker integration tests.
+    monkeypatch.setattr("smartrain.services.learn.checking.verify_model", lambda *args: (True, "worker verified"))
     from smartrain.services.learn.checking import _evaluate_static
 
     image = tmp_path / "dataset" / "test" / "images" / "frame.jpg"
@@ -291,7 +293,9 @@ def test_reference_model_comparison_requires_same_contract_and_finite_metrics(tm
     assert not _evaluate_static(condition, tmp_path, {})[0]
 
 
-def test_onnx_parity_report_must_match_real_files_frames_and_size(tmp_path) -> None:
+def test_onnx_parity_report_must_match_real_files_frames_and_size(tmp_path, monkeypatch) -> None:
+    # This fixture tests report structure; inference itself is covered by the worker integration tests.
+    monkeypatch.setattr("smartrain.services.learn.checking.verify_model", lambda *args: (True, "worker verified"))
     from smartrain.services.learn.checking import _evaluate_static
 
     weights = tmp_path / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
@@ -686,7 +690,7 @@ def test_torch_checkpoint_check_requires_a_real_serialized_checkpoint(tmp_path) 
     with zipfile.ZipFile(weights, "w") as archive:
         archive.writestr("best/data.pkl", b"pytorch-checkpoint")
         archive.writestr("best/data/0", b"tensor" * 512)
-    assert ch._evaluate_static(check, project, {})[0] is True
+    assert ch._evaluate_static(check, project, {})[0] is False
 
 
 def test_check_copy_rebases_internal_absolute_dataset_paths_and_rejects_external(tmp_path) -> None:
