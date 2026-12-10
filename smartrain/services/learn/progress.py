@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
 from smartrain.services.learn import TRACKS
+from smartrain.services.learn.state_lock import StateLock
 
 
 class ProgressError(RuntimeError):
@@ -163,6 +165,11 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_progress(path: Path) -> dict[str, Any]:
+    with StateLock(path.with_name("progress.lock")):
+        return _load_progress(path)
+
+
+def _load_progress(path: Path) -> dict[str, Any]:
     migrated = False
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -185,15 +192,29 @@ def load_progress(path: Path) -> dict[str, Any]:
 
 
 def save_progress(path: Path, data: dict[str, Any], *, backup: bool = True) -> None:
+    with StateLock(path.with_name("progress.lock")):
+        _save_progress(path, data, backup=backup)
+
+
+def _save_progress(path: Path, data: dict[str, Any], *, backup: bool = True) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     data = _normalize(data)
     data["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-    temp = path.with_suffix(".json.tmp")
     if backup and path.exists():
         try:
             shutil.copy2(path, path.with_suffix(".json.bak"))
         except OSError:
             pass
-    temp.write_text(payload, encoding="utf-8")
-    os.replace(temp, path)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent,
+                                         prefix=".progress-", suffix=".tmp", delete=False) as handle:
+            temp = Path(handle.name)
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)

@@ -101,6 +101,13 @@ class JobManager:
                     continue
                 previous["job_id"] = path.stem
                 if previous.get("state") in {"queued", "running"}:
+                    recovery_lease = WorkspaceJobLease(workspace, "recover")
+                    try:
+                        recovery_lease.acquire()
+                    except LearningError:
+                        self._jobs[str(previous["job_id"])] = previous
+                        continue
+                    recovery_lease.release()
                     previous["state"] = "error"
                     previous["detail"] = "Сервис перезапустился во время задания. Запустите действие ещё раз."
                     previous["finished_at"] = time.time()

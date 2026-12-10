@@ -11,6 +11,7 @@ import threading
 import time
 import uuid
 import webbrowser
+from functools import wraps
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, TextIO
@@ -21,6 +22,7 @@ from smartrain.services.learn.jobs import JobManager
 from smartrain.services.learn.resources import course_asset_bytes, ui_resource
 from smartrain.services.learn.run_session import RunSession
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+from smartrain.services.learn.state_lock import StateLock
 from smartrain.services.learn.workspace import LearningConflict, LearningError, LearningWorkspace
 
 
@@ -590,6 +592,22 @@ def warm_device_probe() -> threading.Thread:
     return thread
 
 
+def _exclusive_service(function):
+    @wraps(function)
+    def start(workspace, *args, **kwargs):
+        lease = StateLock(workspace.state_dir / "service.lock", timeout=0)
+        try:
+            lease.__enter__()
+        except TimeoutError as exc:
+            raise LearningError("Для этой учебной папки уже запущен сервис Learn") from exc
+        try:
+            return function(workspace, *args, **kwargs)
+        finally:
+            lease.__exit__(None, None, None)
+    return start
+
+
+@_exclusive_service
 def start_learning_ui(
     workspace: LearningWorkspace,
     *,

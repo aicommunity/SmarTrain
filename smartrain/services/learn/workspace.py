@@ -28,6 +28,7 @@ from smartrain.services.learn.progress import ProgressError, default_progress, l
 from smartrain.services.learn.resources import course_resource, course_resource_path
 from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir, path_budget
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+from smartrain.services.learn.state_lock import StateLock
 
 
 class LearningError(RuntimeError):
@@ -156,14 +157,15 @@ class LearningWorkspace:
         self.root = Path(root).expanduser().resolve()
         self.state_dir = self.root / ".smartrain-learn"
         self.progress_path = self.state_dir / "progress.json"
-        self.lock = threading.RLock()
+        self.lock = StateLock(self.state_dir / "progress.lock")
         self._catalog_data, self.units = load_catalog()
         self.checks = load_checks()
         self.activity_journal = ActivityJournal(self.state_dir / "activity.jsonl")
         self.activity_session_id = secrets.token_urlsafe(12)
         self.root.mkdir(parents=True, exist_ok=True)
         self.state_dir.mkdir(parents=True, exist_ok=True)
-        self._ensure_progress()
+        with self.lock:
+            self._ensure_progress()
 
     def _ensure_progress(self) -> None:
         if self.progress_path.exists():
@@ -1324,9 +1326,10 @@ class LearningWorkspace:
 
     def set_activity_enabled(self, enabled: bool) -> dict[str, Any]:
         """Turn the local pilot journal on or off; nothing is recorded unless a teacher enables it."""
-        data = self.load_progress()
-        data["activity_enabled"] = bool(enabled)
-        self.save_progress(data)
+        with self.lock:
+            data = self.load_progress()
+            data["activity_enabled"] = bool(enabled)
+            self.save_progress(data)
         return {"activity_enabled": bool(enabled), "journal": str(self.activity_journal.path),
                 "events": self.activity_journal.count()}
 
