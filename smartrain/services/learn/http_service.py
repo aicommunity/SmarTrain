@@ -497,7 +497,7 @@ class LearningService:
                     elif path == "/api/project/open":
                         self._json(200, service.workspace.open_project_folder(body.get("id", ""), body.get("track")))
                     elif path == "/api/new-attempt":
-                        self._json(200, service.workspace.new_attempt(body.get("id", ""), body.get("track"),
+                        self._json(200, service.jobs.new_attempt(body.get("id", ""), body.get("track"),
                                                                       body.get("path"), body.get("content")))
                     elif path == "/api/inputs/checkpoint":
                         from smartrain.services.learn.lesson_inputs import bind_checkpoint

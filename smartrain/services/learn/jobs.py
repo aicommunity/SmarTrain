@@ -484,6 +484,14 @@ class JobManager:
                 return None
             return dict(job)
 
+    def new_attempt(self, unit_id: str, track: str | None = None, rel: str | None = None,
+                    content: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            if self.active_job() is not None:
+                raise LearningError("Нельзя создавать попытку, пока выполняется задание", code="job_busy", status=409)
+            with WorkspaceJobLease(self.workspace, "attempt-creation"):
+                return self.workspace.new_attempt(unit_id, track, rel, content)
+
     def activate_attempt(self, unit_id: str, track: str, attempt_id: str) -> dict[str, Any]:
         with self._lock:
             if self.active_job() is not None:

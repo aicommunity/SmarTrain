@@ -305,6 +305,12 @@ class LearningWorkspace:
 
     def new_attempt(self, ident: str, track: str | None = None, rel: str | None = None,
                     content: str | None = None) -> dict[str, Any]:
+        # Allocate the number and directory in the same transaction as registration.
+        with self.lock:
+            return self._new_attempt_locked(ident, track, rel, content)
+
+    def _new_attempt_locked(self, ident: str, track: str | None, rel: str | None,
+                            content: str | None) -> dict[str, Any]:
         unit = self.get_unit(ident)
         if content is not None and rel not in self.project_manifest(ident).get("editable_files", []):
             raise LearningError("Нельзя ответвить черновик в этот файл")
