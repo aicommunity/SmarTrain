@@ -392,6 +392,9 @@ class LearningService:
                     elif path.startswith("/api/jobs/"):
                         job_id = path.rsplit("/", 1)[-1]
                         self._json(200, service.jobs.get(job_id))
+                    elif path == "/api/storage":
+                        from smartrain.services.learn.storage import storage_status
+                        self._json(200, storage_status(service.workspace, service.jobs))
                     elif path == "/api/jobs":
                         try:
                             limit = max(1, min(50, int(query.get("limit", [50])[0])))
@@ -459,6 +462,11 @@ class LearningService:
                 path = urlsplit(self.path).path
                 try:
                     body = self._read_json()
+                    if path == "/api/storage/cleanup":
+                        from smartrain.services.learn.storage import cleanup_results
+                        self._json(200, cleanup_results(service.workspace, service.jobs, body.get("job_ids"),
+                                                        dry_run=body.get("dry_run") is not False))
+                        return
                     if path == "/api/session/shutdown":
                         self._json(202, {"status": "shutting_down", "instance_id": service.instance_id})
                         # BaseHTTPRequestHandler must finish its response before shutdown starts.
@@ -497,6 +505,9 @@ class LearningService:
                             self._json(200, result)
                         except LearningError as exc:
                             self._json(exc.status, {"code": exc.code, "error": str(exc)})
+                    elif path == "/api/storage":
+                        from smartrain.services.learn.storage import storage_status
+                        self._json(200, storage_status(service.workspace, service.jobs))
                     elif path == "/api/jobs":
                         try:
                             result = service.jobs.start(body.get("kind", "run"), body.get("id", ""),
