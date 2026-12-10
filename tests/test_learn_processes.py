@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import os
 import sys
 import time
 
+import psutil
 import pytest
 
 from smartrain.services.learn.run_session import RunSession
@@ -83,9 +83,8 @@ def test_run_session_refuses_second_process_and_stops_child_tree(tmp_path) -> No
     assert stopped["outcome"] == "stopped"
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
-        try:
-            os.kill(child_pid, 0)
-        except OSError:
+        # Windows CPython 3.10 can raise SystemError for os.kill(dead_pid, 0).
+        if not psutil.pid_exists(child_pid):
             break
         time.sleep(0.05)
     else:
