@@ -15,13 +15,17 @@ from smartrain.services.learn.runner import run_command
 def verify(kind: str, project: Path, parameters: dict, context: dict) -> tuple[bool, str]:
     destination = project.parent / ".validation" / f"{uuid.uuid4().hex}.json"
     destination.parent.mkdir(exist_ok=True)
+    callback = context.get("output_callback")
+    if callback:
+        callback("stdout", f"Независимая проверка {kind}…\n")
     result = run_command(
         [sys.executable, "-m", __name__, "--kind", kind, "--parameters", json.dumps(parameters),
          "--output", str(destination)],
         cwd=project, timeout_sec=float(context.get("validation_timeout", 120)),
-        cancel_event=context.get("cancel_event"),
+        cancel_event=context.get("cancel_event"), output_callback=callback,
     )
     if not result["ok"]:
+        context["validation_status"] = 4 if result.get("cancelled") else 3 if result.get("timeout") else 1
         return False, (result.get("error") or result.get("stderr") or result.get("stdout") or
                        "Независимая проверка модели не завершена")[-2000:]
     try:

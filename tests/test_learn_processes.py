@@ -117,6 +117,7 @@ def test_session_enforces_run_timeout(tmp_path):
 
 def test_runner_closes_descendants_after_parent_exits(tmp_path):
     import psutil
+
     from smartrain.services.learn.runner import run_command
 
     child_pid = tmp_path / "child.pid"

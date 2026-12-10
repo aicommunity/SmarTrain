@@ -1850,6 +1850,7 @@ def check_task(
         "stderr": "",
         "exit_code": None,
         "cancel_event": cancel_event,
+        "output_callback": output_callback,
         "learn_execution": {
             "id": execution_profile,
             "device": resolved,
@@ -2040,6 +2041,9 @@ def check_task(
             detail = ""
             for condition in check.get("conditions") or []:
                 condition_ok, condition_detail = _evaluate_static(condition, work, report)
+                if report.get("validation_status") in {STATUS_TIMEOUT, STATUS_SKIPPED}:
+                    return _result(task_id, check, resolved, report["validation_status"], False, condition_detail,
+                                   report, work if record_workdir else None)
                 if not condition_ok:
                     ok, detail = False, condition_detail
                     break

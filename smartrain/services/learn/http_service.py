@@ -590,7 +590,7 @@ class LearningService:
 # Every module the page loads must be listed: anything else under / is a 404.
 UI_STATIC_FILES = frozenset({
     "app.js", "api.js", "assignment.js", "catalog.js", "dom.js", "editor.js", "lesson.js", "log.js",
-    "metrics.js", "quiz.js", "results.js", "service.js", "theme.js", "styles.css",
+    "maintenance.js", "metrics.js", "quiz.js", "results.js", "service.js", "theme.js", "styles.css",
 })
 
 

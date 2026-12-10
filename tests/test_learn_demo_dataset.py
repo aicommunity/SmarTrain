@@ -127,6 +127,7 @@ def test_ult01_transfer_frame_has_exactly_the_vest_the_check_expects() -> None:
 
 def test_existing_cpu_data_is_not_silently_reused_for_cuda(tmp_path):
     import pytest
+
     from smartrain.services.learn.demo_dataset import DatasetProfileMismatch, seed_demo_into_project
 
     dataset = seed_demo_into_project(tmp_path, profile="cpu")
