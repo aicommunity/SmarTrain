@@ -1417,18 +1417,13 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         candidates = [path for path in _glob_paths(project, pattern) if path.is_file()]
         if not candidates:
             return False, f"no ONNX file matched {pattern}"
-        try:
-            import onnx
-        except ModuleNotFoundError as exc:
-            raise RuntimeError("проверка ONNX недоступна: установите зависимость onnx") from exc
+        details = []
         for path in candidates:
-            try:
-                model = onnx.load(str(path), load_external_data=False)
-                onnx.checker.check_model(model)
-                return True, f"valid ONNX model: {path.relative_to(project).as_posix()}"
-            except Exception as exc:  # noqa: BLE001 - malformed export is a learner-facing failed check
-                return False, f"ONNX model is unreadable: {exc}"
-        return False, f"no readable ONNX file matched {pattern}"
+            ok, detail = verify_model("onnx_structure", project, {"onnx": str(path)}, report)
+            if ok:
+                return True, detail
+            details.append(detail)
+        return False, "; ".join(details)
     if kind == "yaml_path_equals":
         rel = str(check.get("path") or "data.yaml")
         dotted = str(check.get("yaml_path") or "")

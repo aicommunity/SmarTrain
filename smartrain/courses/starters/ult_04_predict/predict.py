@@ -34,6 +34,10 @@ if not weights.is_file():
 if not weights.is_file():
     raise RuntimeError("Обучение не создало runs/detect/learn_train/weights/best.pt")
 
+# Одинаковая CPU-арифметика в запуске и независимой проверке рамок.
+import torch
+
+torch.set_num_threads(1)
 model = YOLO(str(weights))
 source = ds / "test" / "images"
 # Сравниваем те же test-кадры, а не случайные изображения из проекта.
@@ -48,6 +52,7 @@ def predict_at(selected_model, confidence: float, name: str) -> dict:
     # Сохраняем картинку и считаем предсказания по кадрам и классам до агрегации.
     results = selected_model.predict(
         source=str(source), conf=confidence, imgsz=64, device=device,
+        batch=1, iou=0.7, max_det=300, agnostic_nms=False, half=False,
         project=str(root / "runs" / "detect"), name=name, exist_ok=True,
         save=True, verbose=False,
     )

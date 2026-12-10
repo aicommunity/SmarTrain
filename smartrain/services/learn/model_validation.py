@@ -69,8 +69,10 @@ def _checkpoint(parameters: dict) -> dict:
 
 
 def _predict(parameters: dict) -> dict:
+    import torch
     from ultralytics import YOLO
 
+    torch.set_num_threads(1)
     payload = json.loads(Path(parameters["report"]).read_text(encoding="utf-8"))
     images = Path(parameters["images"])
     weights = Path(parameters["weights"])
@@ -81,7 +83,8 @@ def _predict(parameters: dict) -> dict:
         model = YOLO(str(reference_model_path() if label == "reference" else weights))
         actual = {}
         for result in model.predict(source=str(images), conf=float(group["conf"]),
-                                    imgsz=64, device=parameters["device"], save=False, verbose=False):
+                                    imgsz=64, device=parameters["device"], batch=1, iou=0.7, max_det=300,
+                                    agnostic_nms=False, half=False, save=False, verbose=False):
             counts = {}
             for value in result.boxes.cls.tolist() if result.boxes is not None else []:
                 key = str(int(value))
@@ -96,7 +99,7 @@ def _predict(parameters: dict) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--kind", choices=("checkpoint", "onnx", "predict"), required=True)
+    parser.add_argument("--kind", choices=("checkpoint", "onnx", "onnx_structure", "predict"), required=True)
     parser.add_argument("--parameters", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -104,6 +107,13 @@ def main() -> int:
         parameters = json.loads(args.parameters)
         if args.kind == "checkpoint":
             result = _checkpoint(parameters)
+        elif args.kind == "onnx_structure":
+            import onnx
+
+            path = Path(parameters["onnx"])
+            model = onnx.load(str(path), load_external_data=False)
+            onnx.checker.check_model(model)
+            result = {"onnx_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
         elif args.kind == "predict":
             result = _predict(parameters)
         else:
