@@ -23,8 +23,6 @@ def test_cvat_polygon_to_yolo_line() -> None:
 def read_yolo_labels_from_line(line: str) -> list:
     import tempfile
 
-    from smartrain.services.datasets.yolo_labels import read_yolo_labels
-
     with tempfile.TemporaryDirectory() as td:
         p = Path(td) / "line.txt"
         p.write_text(line + "\n", encoding="utf-8")

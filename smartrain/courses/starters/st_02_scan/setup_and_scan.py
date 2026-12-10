@@ -8,7 +8,6 @@ from pathlib import Path
 from smartrain.core.runtime.workspace_paths import deploy_workspace
 from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
 
-
 DATASET_NAME = "learn_demo"  # ИЗМЕНИТЬ: в задании на перенос укажите learn_transfer.
 
 

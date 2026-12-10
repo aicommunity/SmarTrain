@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from smartrain.services.learn.demo_dataset import GENERATOR_VERSION
-
 from tools.learn.build_reference_model import (
     ACCEPTANCE_KEYS,
     REFERENCE_CONFIG,

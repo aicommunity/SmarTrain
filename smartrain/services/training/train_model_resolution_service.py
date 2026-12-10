@@ -4,8 +4,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from smartrain.core.training.train_model_resolver import TrainModelResolver
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
+from smartrain.core.training.train_model_resolver import TrainModelResolver
 
 
 def normalize_model_spec(

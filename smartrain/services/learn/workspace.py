@@ -18,6 +18,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+from smartrain.core.training.course_reference_model import reference_summary
 from smartrain.services.learn import DEFAULT_LEARN_ROOT_NAME, LEARN_ROOT_ENV, TRACKS
 from smartrain.services.learn.activity import ActivityJournal, make_event
 from smartrain.services.learn.catalog import load_catalog, load_checks, load_glossary
@@ -25,7 +26,6 @@ from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, _evalua
 from smartrain.services.learn.lesson_markup import glossary_refs
 from smartrain.services.learn.progress import ProgressError, default_progress, load_progress, save_progress
 from smartrain.services.learn.resources import course_resource, course_resource_path
-from smartrain.core.training.course_reference_model import reference_summary
 from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir, path_budget
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 
