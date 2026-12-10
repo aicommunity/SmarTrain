@@ -5,7 +5,6 @@ from __future__ import annotations
 import codecs
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -14,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from smartrain.services.learn import LEARN_CHECK_ENV
+from smartrain.services.learn import LEARN_CHECK_ENV, process_tree
 from smartrain.services.learn.safe_paths import is_link_or_junction
 
 
@@ -35,6 +34,9 @@ def copy_project(
     dst = Path(tempfile.mkdtemp(prefix="smartrain-learn-check-")) if destination is None else Path(destination)
     if destination is not None:
         dst.mkdir(parents=True, exist_ok=False)
+    # Drop generated top-level outputs before copying, rather than copying and deleting gigabytes.
+    excluded_roots = {str(relative).replace("\\", "/").split("/")[0] for relative in clean_paths
+                      if "/" not in str(relative).replace("\\", "/").strip("/")}
     ignore = shutil.ignore_patterns(
         ".venv",
         "venv",
@@ -45,6 +47,7 @@ def copy_project(
         # Attempts are siblings of the active project's files in older progress layouts.
         # They must not be copied into another attempt's verification snapshot.
         "attempts",
+        *excluded_roots,
     )
     if project_dirname in {"", ".", ".."} or "/" in project_dirname or "\\" in project_dirname:
         raise ValueError(f"unsafe check copy folder name: {project_dirname!r}")
@@ -135,6 +138,7 @@ def run_command(
             env=env,
             **options,
         )
+        process_tree.attach(process)
         assert process.stdout is not None and process.stderr is not None
         readers = [
             threading.Thread(target=drain, args=(process.stdout, "stdout"), daemon=True),
@@ -159,6 +163,7 @@ def run_command(
             if code is not None:
                 break
             time.sleep(min(remaining, 0.05 if cancel_event is not None else 0.1))
+        process_tree.close_descendants(process)
         finish_readers()
         return {
             "ok": code == 0,
@@ -175,26 +180,7 @@ def run_command(
 
 
 def _kill_process_tree(process: subprocess.Popen[Any]) -> None:
-    if process.poll() is not None:
-        return
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, timeout=5, check=False)
-        else:
-            os.killpg(process.pid, signal.SIGTERM)
-            try:
-                process.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-    except (OSError, subprocess.SubprocessError):
-        try:
-            process.kill()
-        except OSError:
-            pass
-    try:
-        process.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        process.kill()
+    process_tree.stop(process)
 
 
 def run_python_script(

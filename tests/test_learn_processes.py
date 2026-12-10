@@ -103,3 +103,35 @@ def test_run_session_bounds_the_captured_log_and_can_start_again(tmp_path) -> No
     restarted = wait_for_exit(session)
     assert restarted["outcome"] == "success"
     assert "RESTARTED" in restarted["log"]
+
+
+def test_session_enforces_run_timeout(tmp_path):
+    session = RunSession()
+    session.start_argv([sys.executable, "-c", "import time; time.sleep(30)"], tmp_path, timeout_sec=0.2)
+    until = time.monotonic() + 5
+    while session.status()["running"] and time.monotonic() < until:
+        time.sleep(0.02)
+    assert session.status()["outcome"] == "timeout"
+    assert not session.status()["running"]
+
+
+def test_runner_closes_descendants_after_parent_exits(tmp_path):
+    import psutil
+    from smartrain.services.learn.runner import run_command
+
+    child_pid = tmp_path / "child.pid"
+    code = ("import subprocess,sys,time; "
+            "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(30)']); "
+            f"open({str(child_pid)!r},'w').write(str(p.pid)); time.sleep(.2)")
+    result = run_command([sys.executable, "-c", code], cwd=tmp_path, timeout_sec=5)
+    assert result["ok"]
+    pid = int(child_pid.read_text())
+    until = time.monotonic() + 3
+    while psutil.pid_exists(pid) and time.monotonic() < until:
+        try:
+            if psutil.Process(pid).status() == psutil.STATUS_ZOMBIE:
+                return
+        except psutil.NoSuchProcess:
+            return
+        time.sleep(.02)
+    assert not psutil.pid_exists(pid)

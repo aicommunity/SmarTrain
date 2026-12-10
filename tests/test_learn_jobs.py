@@ -179,7 +179,7 @@ def test_yolo_info_demo_is_fixed_cancelable_and_does_not_change_progress(tmp_pat
     }
 
     class FakeRunSession:
-        def start_argv(self, argv, _cwd, *, env_extra=None):
+        def start_argv(self, argv, _cwd, *, env_extra=None, timeout_sec=1800):
             self.argv = argv
 
         def status(self):

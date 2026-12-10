@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import codecs
 import os
-import signal
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 from typing import Any
+
+from smartrain.services.learn import process_tree
 
 
 class RunSession:
@@ -34,9 +35,9 @@ class RunSession:
               env_extra: dict[str, str] | None = None) -> dict[str, Any]:
         return self.start_argv([sys.executable, str(script), *(args or [])], cwd, env_extra=env_extra)
 
-    def start_argv(self, argv: list[str], cwd: Path, *, env_extra: dict[str, str] | None = None) -> dict[str, Any]:
+    def start_argv(self, argv: list[str], cwd: Path, *, env_extra: dict[str, str] | None = None, timeout_sec: float = 1800) -> dict[str, Any]:
         with self._lock:
-            if self._proc is not None and self._proc.poll() is None:
+            if self._proc is not None and (self._proc.poll() is None or self._outcome == "running"):
                 raise RuntimeError("Предыдущее задание ещё выполняется")
             env = os.environ.copy()
             env["PYTHONUTF8"] = "1"
@@ -60,6 +61,7 @@ class RunSession:
                 self._script = " ".join(argv)
                 self._append(f"Не удалось запустить процесс: {exc}\n")
                 return self.status()
+            process_tree.attach(proc)
             self._proc = proc
             self._log = ""
             self._truncated = False
@@ -67,7 +69,20 @@ class RunSession:
             self._script = " ".join(argv)
             self._started_at = time.time()
         threading.Thread(target=self._pump, args=(proc,), daemon=True, name=f"learn-run-{proc.pid}").start()
+        threading.Thread(target=self._watch, args=(proc, timeout_sec), daemon=True).start()
         return self.status()
+
+    def _watch(self, proc, timeout_sec):
+        try:
+            proc.wait(timeout=timeout_sec)
+        except subprocess.TimeoutExpired:
+            with self._lock:
+                if self._proc is proc:
+                    self._outcome = "timeout"
+                    self._append(f"\nПревышено время запуска: {timeout_sec:g} с\n")
+            process_tree.stop(proc)
+        finally:
+            process_tree.close_descendants(proc)
 
     @staticmethod
     def _collapse_overwrites(text: str) -> str:
@@ -123,28 +138,9 @@ class RunSession:
     def stop(self) -> dict[str, Any]:
         with self._lock:
             proc = self._proc
-            if proc is None or proc.poll() is not None:
+            if proc is None:
                 return self.status()
-        try:
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                               capture_output=True, timeout=5, check=False)
-            else:
-                os.killpg(proc.pid, signal.SIGTERM)
-                try:
-                    proc.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    os.killpg(proc.pid, signal.SIGKILL)
-        except (OSError, subprocess.SubprocessError):
-            try:
-                proc.kill()
-            except OSError:
-                pass
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait(timeout=2)
+        process_tree.stop(proc)
         with self._lock:
             if self._proc is proc:
                 self._outcome = "stopped"
@@ -153,7 +149,7 @@ class RunSession:
     def status(self) -> dict[str, Any]:
         with self._lock:
             proc = self._proc
-            running = proc is not None and proc.poll() is None
+            running = proc is not None and (proc.poll() is None or self._outcome == "running")
             return {
                 "running": running,
                 "outcome": "running" if running else self._outcome,
