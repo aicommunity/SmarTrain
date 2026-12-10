@@ -468,7 +468,7 @@ def test_learn_execution_profile_contract_checks_data_and_training_arguments(tmp
                  "val_images": 12, "test_images": 12, "epochs": 20},
     }
     monkeypatch.setattr(
-        "smartrain.services.learn.checking.get_execution_profile",
+        "smartrain.services.learn.course_contracts.get_execution_profile",
         lambda *, device, profile: profiles[profile],
     )
     manifest_path = tmp_path / "dataset" / "dataset_manifest.json"
