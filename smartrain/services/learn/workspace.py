@@ -23,6 +23,7 @@ from smartrain.services.learn import DEFAULT_LEARN_ROOT_NAME, LEARN_ROOT_ENV, TR
 from smartrain.services.learn.activity import ActivityJournal, make_event
 from smartrain.services.learn.catalog import load_catalog, load_checks, load_glossary
 from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, _evaluate_quiz, check_task
+from smartrain.services.learn.edit_targets import edit_targets
 from smartrain.services.learn.lesson_markup import glossary_refs
 from smartrain.services.learn.progress import ProgressError, default_progress, load_progress, save_progress
 from smartrain.services.learn.resources import course_resource, course_resource_path
@@ -143,14 +144,14 @@ def _copy_starter(starter_rel: str, dest: Path) -> None:
             _hide_transfer_label(dest / "dataset")
             (dest / "dataset" / "data.yaml").write_text(
                 "# Путь считается от папки с этим файлом: укажите текущую папку точкой.\n"
-                "path: REPLACE_ME # ИЗМЕНИТЬ: замените на .\n"
+                "path: REPLACE_ME # learn-edit:path ИЗМЕНИТЬ: замените на .\n"
                 "train: train/images\n"
-                "val: broken/images # ИЗМЕНИТЬ: укажите val/images\n"
+                "val: broken/images # learn-edit:val ИЗМЕНИТЬ: укажите val/images\n"
                 "test: test/images\n"
                 "nc: 2\n"
                 "names:\n"
-                "  - class_0 # ИЗМЕНИТЬ: укажите понятное имя первого класса\n"
-                "  - class_1 # ИЗМЕНИТЬ: укажите понятное имя второго класса\n", encoding="utf-8"
+                "  - class_0 # learn-edit:class0 ИЗМЕНИТЬ: укажите понятное имя первого класса\n"
+                "  - class_1 # learn-edit:class1 ИЗМЕНИТЬ: укажите понятное имя второго класса\n", encoding="utf-8"
             )
         return
     raise LearningError(f"starter not found: {starter_rel}")
@@ -717,7 +718,8 @@ class LearningWorkspace:
         if manifest.get("interaction") != "code":
             return {"path": "", "relative_path": "", "content": "", "sha256": "",
                     "editable": False, "files": []}
-        selected = rel or str(manifest.get("default_file") or "")
+        selected = rel or str((manifest.get("default_by_phase") or {}).get(
+            self.unit_view(ident, track)["phase"], manifest.get("default_file") or ""))
         if selected not in manifest.get("editable_files", []):
             raise LearningError(f"Файл {selected!r} не разрешён для редактирования в уроке {ident}")
         path = self._project_file(folder, selected)
@@ -730,6 +732,9 @@ class LearningWorkspace:
             raise LearningError(f"Файл {selected} не является текстом UTF-8") from exc
         return {"path": str(path), "relative_path": selected, "content": content,
                 "sha256": _sha256(payload), "editable": True,
+                "edit_targets": edit_targets(content,
+                    fields=(manifest.get("edit_fields") or {}).get(selected, []),
+                    label_class=1 if ident == "ult_01_dataset" and selected.endswith("test_8.txt") else None),
                 "files": self.project_files(ident, track)}
 
     def save_code(self, ident: str, content: str, sha256: str, track: str | None = None,

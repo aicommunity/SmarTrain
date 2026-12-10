@@ -47,7 +47,7 @@ function fixture() {
 
 test("editor highlights requested lines and keeps dirty state while execution locks editing", () => {
   const { editor, lineNumbers, highlights, controller } = fixture();
-  controller.setContent("# ИЗМЕНИТЬ размер\nIMGSZ = 64", { editable: true });
+  controller.setContent("# learn-edit:imgsz ИЗМЕНИТЬ размер\nIMGSZ = 64", { editable: true });
   assert.equal(lineNumbers.children[0].children[1].className, "target-line");
   assert.equal(highlights.children[0].children[1].className, "target-line");
   editor.value += "\n";
@@ -62,10 +62,10 @@ test("editor highlights requested lines and keeps dirty state while execution lo
 
 test("editor ignores marker words outside comments and clears highlights on lesson changes", () => {
   const { editor, lineNumbers, highlights, controller } = fixture();
-  controller.setContent('message = "TODO change later"\nplain = "ИЗМЕНИТЬ параметр"\nvalue = 1', { editable: true });
+  controller.setContent('message = "# learn-edit:fake TODO change later"\nplain = "ИЗМЕНИТЬ параметр"\nvalue = 1', { editable: true });
   assert.equal(lineNumbers.children[0].children.filter((child) => child.className === "target-line").length, 0);
 
-  controller.setContent("# ИЗМЕНИТЬ: выберите размер\nimgsz = 64", { editable: true });
+  controller.setContent("# learn-edit:imgsz ИЗМЕНИТЬ: выберите размер\nimgsz = 64", { editable: true });
   assert.equal(highlights.children[0].children[1].className, "target-line");
   controller.setContent("value = 2", { editable: true });
   assert.equal(lineNumbers.children[0].children.some((child) => child.className === "target-line"), false);

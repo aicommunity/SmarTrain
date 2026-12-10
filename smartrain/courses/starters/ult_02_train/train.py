@@ -9,7 +9,7 @@ from smartrain.services.learn.execution_profile import configure_learn_execution
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    # ИЗМЕНИТЬ: попробуйте другой размер изображения в задании на перенос.
+    # learn-edit:imgsz ИЗМЕНИТЬ: попробуйте другой размер изображения в задании на перенос.
     parser.add_argument("--imgsz", type=int, default=64)
     args = parser.parse_args()
     # Профиль выбирает объём данных, число эпох и доступное устройство.

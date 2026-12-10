@@ -297,6 +297,9 @@ def validate_catalog_integrity() -> list[str]:
                 problems.append(f"{unit['id']}: missing default file {project.get('default_file')}")
             if not editable:
                 problems.append(f"{unit['id']}: code project must declare editable_files")
+            for phase, rel in (project.get("default_by_phase") or {}).items():
+                if phase not in {"practice", "transfer"} or rel not in editable:
+                    problems.append(f"{unit['id']}: invalid phase default {phase}: {rel}")
             generated = project.get("generated_files") or []
             if not isinstance(generated, list) or any(rel not in editable for rel in generated):
                 problems.append(f"{unit['id']}: project.generated_files must list editable files")

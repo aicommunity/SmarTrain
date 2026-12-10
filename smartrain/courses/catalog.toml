@@ -102,7 +102,7 @@ operator_intro = "Почините пути в data.yaml у готового м�
 engineer_intro = "Разберитесь, как Ultralytics читает path/train/val/names."
 self_check = "ult_01_dataset_self"
 version = 4
-project = { interaction = "code", support_files = ["README.md", "fix.py"], default_file = "dataset/data.yaml", editable_files = ["dataset/data.yaml", "dataset/test/labels/test_8.txt"], generated_files = ["dataset/test/labels/test_8.txt"], run = { kind = "python", target = "fix.py" }, artifact_patterns = ["dataset/data.yaml"], first_step = "Исправьте пути и имена классов в dataset/data.yaml.", result_location = "Сообщение валидатора появится в выводе; YAML останется в проекте.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = [] }
+project = { interaction = "code", support_files = ["README.md", "fix.py"], default_file = "dataset/data.yaml", default_by_phase = { transfer = "dataset/test/labels/test_8.txt" }, editable_files = ["dataset/data.yaml", "dataset/test/labels/test_8.txt"], generated_files = ["dataset/test/labels/test_8.txt"], run = { kind = "python", target = "fix.py" }, artifact_patterns = ["dataset/data.yaml"], first_step = "Исправьте пути и имена классов в dataset/data.yaml.", result_location = "Сообщение валидатора появится в выводе; YAML останется в проекте.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = [] }
 
 [[units]]
 id = "ult_02_train"
@@ -279,7 +279,7 @@ engineer_intro = "Свяжите артефакты runs/ с отчётом."
 self_check = "st_05_analyze_self"
 version = 4
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", support_files = [], default_file = "setup_and_analyze.py", editable_files = ["setup_and_analyze.py", "analysis_answer.json"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/runs_summary.csv", "analytics/comparison_runs.json", "analysis_answer.json"], first_step = "Скрипт подготовит два реальных коротких запуска с imgsz=64 и 96, затем обновит таблицу analyze.", result_location = "Сводная таблица и карта сравнимых запусков появятся в analytics/; ответ заполните в analysis_answer.json.", input_patterns = ["raw_data/learn_demo/**", "runs/**"], check_clean_paths = ["datasets", "analytics"] }
+project = { interaction = "code", edit_fields = { "analysis_answer.json" = ["selected_run", "imgsz", "metric_value"] }, support_files = [], default_file = "setup_and_analyze.py", default_by_phase = { transfer = "analysis_answer.json" }, editable_files = ["setup_and_analyze.py", "analysis_answer.json"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/runs_summary.csv", "analytics/comparison_runs.json", "analysis_answer.json"], first_step = "Скрипт подготовит два реальных коротких запуска с imgsz=64 и 96, затем обновит таблицу analyze.", result_location = "Сводная таблица и карта сравнимых запусков появятся в analytics/; ответ заполните в analysis_answer.json.", input_patterns = ["raw_data/learn_demo/**", "runs/**"], check_clean_paths = ["datasets", "analytics"] }
 
 [[units]]
 id = "st_06_test_registry"

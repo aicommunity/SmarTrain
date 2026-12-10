@@ -13,7 +13,7 @@ from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
 from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
 from smartrain.services.learn.execution_profile import configure_learn_execution
 
-# ИЗМЕНИТЬ: после практики включите продвижение проверенного run в models/.
+# learn-edit:promotion ИЗМЕНИТЬ: после практики включите продвижение проверенного run в models/.
 PROMOTE_TO_REGISTRY = False
 
 

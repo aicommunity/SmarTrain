@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 from smartrain.core.runtime.workspace_paths import deploy_workspace
 
 # Ученик меняет стратегию только для train; проверочные выборки должны остаться прежними.
-STRATEGY = "copy"  # ИЗМЕНИТЬ: для переноса задайте "oversample".
+STRATEGY = "copy"  # learn-edit:strategy ИЗМЕНИТЬ: для переноса задайте "oversample".
 DATASET_NAME = "prep_source"
 OUTPUT_NAME = "prep_demo"
 

@@ -19,8 +19,8 @@ execution = configure_learn_execution()
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 device = execution["device"]
 print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
-# ИЗМЕНИТЬ: для переноса задайте SIZE_B = 128; первый вариант оставьте 64.
 SIZE_A = 64
+# learn-edit:second_size ИЗМЕНИТЬ: для переноса задайте SIZE_B = 128; первый вариант оставьте 64.
 SIZE_B = 96
 run_summaries = []
 # Цикл повторяет обучение с одинаковыми параметрами, кроме размера изображения.

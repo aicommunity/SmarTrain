@@ -43,6 +43,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     getReference: () => service.reference,
   });
   const editorController = createEditorController({
+    onTargets: (count) => { $("editor-help").textContent = `Целевых строк в этом файле: ${count}. ${count ? "Они отмечены жёлтым." : "Следуйте условию задания; для старой попытки доступен новый стартер."} Ctrl+S — сохранить, Ctrl+Enter — запустить, Esc, затем Tab — выйти.`; },
     editor, lineNumbers, highlights: $("editor-highlights"), make,
     highlightInto: window.LearnLesson.highlightInto,
     getLanguage: () => {
@@ -195,7 +196,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
     if (request !== codeLoadSequence || unitSequence !== loadSequence || requestedId !== currentId || requestedTrack !== activeTrack) return;
     codeMeta = code; currentPath = code.relative_path || "";
-    editorController.setContent(code.content || "", { editable: code.editable });
+    editorController.setContent(code.content || "", { editable: code.editable, targets: code.edit_targets || [] });
     renderProjectPath(currentUnit.project_dir || code.path || "");
     const select = $("file-select"); select.replaceChildren();
     (code.files || []).filter((item) => item.editable).forEach((item) => {
@@ -518,8 +519,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
 
   async function refreshCurrentUnitAfterCheck() {
+    const sequence = loadSequence, requestedId = currentId;
     const previousPhase = currentUnit && currentUnit.phase;
     const unit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
+    if (sequence !== loadSequence || currentId !== requestedId) return false;
     currentUnit = unit;
     $("phase-badge").textContent = phaseLabel(unit, isDirty());
     $("task-title").textContent = unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
@@ -527,6 +530,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     await renderCheckpointChoices(unit, sequence);
     if (sequence !== loadSequence) return;
     renderHints(unit); renderAttempts(unit);
+    if (previousPhase !== unit.phase && !isDirty()) await loadCode(null, sequence);
     return previousPhase !== unit.phase;
   }
   function pollJob(jobId) {
