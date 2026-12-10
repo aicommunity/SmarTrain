@@ -82,6 +82,7 @@ def _predict(parameters: dict) -> dict:
         group = payload[label]
         model = YOLO(str(reference_model_path() if label == "reference" else weights))
         actual = {}
+        expected_frames = {row["name"]: row for row in group["frames"]}
         for result in model.predict(source=str(images), conf=float(group["conf"]),
                                     imgsz=64, device=parameters["device"], batch=1, iou=0.7, max_det=300,
                                     agnostic_nms=False, half=False, save=False, verbose=False):
@@ -89,7 +90,17 @@ def _predict(parameters: dict) -> dict:
             for value in result.boxes.cls.tolist() if result.boxes is not None else []:
                 key = str(int(value))
                 counts[key] = counts.get(key, 0) + 1
-            actual[Path(result.path).name] = counts
+            name = Path(result.path).name
+            actual[name] = counts
+            observed = result.boxes.data.cpu().tolist() if result.boxes is not None else []
+            claimed = expected_frames.get(name, {}).get("boxes")
+            if not isinstance(claimed, list) or len(claimed) != len(observed):
+                raise ValueError(f"{label}/{name}: отсутствуют сохранённые предсказания рамок")
+            for box, row in zip(claimed, observed):
+                values = [*box["xyxy"], box["confidence"], box["class_id"]]
+                if len(values) != 6 or not all(math.isclose(float(a), float(b), rel_tol=1e-4, abs_tol=1e-3)
+                                               for a, b in zip(values, row)):
+                    raise ValueError(f"{label}/{name}: координаты, класс или confidence рамки не совпали")
         expected = {row["name"]: row["class_counts"] for row in group["frames"]}
         if actual != expected:
             raise ValueError(f"{label}: число рамок по классам не совпало с независимым inference")

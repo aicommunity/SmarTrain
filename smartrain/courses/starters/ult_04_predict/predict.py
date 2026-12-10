@@ -69,6 +69,8 @@ def predict_at(selected_model, confidence: float, name: str) -> dict:
             "sha256": frame_hashes.get(frame_name),
             "box_count": len(classes),
             "class_counts": class_counts,
+            "boxes": [{"class_id": int(row[5]), "confidence": float(row[4]), "xyxy": row[:4]}
+                      for row in result.boxes.data.cpu().tolist()] if result.boxes is not None else [],
         })
     return {"conf": confidence, "imgsz": 64, "frames": per_frame, "output_dir": f"runs/detect/{name}"}
 
