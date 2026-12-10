@@ -14,7 +14,7 @@ from typing import Any
 import yaml
 
 from smartrain.services.learn.execution_profile import execution_profile as get_execution_profile
-from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction, manifest_glob
 
 
 def _glob_exists(root: Path, pattern: str) -> bool:
@@ -23,7 +23,7 @@ def _glob_exists(root: Path, pattern: str) -> bool:
 
 def _glob_paths(root: Path, pattern: str) -> list[Path]:
     direct = root / pattern
-    candidates = [direct] if direct.exists() else root.glob(pattern)
+    candidates = [direct] if direct.exists() else manifest_glob(root, pattern)
     return [path for path in candidates
             if not is_link_or_junction(path) and not has_link_component(root, path)]
 

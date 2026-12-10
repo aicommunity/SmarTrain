@@ -28,7 +28,7 @@ from smartrain.services.learn.lesson_markup import glossary_refs
 from smartrain.services.learn.progress import ProgressError, default_progress, load_progress, save_progress
 from smartrain.services.learn.resources import course_resource, course_resource_path
 from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir, path_budget
-from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction, manifest_glob
 from smartrain.services.learn.state_lock import StateLock
 
 
@@ -962,7 +962,7 @@ class LearningWorkspace:
             if not pattern or pattern.startswith("/") or ":" in parts[0] or any(part == ".." for part in parts):
                 continue
             try:
-                matches = root.glob(pattern)
+                matches = manifest_glob(root, pattern)
             except (OSError, ValueError):
                 continue
             for match in matches:
@@ -1217,7 +1217,7 @@ class LearningWorkspace:
             path = self._project_file(folder, str(rel))
             selected[str(rel).replace("\\", "/")] = path
         for pattern in manifest.get("input_patterns") or []:
-            for path in folder.glob(str(pattern)):
+            for path in manifest_glob(folder, str(pattern)):
                 if not path.is_file() or is_link_or_junction(path) or has_link_component(folder, path):
                     continue
                 rel = path.relative_to(folder).as_posix()
@@ -1238,7 +1238,7 @@ class LearningWorkspace:
             return None
         selected: dict[str, Path] = {}
         for pattern in patterns:
-            for path in folder.glob(pattern):
+            for path in manifest_glob(folder, pattern):
                 if not path.is_file() or is_link_or_junction(path) or has_link_component(folder, path):
                     continue
                 relative = path.relative_to(folder).as_posix()

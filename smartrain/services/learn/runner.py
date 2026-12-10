@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from smartrain.services.learn import LEARN_CHECK_ENV, process_tree
-from smartrain.services.learn.safe_paths import is_link_or_junction
+from smartrain.services.learn.safe_paths import is_link_or_junction, manifest_glob
 
 
 def copy_project(
@@ -61,7 +61,7 @@ def copy_project(
             normalized = str(pattern).replace("\\", "/")
             if Path(normalized).is_absolute() or ".." in normalized.split("/"):
                 raise ValueError(f"unsafe input pattern: {pattern}")
-            for source in src.glob(normalized):
+            for source in manifest_glob(src, normalized):
                 if not source.is_file():
                     continue
                 relative = source.relative_to(src)

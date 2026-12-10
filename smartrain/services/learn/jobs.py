@@ -22,7 +22,7 @@ from smartrain.services.learn.execution_profile import execution_profile, profil
 from smartrain.services.learn.job_metrics import collect_metric_summaries, compare_metric_summaries
 from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir
 from smartrain.services.learn.run_session import RunSession
-from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction, manifest_glob
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace
 
 
@@ -577,7 +577,7 @@ class JobManager:
         patterns.append("dataset/dataset_manifest.json")
         copied: set[str] = set()
         for pattern in patterns:
-            for match in folder.glob(str(pattern)):
+            for match in manifest_glob(folder, str(pattern)):
                 if (is_link_or_junction(match) or has_link_component(folder, match)
                         or not (match.is_file() or match.is_dir())):
                     continue
