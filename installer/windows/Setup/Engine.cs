@@ -82,11 +82,15 @@ namespace SmarTrain.Setup
             if (handler != null) handler(percent, text);
         }
 
+        InstallSwitch switchTransaction;
+
         public InstallRecord Run(InstallPlan plan, InstallRecord existing, CancellationToken cancel)
         {
             if (plan.ComputeProfile != "cpu" && plan.ComputeProfile != "cuda")
                 throw new InvalidOperationException("Неизвестный профиль вычислений: " + plan.ComputeProfile);
             string dir = Path.GetFullPath(plan.ProgramDir);
+            InstallSwitch.Recover(dir);
+            existing = InstallRecord.Load(dir) ?? existing;
             if (existing != null && !SameDirectory(dir, existing.ProgramDir))
                 throw new InvalidOperationException("Найденная установка находится в другой папке. Выберите её каталог или отдельный пустой каталог.");
             string userRoot = string.IsNullOrWhiteSpace(plan.UserDir)
@@ -224,6 +228,9 @@ namespace SmarTrain.Setup
                 if (Directory.Exists(wheels)) Directory.Delete(wheels, true);
                 if (Directory.Exists(payloadDir)) Directory.Delete(payloadDir, true);
                 Step(94, "Переключение на проверенный runtime");
+                switchTransaction = new InstallSwitch(dir);
+                foreach (string filename in new[] { "launcher.exe", "uninstall.exe", "smartrain.ico", "install.json" })
+                    switchTransaction.TrackFile(Path.Combine(dir, filename));
                 WriteEmbedded("launcher.exe", Path.Combine(dir, "launcher.exe"));
                 WriteEmbedded("launcher.exe", Path.Combine(dir, "uninstall.exe"));
                 WriteEmbedded("app.ico", Path.Combine(dir, "smartrain.ico"));
@@ -261,6 +268,7 @@ namespace SmarTrain.Setup
                 CreateShortcuts(record, plan);
                 if (plan.RegisterArp) RegisterArp(record);
                 record.Save(); // Atomic active-runtime pointer update: the commit point.
+                switchTransaction.Commit();
                 committed = true;
 
                 try
@@ -287,6 +295,7 @@ namespace SmarTrain.Setup
                 log.Write("Новый runtime не активирован; выполняю очистку только созданных временных файлов.");
                 if (!committed)
                 {
+                    if (switchTransaction != null) switchTransaction.Rollback();
                     try { if (runtimeCreated && Directory.Exists(runtime)) DeleteOwnedRuntime(runtime, dir); }
                     catch (Exception e) { log.Write("Не удалось очистить новый runtime: " + e.Message); }
                     try { if (newDocs != null && Directory.Exists(newDocs)) DeleteOwnedDocs(newDocs, dir); }
@@ -491,6 +500,7 @@ namespace SmarTrain.Setup
         void CreateShortcut(InstallRecord record, string folder, string name, string args, string description)
         {
             string path = Path.Combine(folder, name);
+            if (switchTransaction != null) switchTransaction.TrackFile(path);
             Directory.CreateDirectory(folder);
             Type type = Type.GetTypeFromProgID("WScript.Shell");
             if (type == null) throw new InvalidOperationException("Не удалось создать ярлыки Windows через WScript.Shell.");
@@ -514,6 +524,7 @@ namespace SmarTrain.Setup
 
         void RegisterArp(InstallRecord record)
         {
+            if (switchTransaction != null) switchTransaction.TrackRegistry(record);
             RegistryKey root = record.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
             using (var key = root.CreateSubKey(Uninstaller.ArpPathFor(record.ArpKeyName)))
             {
