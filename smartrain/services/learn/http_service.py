@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from smartrain.services.learn.job_metrics import compare_selected_metric_summaries
 from smartrain.services.learn.jobs import JobManager
+from smartrain.services.learn.preview import text_preview
 from smartrain.services.learn.resources import course_asset_bytes, ui_resource
 from smartrain.services.learn.run_session import RunSession
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
@@ -109,17 +110,7 @@ class LearningService:
             return {"path": relative, "size": size, "preview": False,
                     "message": "Активная HTML/SVG-разметка не отображается в учебном интерфейсе."}
         if suffix in {".csv", ".json", ".yaml", ".yml", ".txt", ".md", ".py", ".log"}:
-            if size > 512 * 1024:
-                with path.open("rb") as stream:
-                    payload = stream.read(512 * 1024).decode("utf-8", errors="replace")
-                return {"path": relative, "text": payload, "truncated": True, "size": size}
-            payload = path.read_text(encoding="utf-8", errors="replace")
-            if suffix == ".csv":
-                lines = payload.splitlines()
-                truncated = len(lines) > 201
-                return {"path": relative, "text": "\n".join(lines[:201]), "truncated": truncated,
-                        "rows_shown": max(0, min(len(lines) - 1, 200)), "size": size}
-            return {"path": relative, "text": payload, "truncated": False, "size": size}
+            return {"path": relative, **text_preview(path)}
         return {"path": relative, "size": size, "preview": False,
                 "message": "Для этого типа файла предпросмотр недоступен."}
 
