@@ -251,3 +251,23 @@ def test_build_dry_run_works_without_stale_package_check(monkeypatch: pytest.Mon
     monkeypatch.setattr(installer_build.lock_profiles, "verify_wheelhouse", lambda profile: [])
 
     assert installer_build.main(["--dry-run", "--lite-only"]) == 0
+
+
+def test_source_stamp_detects_untracked_and_dirty_changes(tmp_path, monkeypatch):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    source = tmp_path / "source.py"
+    source.write_text("first")
+    git("add", ".")
+    git("-c", "user.name=Installer Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+    monkeypatch.setattr(installer_build, "ROOT", tmp_path)
+    original = installer_build.source_stamp()
+    source.write_text("second")
+    changed = installer_build.source_stamp()
+    assert changed != original
+    (tmp_path / "new.py").write_text("new source")
+    assert installer_build.source_stamp() != changed

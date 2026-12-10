@@ -16,6 +16,7 @@
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -31,7 +32,7 @@ import make_notices
 import make_payload
 import version as version_mod
 import lock_profiles
-from common import CACHE, DIST, INSTALLER, ROOT, WORK, artifacts, fail, load_manifest, say, sha256
+from common import DIST, INSTALLER, ROOT, WORK, artifacts, fail, load_manifest, say, sha256
 
 WINDOWS = INSTALLER / "windows"
 _PACKAGE_DATA_DIRS = (
@@ -152,6 +153,20 @@ def dry_run(version, manifest, *, lite_only=False):
     return 0 if complete else 3
 
 
+def source_stamp():
+    """Detect source changes while wheel, documentation and EXE are being built."""
+    digest = hashlib.sha256()
+    for arguments in (["rev-parse", "HEAD"], ["diff", "--binary", "HEAD"]):
+        digest.update(subprocess.check_output(["git", *arguments], cwd=ROOT))
+    untracked = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z"], cwd=ROOT)
+    for relative in sorted(filter(None, untracked.decode("utf-8").split("\0"))):
+        digest.update(relative.encode("utf-8"))
+        path = ROOT / relative
+        if path.is_file():
+            digest.update(bytes.fromhex(sha256(path)))
+    return digest.hexdigest()
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Сборка установщиков SmarTrain")
     p.add_argument("--msbuild")
@@ -171,6 +186,8 @@ def main(argv=None):
             fail("Candidate output must stay inside installer/.cache")
         if dist.exists() and any(dist.iterdir()):
             fail(f"Candidate output is not empty: {dist}")
+    initial_source = source_stamp()
+    build_id = version_mod.git_build_id()
     version = version_mod.version_string()
     say(f"Версия: {version} ({version_mod.numeric(version)})")
     manifest = load_manifest()
@@ -226,6 +243,8 @@ def main(argv=None):
     lite_name = rel["lite_installer"].format(version=version)
     setup_exe = WINDOWS / "Setup" / "bin" / "Release" / "SmarTrainSetup.exe"
 
+    if source_stamp() != initial_source:
+        fail("Source tree changed during build; rerun from a stable checkout")
     payloads = make_payload.build_payloads(version, wheel, docs, WORK, include_full=not args.lite_only)
     # Full embeds a small manifest; checked files remain in sidecar parts.
     full = None
@@ -253,14 +272,17 @@ def main(argv=None):
         sums += [(sha256(f), "mirror/" + f.name) for f in sorted(mirror.iterdir())]
     (dist / "SHA256SUMS.txt").write_text("".join(f"{h}  {n}\n" for h, n in sums), encoding="utf-8")
 
+    if source_stamp() != initial_source:
+        fail("Source tree changed during compilation; candidate is not valid")
     report = {
+        "source_sha256": initial_source,
         "candidate": bool(args.out_dir),
         "wheel": {"filename": wheel.name, "sha256": sha256(wheel)},
         "runtime_validator_sha256": sha256(INSTALLER / "build/runtime_validation.py"),
         "documentation": {name: sha256(docs / "pdf" / name) for name in
                           ("SmarTrain-User-Guide-ru.pdf", "SmarTrain-Learn-ru.pdf")},
-        "product": "SmarTrain", "version": version, "build_id": version_mod.git_build_id(),
-        "dirty": version_mod.git_build_id().endswith("-dirty"), "architecture": "win-x64",
+        "product": "SmarTrain", "version": version, "build_id": build_id,
+        "dirty": build_id.endswith("-dirty"), "architecture": "win-x64",
         "distribution_type": "lite-only" if full is None else "full-and-lite",
         "profiles": payloads["sizes"],
         "lite_embedded_bytes": payloads["lite_embedded"].stat().st_size if payloads["lite_embedded"] else 0,
