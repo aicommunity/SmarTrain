@@ -38,11 +38,11 @@ jobs:
         run: python -m pytest tests/regression/test_layer_import_guardrails.py -q
 
       - name: Fast test suite
-        run: python -m pytest -q -m "not learn_slow and not learn_ui and not learn_gpu"
+        run: python -m pytest -q -ra -m "not learn_slow and not learn_ui and not learn_gpu"
 
       - name: Coverage gate (core / contract / backends)
         run: >-
-          python -m pytest -q
+          python -m pytest -q -ra
           --cov=smartrain.core
           --cov=smartrain.run_model_contract
           --cov=smartrain.backends
@@ -140,7 +140,7 @@ jobs:
       - run: pip install -c scripts/ci/constraints.txt torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -c scripts/ci/constraints.txt -e ".[dev]"
       - name: Fast Learn compatibility
-        run: python -m pytest -q tests/test_learn_progress.py tests/test_learn_state_lock.py tests/test_learn_processes.py tests/test_learn_http_api.py tests/test_learn_catalog.py tests/test_learn_lesson_inputs.py
+        run: python -m pytest -q -ra tests/test_learn_progress.py tests/test_learn_state_lock.py tests/test_learn_processes.py tests/test_learn_http_api.py tests/test_learn_catalog.py tests/test_learn_lesson_inputs.py
       - name: Record resolved environment
         if: always()
         run: pip freeze > ci-environment.txt
