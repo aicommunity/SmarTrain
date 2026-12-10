@@ -37,7 +37,7 @@ Requirements: Python `3.10+`.
 
 ```bash
 git clone https://github.com/aicommunity/SmarTrain.git
-cd smart-train
+cd SmarTrain
 pip install -e .
 ```
 
@@ -54,6 +54,8 @@ Offline learning course (neural network foundations, YOLO, and SmarTrain CLI):
 
 ```bash
 smartrain learn doctor
+# Prepare pinned base weights once when online:
+smartrain learn doctor --prefetch
 smartrain learn start ml_01_neural_networks
 # answer the introductory quiz in the browser UI, or use --answers answers.json
 smartrain learn check --device cpu --answers answers.json
@@ -67,7 +69,7 @@ See [the Learn first-run guide](https://github.com/aicommunity/SmarTrain/blob/ma
 - Single entry point: `smartrain` (module `smartrain.cli`).
 - Single-workspace model: `raw_data/`, `datasets/`, `runs/`, `analytics/`, `models/`, `inference/`, `tmp/`.
 - Pipeline support: `scan -> merge -> train -> analyze`.
-- Offline course: `smartrain learn` with 17 lessons, Operator/Engineer tracks, illustrated theory,
+- Offline course: `smartrain learn` with 18 lessons, one learning programme, illustrated theory,
   CLI checks, and a local browser helper.
 - Additional tools: `queue`, `registry`, `dataset` (`report`, `rename`, `convert`), `model`, `normalize-data-yaml`, `migrate`, `migrate-models`, `clearml-upload`, `plot`, `sahi`, `heatmap`, `orient`, `rotate`, `vis`, `deps`.
 - Internal package layout is being cleaned up from a flat root into domain folders:
