@@ -394,7 +394,8 @@ class LearningService:
                         self._json(200, service.jobs.get(job_id))
                     elif path == "/api/jobs":
                         try:
-                            limit = int(query.get("limit", [100])[0])
+                            limit = max(1, min(50, int(query.get("limit", [50])[0])))
+                            offset = max(0, int(query.get("offset", [0])[0]))
                         except ValueError as exc:
                             raise LearningError("limit должен быть целым числом") from exc
                         jobs = service.jobs.list_jobs(
@@ -403,9 +404,9 @@ class LearningService:
                             attempt_id=query.get("attempt_id", [None])[0],
                             kind=query.get("kind", [None])[0],
                             state=query.get("state", [None])[0],
-                            limit=limit,
+                            limit=limit, offset=offset,
                         )
-                        self._json(200, {"jobs": jobs})
+                        self._json(200, {"jobs": jobs, "offset": offset, "next_offset": offset + limit if len(jobs) == limit else None})
                     elif path.startswith("/api/results/") and path.endswith("/files"):
                         job_id = path.split("/")[3]
                         self._json(200, service._result_files(job_id))

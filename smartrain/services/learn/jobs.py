@@ -91,12 +91,16 @@ class JobManager:
         self._cancel: dict[str, threading.Event] = {}
         self._leases: dict[str, WorkspaceJobLease] = {}
         self._log_flush_at: dict[str, float] = {}
+        self._summary_ids: set[str] = set()
         self._active: str | None = None
         self._dir = workspace.state_dir / "jobs"
         self._dir.mkdir(parents=True, exist_ok=True)
+        self._index = self._dir / "index"
+        self._index.mkdir(exist_ok=True)
         for path in self._dir.glob("*.json"):
             try:
-                previous = json.loads(path.read_text(encoding="utf-8"))
+                index_path = self._index / path.name
+                previous = json.loads((index_path if index_path.is_file() else path).read_text(encoding="utf-8"))
                 if not isinstance(previous, dict):
                     continue
                 previous["job_id"] = path.stem
@@ -112,7 +116,10 @@ class JobManager:
                     previous["detail"] = "Сервис перезапустился во время задания. Запустите действие ещё раз."
                     previous["finished_at"] = time.time()
                     self._write(previous)
-                self._jobs[str(previous["job_id"])] = previous
+                self._jobs[str(previous["job_id"])] = self._brief(previous)
+                self._summary_ids.add(str(previous["job_id"]))
+                if not index_path.is_file():
+                    self._write_index(previous)
             except (OSError, ValueError):
                 continue
 
@@ -361,6 +368,11 @@ class JobManager:
                     self._jobs[job_id] = json.loads(path.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     raise LearningError("Задание не найдено") from None
+            if job_id in self._summary_ids:
+                try:
+                    return json.loads((self._dir / f"{job_id}.json").read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    raise LearningError("Запись задания недоступна", code="job_unavailable") from None
             return dict(self._jobs[job_id])
 
     def list_jobs(
@@ -372,6 +384,7 @@ class JobManager:
         attempt_id: str | None = None,
         state: str | None = None,
         limit: int = 100,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         with self._lock:
             matches = []
@@ -388,7 +401,8 @@ class JobManager:
                     continue
                 matches.append(job)
             matches.sort(key=lambda job: job.get("created_at", 0), reverse=True)
-            return [dict(job) for job in matches[: max(1, min(int(limit), 500))]]
+            start = max(0, int(offset))
+            return [self._brief(job) for job in matches[start:start + max(1, min(int(limit), 500))]]
 
     def latest(
         self,
@@ -447,11 +461,25 @@ class JobManager:
         self.run_session.send_input(value)
         return self.get(job_id)
 
+    @staticmethod
+    def _brief(job: dict[str, Any]) -> dict[str, Any]:
+        return {key: value for key, value in job.items() if key != "log"}
+
+    def _write_index(self, job: dict[str, Any]) -> None:
+        target = self._index / f"{job['job_id']}.json"
+        temp = target.with_suffix(".tmp")
+        temp.write_text(json.dumps(self._brief(job), ensure_ascii=False), encoding="utf-8")
+        temp.replace(target)
+
     def _write(self, job: dict[str, Any]) -> None:
         temp = self._dir / f".{job['job_id']}.tmp"
         target = self._dir / f"{job['job_id']}.json"
         temp.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
         temp.replace(target)
+        if job.get("state") not in {"queued", "running"}:
+            self._write_index(job)
+            self._jobs[job["job_id"]] = self._brief(job)
+            self._summary_ids.add(job["job_id"])
 
     def _append_check_output(self, job_id: str, chunk: str) -> None:
         if not chunk:
