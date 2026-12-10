@@ -44,3 +44,27 @@ def test_print_source_opens_deep_dive_blocks_without_changing_interactive_pages(
     assert expanded.count("<details") == 2
     assert expanded.count(" open>") == 2
     assert "<p>Пояснение</p>" in expanded
+
+
+def test_mermaid_output_survives_link_rewriting_and_missing_images_fail(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+
+    monkeypatch.setattr(make_docs, "ROOT", tmp_path)
+    source = tmp_path / "guide.md"
+    source.write_text("# Guide\n\n```mermaid\ngraph LR\n A --> B\n```\n", encoding="utf-8")
+    out = tmp_path / "out"
+
+    def render(argv, **kwargs):
+        target = Path(argv[argv.index("-o") + 1])
+        target.write_text('<svg xmlns="http://www.w3.org/2000/svg"><text>diagram</text></svg>')
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(make_docs.subprocess, "run", render)
+    _, body, _ = make_docs._render_page("guide.md", "guide/index.html", {}, out, "mmdc")
+    assert '<img alt="Схема" src="../assets/mermaid/' in body
+    assert list((out / "assets/mermaid").glob("*.svg"))
+    source.write_text("# Guide\n\n![missing](missing.png)", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="missing documentation image"):
+        make_docs._render_page("guide.md", "guide/index.html", {}, out, "mmdc")

@@ -396,7 +396,7 @@ def rewrite_links(text: str, source_rel: str, output_rel: str, mapping: dict[str
                     source_target = shared.relative_to(ROOT).as_posix()
                     candidate = shared
             if candidate is None or not candidate.is_file() or candidate.suffix.lower() not in MEDIA_SUFFIXES:
-                return html.escape(label[1:-1])
+                raise FileNotFoundError(f"missing documentation image in {source_rel}: {target}")
             asset_rel = _copy_asset(source_target, candidate, out_dir)
             href = _relative_href(output_rel, asset_rel)
             return f"{label}({href}{title})"
@@ -448,8 +448,8 @@ def _render_page(source_rel: str, output_rel: str, mapping: dict[str, str], out_
     if source_rel.startswith("smartrain/courses/"):
         source_text += "\n\n" + _offline_quiz_markdown(source_rel)
         source_text = to_standard_markdown(source_text, _course_glossary())
-    source_text = _render_mermaid(source_text, output_rel, out_dir, mmdc)
     source_text = rewrite_links(source_text, source_rel, output_rel, mapping, out_dir)
+    source_text = _render_mermaid(source_text, output_rel, out_dir, mmdc)
     body = _markdown_html(source_text)
     heading = re.search(r"(?m)^#\s+(.+?)\s*$", source_text)
     title = heading.group(1).strip() if heading else "SmarTrain"
