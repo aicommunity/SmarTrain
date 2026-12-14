@@ -11,6 +11,7 @@ import threading
 import time
 import uuid
 import webbrowser
+from functools import wraps
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, TextIO
@@ -18,9 +19,11 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from smartrain.services.learn.job_metrics import compare_selected_metric_summaries
 from smartrain.services.learn.jobs import JobManager
+from smartrain.services.learn.preview import text_preview
 from smartrain.services.learn.resources import course_asset_bytes, ui_resource
 from smartrain.services.learn.run_session import RunSession
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+from smartrain.services.learn.state_lock import StateLock
 from smartrain.services.learn.workspace import LearningConflict, LearningError, LearningWorkspace
 
 
@@ -53,7 +56,7 @@ class LearningService:
 
     def _result_files(self, job_id: str) -> dict[str, Any]:
         root = self._job_root(job_id)
-        entries = []
+        entries: list[dict[str, Any]] = []
         for current, dirs, names in os.walk(root, followlinks=False):
             base = Path(current)
             dirs[:] = [name for name in dirs if not is_link_or_junction(base / name)]
@@ -107,16 +110,7 @@ class LearningService:
             return {"path": relative, "size": size, "preview": False,
                     "message": "Активная HTML/SVG-разметка не отображается в учебном интерфейсе."}
         if suffix in {".csv", ".json", ".yaml", ".yml", ".txt", ".md", ".py", ".log"}:
-            if size > 512 * 1024:
-                payload = path.read_bytes()[:512 * 1024].decode("utf-8", errors="replace")
-                return {"path": relative, "text": payload, "truncated": True, "size": size}
-            payload = path.read_text(encoding="utf-8", errors="replace")
-            if suffix == ".csv":
-                lines = payload.splitlines()
-                truncated = len(lines) > 201
-                return {"path": relative, "text": "\n".join(lines[:201]), "truncated": truncated,
-                        "rows_shown": max(0, min(len(lines) - 1, 200)), "size": size}
-            return {"path": relative, "text": payload, "truncated": False, "size": size}
+            return {"path": relative, **text_preview(path)}
         return {"path": relative, "size": size, "preview": False,
                 "message": "Для этого типа файла предпросмотр недоступен."}
 
@@ -240,6 +234,15 @@ class LearningService:
         view = self.workspace.unit_view(unit_id, track)
         key = f"{track}:{unit_id}"
         attempt_id = (self.workspace.load_progress().get("active_attempts") or {}).get(key)
+        if unit_id in {"ult_03_val", "ult_04_predict", "ult_05_export"}:
+            folder = self.workspace.project_dir(unit_id, track)
+            receipt = self.workspace._project_file(folder, "inputs/checkpoint.json")
+            if receipt.is_file():
+                try:
+                    view["selected_checkpoint"] = {"attempt_id": json.loads(receipt.read_text(encoding="utf-8"))["attempt_id"]}
+                except (ValueError, KeyError, TypeError):
+                    view["selected_checkpoint"] = {"attempt_id": "проверьте выбранные веса"}
+        view["starter_update"] = self.workspace.starter_update(unit_id, track)
         view["attempts"] = self._attempts(unit_id, track)["attempts"]
         view["latest_job"] = self.jobs.latest(unit_id=unit_id, track=track, attempt_id=attempt_id)
         successful = self.jobs.latest(
@@ -251,8 +254,6 @@ class LearningService:
         verification = (self.workspace.load_progress().get("verified_files") or {}).get(key) or {}
         view["verified_result_id"] = verification.get("result_id")
         return view
-        self.expected_host = "127.0.0.1"
-        self.origin = "http://127.0.0.1"
 
     def handler(self):
         service = self
@@ -265,8 +266,10 @@ class LearningService:
                 return
 
             def _host_ok(self) -> bool:
-                host = (self.headers.get("Host") or "").split(":")[0]
-                return host in {self.server.expected_host, "localhost"}  # type: ignore[attr-defined]
+                host = (self.headers.get("Host") or "").lower()
+                return host in {f"{name}:{self.server.server_port}" for name in ("127.0.0.1", "localhost")} or (
+                    host in {"127.0.0.1", "localhost"}
+                )
 
             def _auth_ok(self, origin_required: bool = False) -> bool:
                 return self._auth_error(origin_required) is None
@@ -305,15 +308,23 @@ class LearningService:
                 self._send(status, "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False))
 
             def _read_json(self) -> dict[str, Any]:
-                length = int(self.headers.get("Content-Length") or 0)
-                if length <= 0 or length > 2_000_000:
-                    return {}
-                raw = self.rfile.read(length)
                 try:
-                    data = json.loads(raw.decode("utf-8"))
-                except json.JSONDecodeError:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError as exc:
+                    raise LearningError("Некорректный Content-Length") from exc
+                if length > 2_000_000:
+                    raise LearningError("Запрос превышает лимит 2 МБ", code="request_too_large", status=413)
+                if length < 0:
+                    raise LearningError("Некорректный Content-Length")
+                if length == 0:
                     return {}
-                return data if isinstance(data, dict) else {}
+                try:
+                    data = json.loads(self.rfile.read(length).decode("utf-8"))
+                except (UnicodeError, ValueError) as exc:
+                    raise LearningError("Ожидается JSON в кодировке UTF-8") from exc
+                if not isinstance(data, dict):
+                    raise LearningError("Ожидается JSON-объект")
+                return data
 
             def do_GET(self) -> None:  # noqa: N802
                 path = urlsplit(self.path).path
@@ -363,6 +374,10 @@ class LearningService:
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, service._unit_view(ident, track))
+                    elif path == "/api/checkpoints":
+                        from smartrain.services.learn.lesson_inputs import checkpoint_options
+                        self._json(200, {"checkpoints": checkpoint_options(service.workspace, service.jobs,
+                            query.get("id", [""])[0], query.get("track", [service.workspace.load_progress()["track"]])[0])})
                     elif path == "/api/attempts":
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
@@ -390,9 +405,13 @@ class LearningService:
                     elif path.startswith("/api/jobs/"):
                         job_id = path.rsplit("/", 1)[-1]
                         self._json(200, service.jobs.get(job_id))
+                    elif path == "/api/storage":
+                        from smartrain.services.learn.storage import storage_status
+                        self._json(200, storage_status(service.workspace, service.jobs))
                     elif path == "/api/jobs":
                         try:
-                            limit = int(query.get("limit", [100])[0])
+                            limit = max(1, min(50, int(query.get("limit", [50])[0])))
+                            offset = max(0, int(query.get("offset", [0])[0]))
                         except ValueError as exc:
                             raise LearningError("limit должен быть целым числом") from exc
                         jobs = service.jobs.list_jobs(
@@ -401,9 +420,9 @@ class LearningService:
                             attempt_id=query.get("attempt_id", [None])[0],
                             kind=query.get("kind", [None])[0],
                             state=query.get("state", [None])[0],
-                            limit=limit,
+                            limit=limit, offset=offset,
                         )
-                        self._json(200, {"jobs": jobs})
+                        self._json(200, {"jobs": jobs, "offset": offset, "next_offset": offset + limit if len(jobs) == limit else None})
                     elif path.startswith("/api/results/") and path.endswith("/files"):
                         job_id = path.split("/")[3]
                         self._json(200, service._result_files(job_id))
@@ -444,7 +463,7 @@ class LearningService:
                     else:
                         self._json(404, {"error": "not found"})
                 except LearningError as exc:
-                    self._json(400, {"error": str(exc)})
+                    self._json(exc.status, {"code": exc.code, "error": str(exc)})
                 except Exception as exc:  # noqa: BLE001
                     self._json(500, {"error": str(exc)})
 
@@ -454,8 +473,13 @@ class LearningService:
                     self._json(403, auth_error)
                     return
                 path = urlsplit(self.path).path
-                body = self._read_json()
                 try:
+                    body = self._read_json()
+                    if path == "/api/storage/cleanup":
+                        from smartrain.services.learn.storage import cleanup_results
+                        self._json(200, cleanup_results(service.workspace, service.jobs, body.get("job_ids"),
+                                                        dry_run=body.get("dry_run") is not False))
+                        return
                     if path == "/api/session/shutdown":
                         self._json(202, {"status": "shutting_down", "instance_id": service.instance_id})
                         # BaseHTTPRequestHandler must finish its response before shutdown starts.
@@ -479,11 +503,26 @@ class LearningService:
                         track = body.get("track") or service.workspace.load_progress()["track"]
                         service.workspace.record_activity("unit_opened", track=track, unit_id=ident)
                         self._json(200, {"path": str(folder), "unit": service._unit_view(ident, track)})
+                    elif path == "/api/starter/update":
+                        self._json(200, service.workspace.update_starter(
+                            body.get("id", ""), body.get("track") or service.workspace.load_progress()["track"],
+                            body.get("sha256", "")))
+                    elif path == "/api/results/open":
+                        job_id = str(body.get("job_id", ""))
+                        job = service.jobs.get(job_id)
+                        if (job["unit_id"] != body.get("id") or job["track"] != body.get("track")
+                                or job.get("attempt_id") != body.get("attempt_id")):
+                            raise LearningError("Результат не относится к выбранной попытке")
+                        self._json(200, service.workspace.open_folder(service._job_root(job_id)))
                     elif path == "/api/project/open":
                         self._json(200, service.workspace.open_project_folder(body.get("id", ""), body.get("track")))
                     elif path == "/api/new-attempt":
-                        self._json(200, service.workspace.new_attempt(body.get("id", ""), body.get("track"),
+                        self._json(200, service.jobs.new_attempt(body.get("id", ""), body.get("track"),
                                                                       body.get("path"), body.get("content")))
+                    elif path == "/api/inputs/checkpoint":
+                        from smartrain.services.learn.lesson_inputs import bind_checkpoint
+                        self._json(200, bind_checkpoint(service.workspace, service.jobs, body.get("id", ""),
+                            body.get("track") or service.workspace.load_progress()["track"], body.get("job_id", "")))
                     elif path == "/api/attempts/activate":
                         try:
                             result = service.jobs.activate_attempt(
@@ -493,16 +532,20 @@ class LearningService:
                             result["unit"] = service._unit_view(result["unit_id"], result["track"])
                             self._json(200, result)
                         except LearningError as exc:
-                            self._json(409, {"error": str(exc)})
+                            self._json(exc.status, {"code": exc.code, "error": str(exc)})
+                    elif path == "/api/storage":
+                        from smartrain.services.learn.storage import storage_status
+                        self._json(200, storage_status(service.workspace, service.jobs))
                     elif path == "/api/jobs":
                         try:
                             result = service.jobs.start(body.get("kind", "run"), body.get("id", ""),
                                                         body.get("track") or service.workspace.load_progress()["track"],
                                                         task_id=body.get("task_id"), device=body.get("device"),
-                                                        answers=body.get("answers"), demo_id=body.get("demo_id"))
+                                                        answers=body.get("answers"), demo_id=body.get("demo_id"),
+                                                        model_name=body.get("model_name"))
                             self._json(202, result)
                         except LearningError as exc:
-                            self._json(409, {"error": str(exc)})
+                            self._json(exc.status, {"code": exc.code, "error": str(exc)})
                     elif path.startswith("/api/jobs/") and path.endswith("/cancel"):
                         job_id = path.split("/")[3]
                         self._json(200, service.jobs.cancel(job_id))
@@ -548,7 +591,7 @@ class LearningService:
                                      "current_sha256": exc.current_sha256,
                                      "disk_content": exc.disk_content})
                 except LearningError as exc:
-                    self._json(400, {"error": str(exc)})
+                    self._json(exc.status, {"code": exc.code, "error": str(exc)})
                 except Exception as exc:  # noqa: BLE001
                     self._json(500, {"error": str(exc)})
 
@@ -567,7 +610,7 @@ class LearningService:
 # Every module the page loads must be listed: anything else under / is a 404.
 UI_STATIC_FILES = frozenset({
     "app.js", "api.js", "assignment.js", "catalog.js", "dom.js", "editor.js", "lesson.js", "log.js",
-    "metrics.js", "quiz.js", "results.js", "service.js", "theme.js", "styles.css",
+    "maintenance.js", "metrics.js", "quiz.js", "results.js", "service.js", "theme.js", "styles.css",
 })
 
 
@@ -589,6 +632,22 @@ def warm_device_probe() -> threading.Thread:
     return thread
 
 
+def _exclusive_service(function):
+    @wraps(function)
+    def start(workspace, *args, **kwargs):
+        lease = StateLock(workspace.state_dir / "service.lock", timeout=0)
+        try:
+            lease.__enter__()
+        except TimeoutError as exc:
+            raise LearningError("Для этой учебной папки уже запущен сервис Learn") from exc
+        try:
+            return function(workspace, *args, **kwargs)
+        finally:
+            lease.__exit__(None, None, None)
+    return start
+
+
+@_exclusive_service
 def start_learning_ui(
     workspace: LearningWorkspace,
     *,
@@ -598,6 +657,12 @@ def start_learning_ui(
     launcher_ready: bool = False,
     readiness_stream: TextIO | None = None,
 ) -> None:
+    bind = bind.strip().lower()
+    if bind == "0.0.0.0":
+        print("Learn работает только локально. Используется 127.0.0.1.", file=sys.stderr)
+    elif bind not in {"127.0.0.1", "localhost"}:
+        raise LearningError("Learn доступен только на этом компьютере. Укажите 127.0.0.1 или localhost.")
+    bind = "127.0.0.1"
     service = LearningService(workspace)
     warm_device_probe()
     handler = service.handler()

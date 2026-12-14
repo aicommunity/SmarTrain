@@ -7,14 +7,14 @@ THIRD_PARTY_NOTICES.md for source attribution and license.
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
+import sys
 import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from smartrain.services.learn import LEARN_DEVICE_ENV, LEARN_PROFILE_ENV, LEARN_ROOT_ENV
 from smartrain.services.learn.device_policy import resolve_learn_device
@@ -22,7 +22,7 @@ from smartrain.services.learn.execution_profile import execution_profile, profil
 from smartrain.services.learn.job_metrics import collect_metric_summaries, compare_metric_summaries
 from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir
 from smartrain.services.learn.run_session import RunSession
-from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction, manifest_glob
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace
 
 
@@ -32,7 +32,7 @@ class WorkspaceJobLease:
     def __init__(self, workspace: LearningWorkspace, job_id: str = "cli-check") -> None:
         self.path = workspace.state_dir / "active-job.lock"
         self.job_id = job_id
-        self._handle = None
+        self._handle: BinaryIO | None = None
 
     def acquire(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -42,7 +42,7 @@ class WorkspaceJobLease:
                 handle.write(b"\0")
                 handle.flush()
             handle.seek(0)
-            if os.name == "nt":
+            if sys.platform == "win32":
                 import msvcrt
 
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
@@ -52,7 +52,7 @@ class WorkspaceJobLease:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except (OSError, ImportError) as exc:
             handle.close()
-            raise LearningError("В этом учебном проекте уже выполняется запуск или проверка") from exc
+            raise LearningError("В этом учебном проекте уже выполняется запуск или проверка", code="job_busy", status=409) from exc
         self._handle = handle
 
     def release(self) -> None:
@@ -61,7 +61,7 @@ class WorkspaceJobLease:
             return
         try:
             handle.seek(0)
-            if os.name == "nt":
+            if sys.platform == "win32":
                 import msvcrt
 
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
@@ -91,32 +91,50 @@ class JobManager:
         self._cancel: dict[str, threading.Event] = {}
         self._leases: dict[str, WorkspaceJobLease] = {}
         self._log_flush_at: dict[str, float] = {}
+        self._summary_ids: set[str] = set()
         self._active: str | None = None
         self._dir = workspace.state_dir / "jobs"
         self._dir.mkdir(parents=True, exist_ok=True)
+        self._index = self._dir / "index"
+        self._index.mkdir(exist_ok=True)
         for path in self._dir.glob("*.json"):
             try:
-                previous = json.loads(path.read_text(encoding="utf-8"))
+                index_path = self._index / path.name
+                previous = json.loads((index_path if index_path.is_file() else path).read_text(encoding="utf-8"))
                 if not isinstance(previous, dict):
                     continue
                 previous["job_id"] = path.stem
                 if previous.get("state") in {"queued", "running"}:
+                    recovery_lease = WorkspaceJobLease(workspace, "recover")
+                    try:
+                        recovery_lease.acquire()
+                    except LearningError:
+                        self._jobs[str(previous["job_id"])] = previous
+                        continue
+                    recovery_lease.release()
                     previous["state"] = "error"
                     previous["detail"] = "Сервис перезапустился во время задания. Запустите действие ещё раз."
                     previous["finished_at"] = time.time()
                     self._write(previous)
-                self._jobs[str(previous["job_id"])] = previous
+                self._jobs[str(previous["job_id"])] = self._brief(previous)
+                self._summary_ids.add(str(previous["job_id"]))
+                if not index_path.is_file():
+                    self._write_index(previous)
             except (OSError, ValueError):
                 continue
 
     def start(self, kind: str, unit_id: str, track: str, *, task_id: str | None = None,
               device: str | None = None, answers: dict[str, Any] | None = None,
-              demo_id: str | None = None) -> dict[str, Any]:
-        if kind not in {"run", "check", "demo"}:
+              demo_id: str | None = None, model_name: str | None = None) -> dict[str, Any]:
+        if kind not in {"run", "check", "demo", "prepare", "experiment"}:
             raise LearningError("Тип задания должен быть run, check или demo")
         unit = self.workspace.get_unit(unit_id)
         if track not in unit["tracks"]:
             raise LearningError(f"Урок {unit_id} отсутствует в маршруте {track}")
+        if kind == "experiment" and unit_id != "ult_02_train":
+            raise LearningError("CPU-эксперимент доступен в уроке обучения")
+        if kind == "prepare" and model_name not in (unit.get("requires_models") or []):
+            raise LearningError("Модель не зарегистрирована для этого урока")
         if kind == "demo":
             if not isinstance(demo_id, str) or demo_id not in (unit.get("demos") or []):
                 raise LearningError("Для этого урока не зарегистрирована такая демонстрация")
@@ -128,20 +146,48 @@ class JobManager:
                     "message", "Сначала подготовьте закреплённую модель командой learn doctor --prefetch"
                 ))
         try:
-            device = resolve_learn_device("cpu" if kind == "demo" else device)
-            profile = execution_profile(device=device, profile=profile_id_for_device(device))
+            device = resolve_learn_device("cpu" if kind in {"demo", "prepare", "experiment"} else device)
+            profile = execution_profile(device=device, profile="cpu_experiment" if kind == "experiment" else profile_id_for_device(device))
         except (RuntimeError, ValueError) as exc:
             raise LearningError(f"Не удалось выбрать профиль вычислений: {exc}") from exc
         with self._lock:
             if self._active is not None:
                 active = self._jobs.get(self._active)
                 if active and active.get("state") in {"queued", "running"}:
-                    raise LearningError(f"Уже выполняется задание {self._active}; дождитесь завершения или остановите его")
+                    raise LearningError(f"Уже выполняется задание {self._active}; дождитесь завершения или остановите его", code="job_busy", status=409)
             job_id = uuid.uuid4().hex
             lease = WorkspaceJobLease(self.workspace, job_id)
             lease.acquire()
             try:
+                baseline_path = None
+                baseline_job_id = None
+                if kind == "experiment":
+                    baseline_job = self.latest(unit_id=unit_id, track=track, state="passed")
+                    if not baseline_job or baseline_job.get("kind") not in {"run", "check"}:
+                        raise LearningError("Сначала выполните короткий запуск обучения", code="baseline_required", status=409)
+                    base_root = Path((baseline_job.get("result") or {}).get("result_path") or "")
+                    baseline_path = base_root / "runs/detect/learn_train/weights/best.pt"
+                    if (not baseline_path.is_file() or has_link_component(self.workspace.root, baseline_path)
+                            or (self.workspace.state_dir / "results").resolve() not in baseline_path.resolve().parents):
+                        raise LearningError("Checkpoint короткого запуска недоступен")
+                    baseline_job_id = baseline_job["job_id"]
+                    attempt = self.workspace.new_attempt(unit_id, track)
+                    with self.workspace.lock:
+                        progress = self.workspace.load_progress()
+                        for entry in progress["attempts"][f"{track}:{unit_id}"]:
+                            if entry["id"] == attempt["attempt_id"]:
+                                entry["execution_profile"] = profile
+                                entry["input_job_ids"] = [baseline_job_id]
+                        self.workspace.save_progress(progress)
                 project_path = self.workspace.create_project(unit_id, track)
+                if kind != "prepare" and unit.get("requires_models"):
+                    from smartrain.services.learn.demo_dataset import DatasetProfileMismatch, _check_existing_profile
+                    candidates = [project_path / "dataset", *(project_path / "raw_data").glob("*")]
+                    try:
+                        for dataset in candidates:
+                            _check_existing_profile(dataset, str(profile["id"]))
+                    except DatasetProfileMismatch as exc:
+                        raise LearningError(str(exc), code="dataset_profile_mismatch", status=409) from exc
                 context = self.workspace.unit_view(unit_id, track)
                 progress = self.workspace.load_progress()
                 attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
@@ -149,6 +195,10 @@ class JobManager:
                 data_fingerprint = self.workspace._data_fingerprint(project_path, unit)
                 if kind == "run":
                     argv = self.workspace.run_argv(unit_id, track)
+                elif kind == "experiment":
+                    argv = [sys.executable, "-m", "smartrain.services.learn.experiment_worker", "--baseline", str(baseline_path)]
+                elif kind == "prepare":
+                    argv = ["prepare", str(model_name)]
                 elif kind == "demo":
                     from smartrain.services.learn.demo_worker import worker_argv
 
@@ -167,7 +217,7 @@ class JobManager:
                     "command": list(argv) if argv is not None else ["check", str(task_id)],
                     "device": device,
                     "execution_profile": profile,
-                    "task_id": task_id, "demo_id": demo_id if kind == "demo" else None,
+                    "input_job_ids": [baseline_job_id] if baseline_job_id else [], "model_name": model_name, "task_id": task_id, "demo_id": demo_id if kind == "demo" else None,
                     "state": "queued", "created_at": time.time(),
                     "started_at": None, "finished_at": None, "exit_code": None,
                     "log": "", "log_truncated": False, "detail": "Задание добавлено в очередь.",
@@ -215,7 +265,19 @@ class JobManager:
                     current["finished_at"] = time.time()
                     self._write(current)
                 return
-            if job["kind"] in {"run", "demo"}:
+            if job["kind"] == "prepare":
+                prepared = self.workspace.prepare_model(
+                    job["model_name"], cancel_event=self._cancel[job_id],
+                    progress_callback=lambda done, total: self._append_check_output(
+                        job_id, f"Подготовка модели: {done}/{total} байт\n"),
+                )
+                with self._lock:
+                    current = self._jobs[job_id]
+                    current.update(state="passed", finished_at=time.time(), exit_code=0,
+                                   detail="Модель подготовлена и проверена по SHA-256.",
+                                   result={"ok": True, "model": prepared, "detail": "Модель подготовлена."})
+                    self._write(current)
+            elif job["kind"] in {"run", "demo", "experiment"}:
                 folder = Path(job["project_path"])
                 self.run_session.start_argv(
                     argv or [],
@@ -225,6 +287,7 @@ class JobManager:
                         LEARN_PROFILE_ENV: str(job.get("execution_profile", {}).get("id") or "cpu"),
                         LEARN_ROOT_ENV: str(self.workspace.root),
                     },
+                    timeout_sec=float(self.workspace.project_manifest(job["unit_id"]).get("run", {}).get("timeout_sec", 1800)),
                 )
                 while True:
                     if self._cancel[job_id].is_set():
@@ -239,10 +302,12 @@ class JobManager:
                     if not status["running"]:
                         state = "cancelled" if self._cancel[job_id].is_set() else (
                             "passed" if status["outcome"] == "success" else
+                            "timeout" if status["outcome"] == "timeout" else
                             "error" if status["outcome"] == "error" and status.get("exit_code") is None else "failed")
                         result_path = None
-                        if state == "passed" and job["kind"] == "run":
+                        if state == "passed" and job["kind"] in {"run", "experiment"}:
                             result_path = self._snapshot_artifacts(job_id, folder, job["unit_id"])
+                            job["data_fingerprint"] = self.workspace._data_fingerprint(folder, self.workspace.get_unit(job["unit_id"]))
                             status["result_path"] = result_path
                         elif state == "passed" and job["kind"] == "demo":
                             from smartrain.services.learn.demo_worker import parse_report
@@ -252,16 +317,16 @@ class JobManager:
                                 state = "failed"
                                 status["error"] = "Демонстрация завершилась без корректного отчёта модели."
                             else:
-                                result_path = new_result_dir(self.workspace.state_dir / "results",
-                                                             job_id) / RESULT_PROJECT_DIRNAME
-                                result_path.mkdir(parents=True, exist_ok=False)
-                                (result_path / "demo_report.json").write_text(
+                                demo_result_dir = new_result_dir(self.workspace.state_dir / "results",
+                                                                 job_id) / RESULT_PROJECT_DIRNAME
+                                demo_result_dir.mkdir(parents=True, exist_ok=False)
+                                (demo_result_dir / "demo_report.json").write_text(
                                     json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8",
                                 )
                                 status = {
                                     **status, "kind": "demo", "demo_id": job["demo_id"],
                                     "ok": True, "status": 0, "report": report,
-                                    "result_path": str(result_path),
+                                    "result_path": str(demo_result_dir),
                                 }
                         with self._lock:
                             current = self._jobs[job_id]
@@ -307,7 +372,7 @@ class JobManager:
         except Exception as exc:  # noqa: BLE001 - async failures are visible job results
             with self._lock:
                 current = self._jobs[job_id]
-                current["state"] = "error"
+                current["state"] = "cancelled" if self._cancel[job_id].is_set() else "error"
                 current["detail"] = f"{type(exc).__name__}: {exc}"
                 current["finished_at"] = time.time()
                 self._write(current)
@@ -344,6 +409,11 @@ class JobManager:
                     self._jobs[job_id] = json.loads(path.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     raise LearningError("Задание не найдено") from None
+            if job_id in self._summary_ids:
+                try:
+                    return json.loads((self._dir / f"{job_id}.json").read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    raise LearningError("Запись задания недоступна", code="job_unavailable") from None
             return dict(self._jobs[job_id])
 
     def list_jobs(
@@ -355,6 +425,7 @@ class JobManager:
         attempt_id: str | None = None,
         state: str | None = None,
         limit: int = 100,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         with self._lock:
             matches = []
@@ -371,7 +442,8 @@ class JobManager:
                     continue
                 matches.append(job)
             matches.sort(key=lambda job: job.get("created_at", 0), reverse=True)
-            return [dict(job) for job in matches[: max(1, min(int(limit), 500))]]
+            start = max(0, int(offset))
+            return [self._brief(job) for job in matches[start:start + max(1, min(int(limit), 500))]]
 
     def latest(
         self,
@@ -412,6 +484,14 @@ class JobManager:
                 return None
             return dict(job)
 
+    def new_attempt(self, unit_id: str, track: str | None = None, rel: str | None = None,
+                    content: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            if self.active_job() is not None:
+                raise LearningError("Нельзя создавать попытку, пока выполняется задание", code="job_busy", status=409)
+            with WorkspaceJobLease(self.workspace, "attempt-creation"):
+                return self.workspace.new_attempt(unit_id, track, rel, content)
+
     def activate_attempt(self, unit_id: str, track: str, attempt_id: str) -> dict[str, Any]:
         with self._lock:
             if self.active_job() is not None:
@@ -430,11 +510,31 @@ class JobManager:
         self.run_session.send_input(value)
         return self.get(job_id)
 
+    @staticmethod
+    def _brief(job: dict[str, Any]) -> dict[str, Any]:
+        brief = {key: value for key, value in job.items() if key != "log"}
+        # Full metadata can repeat the same large manifest for every CSV. Keep it
+        # in the full receipt only; comparisons need metric values and provenance.
+        if job.get("metric_summaries"):
+            brief["metric_summaries"] = [{key: value for key, value in metric.items() if key != "parameters"}
+                                         for metric in job["metric_summaries"]]
+        return brief
+
+    def _write_index(self, job: dict[str, Any]) -> None:
+        target = self._index / f"{job['job_id']}.json"
+        temp = target.with_suffix(".tmp")
+        temp.write_text(json.dumps(self._brief(job), ensure_ascii=False), encoding="utf-8")
+        temp.replace(target)
+
     def _write(self, job: dict[str, Any]) -> None:
         temp = self._dir / f".{job['job_id']}.tmp"
         target = self._dir / f"{job['job_id']}.json"
         temp.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
         temp.replace(target)
+        if job.get("state") not in {"queued", "running"}:
+            self._write_index(job)
+            self._jobs[job["job_id"]] = self._brief(job)
+            self._summary_ids.add(job["job_id"])
 
     def _append_check_output(self, job_id: str, chunk: str) -> None:
         if not chunk:
@@ -481,10 +581,11 @@ class JobManager:
     def _snapshot_artifacts(self, job_id: str, folder: Path, unit_id: str) -> str:
         destination = new_result_dir(self.workspace.state_dir / "results", job_id) / RESULT_PROJECT_DIRNAME
         destination.mkdir(parents=True, exist_ok=False)
-        patterns = self.workspace.project_manifest(unit_id).get("artifact_patterns") or []
+        patterns = list(self.workspace.project_manifest(unit_id).get("artifact_patterns") or [])
+        patterns.append("dataset/dataset_manifest.json")
         copied: set[str] = set()
         for pattern in patterns:
-            for match in folder.glob(str(pattern)):
+            for match in manifest_glob(folder, str(pattern)):
                 if (is_link_or_junction(match) or has_link_component(folder, match)
                         or not (match.is_file() or match.is_dir())):
                     continue

@@ -25,6 +25,10 @@ _PROFILES: dict[str, dict[str, Any]] = {
         "test_images": 12,
         "epochs": 1,
     },
+    "cpu_experiment": {
+        "id": "cpu_experiment", "dataset_profile": "cpu_experiment", "train_images": 120,
+        "val_images": 12, "test_images": 64, "epochs": 10,
+    },
     "cuda": {
         "id": "cuda",
         "dataset_profile": "extended",
@@ -58,7 +62,7 @@ def resolve_execution_profile(
             raise ValueError(f"Неизвестный профиль Learn: {requested_profile!r}; используйте cpu или cuda")
         if validate_device and requested_device and requested_device.casefold() != "auto":
             device_profile = "cuda" if is_cuda_device(requested_device) else "cpu"
-            if device_profile != requested_profile:
+            if device_profile != ("cpu" if requested_profile == "cpu_experiment" else requested_profile):
                 raise ValueError(
                     f"Профиль Learn {requested_profile!r} не соответствует устройству {requested_device!r}"
                 )
@@ -99,7 +103,7 @@ def configure_learn_execution() -> dict[str, Any]:
     requested_profile = aliases.get(requested_profile, requested_profile)
 
     if not requested_device or requested_device.casefold() == "auto":
-        if requested_profile == "cpu":
+        if requested_profile in {"cpu", "cpu_experiment"}:
             requested_device = "cpu"
         else:
             requested_device = default_device_value()

@@ -30,8 +30,8 @@ jobs:
 
       - name: Install package with Learn test extras
         run: |
-          pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
-          pip install -e ".[dev,ui-test,learn-export]"
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchvision==0.23.0
+          pip install -c scripts/ci/constraints.txt -e ".[dev,ui-test,learn-export]"
           python -m playwright install --with-deps chromium
 
       - name: Learn UI JavaScript tests

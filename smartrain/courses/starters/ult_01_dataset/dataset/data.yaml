@@ -1,9 +1,10 @@
-# Путь считается от папки с этим файлом: укажите текущую папку точкой.
-path: REPLACE_ME # ИЗМЕНИТЬ: замените на .
+# Пути считаются относительно папки с этим файлом.
+path: REPLACE_ME # learn-edit:path ИЗМЕНИТЬ
 train: train/images
-val: broken/images # ИЗМЕНИТЬ: укажите val/images
+val: broken/images # learn-edit:val ИЗМЕНИТЬ
 test: test/images
 nc: 2
+# Порядок соответствует ID в разметке.
 names:
-  - helmet # ИЗМЕНИТЬ: укажите имя первого класса своего датасета
-  - vest # ИЗМЕНИТЬ: укажите имя второго класса своего датасета
+  - helmet
+  - vest

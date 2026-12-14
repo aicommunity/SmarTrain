@@ -264,6 +264,11 @@ def _validate_books(manifest: dict, pages: list[tuple[str, str, str, str, str]],
         reader = PdfReader(str(pdf_path))
         if len(reader.pages) < 2:
             raise ValueError(f"PDF выглядит неполным: {pdf_path}")
+        for page in reader.pages:
+            for annotation in page.get("/Annots", []):
+                action = annotation.get_object().get("/A")
+                if action and str(action.get("/URI", "")).startswith("file:"):
+                    raise ValueError(f"PDF contains a nonportable build-machine link: {pdf_name}")
         text = " ".join((page.extract_text() or "") for page in reader.pages)
         normalized = _normalize_book_text(text)
         required_titles = [by_source[source] for source in sources if source in by_source]
@@ -396,7 +401,7 @@ def rewrite_links(text: str, source_rel: str, output_rel: str, mapping: dict[str
                     source_target = shared.relative_to(ROOT).as_posix()
                     candidate = shared
             if candidate is None or not candidate.is_file() or candidate.suffix.lower() not in MEDIA_SUFFIXES:
-                return html.escape(label[1:-1])
+                raise FileNotFoundError(f"missing documentation image in {source_rel}: {target}")
             asset_rel = _copy_asset(source_target, candidate, out_dir)
             href = _relative_href(output_rel, asset_rel)
             return f"{label}({href}{title})"
@@ -448,8 +453,8 @@ def _render_page(source_rel: str, output_rel: str, mapping: dict[str, str], out_
     if source_rel.startswith("smartrain/courses/"):
         source_text += "\n\n" + _offline_quiz_markdown(source_rel)
         source_text = to_standard_markdown(source_text, _course_glossary())
-    source_text = _render_mermaid(source_text, output_rel, out_dir, mmdc)
     source_text = rewrite_links(source_text, source_rel, output_rel, mapping, out_dir)
+    source_text = _render_mermaid(source_text, output_rel, out_dir, mmdc)
     body = _markdown_html(source_text)
     heading = re.search(r"(?m)^#\s+(.+?)\s*$", source_text)
     title = heading.group(1).strip() if heading else "SmarTrain"
@@ -485,6 +490,35 @@ def _expand_details_for_print(body: str) -> str:
     return re.sub(r"<details(?![^>]*\bopen\b)([^>]*)>", r"<details\1 open>", body, flags=re.IGNORECASE)
 
 
+def _print_body(body: str, output_rel: str, out_dir: Path,
+                chapters: dict[str, tuple[str, set[str]]]) -> str:
+    """Embed images but keep PDF navigation independent of the build directory."""
+    chapter_id, _ = chapters[output_rel]
+    body = re.sub(r'id="([^"]+)"', lambda m: f'id="{chapter_id}--{m[1]}"', body)
+
+    def rewrite(match):
+        attr, url = match.group(1), html.unescape(match.group(2))
+        if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", url) or url.startswith("//"):
+            return match.group(0) if not url.startswith("file:") else ""
+        path_text, _, fragment = url.partition("#")
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(output_rel), unquote(path_text))) if path_text else output_rel
+        if attr == "src":
+            path = (out_dir / target).resolve()
+            if out_dir.resolve() not in path.parents or not path.is_file():
+                raise FileNotFoundError(f"Missing print image: {url}")
+            return f'src="{path.as_uri()}"'
+        if target not in chapters:
+            # This PDF is a standalone book. Other local pages remain in the HTML
+            # guide; a file:// build path would be a broken PDF link after install.
+            return f'data-html-reference="{html.escape(url, quote=True)}"'
+        target_id, anchors = chapters[target]
+        anchor = unquote(fragment)
+        suffix = "--" + anchor if anchor in anchors else ""
+        return f'href="#{target_id}{suffix}"'
+
+    return re.sub(r'(src|href)="([^"]+)"', rewrite, body)
+
+
 def _build_books(manifest: dict, pages: list[tuple[str, str, str, str, str]], out_dir: Path, *, skip_pdf: bool) -> None:
     books_dir = out_dir / "_print"
     books_dir.mkdir(parents=True, exist_ok=True)
@@ -501,19 +535,15 @@ def _build_books(manifest: dict, pages: list[tuple[str, str, str, str, str]], ou
         title_key = "user_guide_title" if key == "user_guide" else "learn_title"
         pdf_key = "user_guide_pdf" if key == "user_guide" else "learn_pdf"
         cover = f'<section class="book-cover"><h1>{html.escape(books[title_key])}</h1><p>SmarTrain · {len(chapters)} разделов</p></section>'
+        cover = cover.replace("</section>", "<p>Переходы к главам работают внутри книги. Дополнительные материалы доступны в локальном HTML-руководстве.</p></section>")
         parts = [cover]
+        targets = {rel: ("chapter-" + hashlib.sha256(rel.encode()).hexdigest()[:12],
+                         set(re.findall(r'id="([^"]+)"', body))) for _, body, rel in chapters}
         for chapter_title, body, output_rel in chapters:
-            # Rendered HTML already has safe static asset URLs. Make them absolute file URLs for the combined print document.
-            prefix = Path(output_rel).parent
-            def absolutize(match):
-                attr, url = match.group(1), match.group(2)
-                if url.startswith(("http:", "https:", "data:", "file:")):
-                    return match.group(0)
-                path = (out_dir / prefix / url.split("#", 1)[0]).resolve()
-                return f'{attr}="{path.as_uri()}' + ("#" + url.split("#", 1)[1] if "#" in url else "") + '"'
-            body_abs = re.sub(r'(src|href)="([^"]+)"', absolutize, body)
-            body_abs = _expand_details_for_print(body_abs)
-            parts.append(_book_chapter(chapter_title, body_abs))
+            body_abs = _expand_details_for_print(_print_body(body, output_rel, out_dir, targets))
+            chapter = _book_chapter(chapter_title, body_abs).replace('<section class="chapter">',
+                f'<section class="chapter" id="{targets[output_rel][0]}">', 1)
+            parts.append(chapter)
         print_html = books_dir / ("user-guide.html" if key == "user_guide" else "learn.html")
         print_html.write_text(f'<!doctype html><html lang="ru"><meta charset="utf-8"><style>{CSS}</style><body>' +
                               "".join(parts) + "</body></html>", encoding="utf-8")

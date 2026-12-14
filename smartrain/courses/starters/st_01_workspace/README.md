@@ -4,7 +4,7 @@
 
 ```yaml
 workspace_check:
-  source: REPLACE_ME
-  working_data: REPLACE_ME
-  results: REPLACE_ME
+  source: REPLACE_ME # learn-edit:source
+  working_data: REPLACE_ME # learn-edit:working_data
+  results: REPLACE_ME # learn-edit:results
 ```

@@ -5,6 +5,8 @@ from typing import Any, Callable
 
 import pandas as pd
 
+from smartrain.services.analyze.json_values import json_list, json_mapping
+
 
 def write_system_profile_compare_csv(
     run_dirs: list[str],
@@ -71,12 +73,12 @@ def write_test_system_profile_compare_csv(
                 profile = rec.get("test_system_profile") if isinstance(rec, dict) else None
                 if not isinstance(profile, dict):
                     continue
-                runtime = profile.get("runtime") if isinstance(profile.get("runtime"), dict) else {}
-                cpu = profile.get("cpu") if isinstance(profile.get("cpu"), dict) else {}
-                ram = profile.get("ram") if isinstance(profile.get("ram"), dict) else {}
-                gpu = profile.get("gpu") if isinstance(profile.get("gpu"), dict) else {}
-                platform = profile.get("platform") if isinstance(profile.get("platform"), dict) else {}
-                devices = gpu.get("devices") if isinstance(gpu.get("devices"), list) else []
+                runtime = json_mapping(profile.get("runtime"))
+                cpu = json_mapping(profile.get("cpu"))
+                ram = json_mapping(profile.get("ram"))
+                gpu = json_mapping(profile.get("gpu"))
+                platform = json_mapping(profile.get("platform"))
+                devices = json_list(gpu.get("devices"))
                 rows.append(
                     {
                         "run_dir": run_dir,

@@ -20,7 +20,7 @@ model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
 model.train(
     data=str(ds / "data.yaml"),
     epochs=execution["epochs"],
-    imgsz=64,  # ИЗМЕНИТЬ: выберите размер изображения для своего эксперимента
+    imgsz=64,  # learn-edit:imgsz ИЗМЕНИТЬ: выберите размер изображения для своего эксперимента
     batch=1,
     device=device,
     project=str(root / "runs" / "detect"),

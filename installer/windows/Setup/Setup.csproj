@@ -32,6 +32,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="$(ShareDir)DpiBootstrap.cs" Link="Shared\DpiBootstrap.cs" />
     <Compile Include="AssemblyInfo.cs" />
     <Compile Include="Options.cs" />
     <Compile Include="Payload.cs" />
@@ -40,6 +41,7 @@
     <Compile Include="Analysis.cs" />
     <Compile Include="GpuProbe.cs" />
     <Compile Include="Engine.cs" />
+    <Compile Include="InstallSwitch.cs" />
     <Compile Include="WizardForm.cs" />
     <Compile Include="FallbackDialog.cs" />
     <Compile Include="$(ShareDir)LongPathPolicy.cs" Link="Shared\LongPathPolicy.cs" />

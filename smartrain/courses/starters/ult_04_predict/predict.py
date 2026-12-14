@@ -9,16 +9,17 @@ from smartrain.core.training.course_reference_model import reference_model_path
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution
+from smartrain.services.learn.lesson_inputs import selected_checkpoint
 
 parser = argparse.ArgumentParser()
-# ИЗМЕНИТЬ: порог для второго прогона; baseline всегда остаётся равным 0.25.
+# learn-edit:conf ИЗМЕНИТЬ: порог для второго прогона; baseline всегда остаётся равным 0.25.
 parser.add_argument("--conf", type=float, default=0.25)
 args = parser.parse_args()
 execution = configure_learn_execution()
 # Для всех трёх прогонов фиксируем один набор кадров и выбранное устройство.
 root = Path(__file__).resolve().parent
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
-weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
+weights = selected_checkpoint(root, root / "runs" / "detect" / "learn_train" / "weights" / "best.pt")
 device = execution["device"]
 print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
 from ultralytics import YOLO
@@ -33,6 +34,14 @@ if not weights.is_file():
 if not weights.is_file():
     raise RuntimeError("Обучение не создало runs/detect/learn_train/weights/best.pt")
 
+# Одинаковая CPU-арифметика в запуске и независимой проверке рамок.
+import torch
+import torchvision
+
+torch.set_num_threads(1)
+# Явно загружаем один NMS backend даже при использовании выбранных готовых весов.
+if not callable(torchvision.ops.nms):
+    raise RuntimeError("torchvision NMS недоступен")
 model = YOLO(str(weights))
 source = ds / "test" / "images"
 # Сравниваем те же test-кадры, а не случайные изображения из проекта.
@@ -47,6 +56,7 @@ def predict_at(selected_model, confidence: float, name: str) -> dict:
     # Сохраняем картинку и считаем предсказания по кадрам и классам до агрегации.
     results = selected_model.predict(
         source=str(source), conf=confidence, imgsz=64, device=device,
+        batch=1, iou=0.7, max_det=300, agnostic_nms=False, half=False,
         project=str(root / "runs" / "detect"), name=name, exist_ok=True,
         save=True, verbose=False,
     )
@@ -63,6 +73,8 @@ def predict_at(selected_model, confidence: float, name: str) -> dict:
             "sha256": frame_hashes.get(frame_name),
             "box_count": len(classes),
             "class_counts": class_counts,
+            "boxes": [{"class_id": int(row[5]), "confidence": float(row[4]), "xyxy": row[:4]}
+                      for row in result.boxes.data.cpu().tolist()] if result.boxes is not None else [],
         })
     return {"conf": confidence, "imgsz": 64, "frames": per_frame, "output_dir": f"runs/detect/{name}"}
 
@@ -78,7 +90,7 @@ report = {
     "schema_version": 1,
     "unit_id": "ult_04_predict",
     "device": device,
-    "checkpoint": "runs/detect/learn_train/weights/best.pt",
+    "checkpoint": weights.relative_to(root).as_posix(),
     "checkpoint_sha256": checkpoint_hash,
     "reference": {
         **reference,

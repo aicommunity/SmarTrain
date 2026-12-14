@@ -48,3 +48,6 @@ SmarTrain-Learn/
 /verification-artifacts/windows-installer/
 /build/
 
+
+/installer/tests/dpi_layout/bin/
+/installer/tests/dpi_layout/obj/

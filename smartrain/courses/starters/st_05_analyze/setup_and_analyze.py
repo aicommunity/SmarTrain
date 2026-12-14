@@ -13,6 +13,8 @@ from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
 from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
 from smartrain.services.learn.execution_profile import configure_learn_execution
 
+from smartrain.services.learn.training_inputs import matches_run, prepare_dataset, remember_run
+
 IMAGE_SIZES = (64, 96)
 
 
@@ -25,7 +27,8 @@ def run_st(root: Path, argv: list[str]) -> None:
     subprocess.run(cmd, cwd=root, env=os.environ.copy(), check=True)
 
 
-def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int, device: str) -> dict[int, Path]:
+def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int, device: str,
+                             dataset_id: str, previous_runs: set[Path] | None = None) -> dict[int, Path]:
     """Find successful learn_demo runs with real weights and recorded parameters."""
     # Принимаем только подходящие успешные запуски с тем же датасетом и настройками.
     found: dict[int, list[tuple[str, Path]]] = {size: [] for size in IMAGE_SIZES}
@@ -78,6 +81,10 @@ def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int
                 or not isinstance(summary, dict) or summary.get("imgsz") != size
                 or summary_epochs != expected_epochs):
             continue
+        if not matches_run(metadata_path.parent, dataset_id):
+            if previous_runs is None or metadata_path.parent in previous_runs:
+                continue
+            remember_run(metadata_path.parent, dataset_id)
         # При нескольких повторах выбираем самый поздний подходящий запуск.
         started = ((metadata.get("timestamps") or {}).get("training") or {}).get("start") or ""
         found[size].append((str(started), metadata_path.parent))
@@ -90,7 +97,7 @@ root = Path(__file__).resolve().parent
 execution = configure_learn_execution()
 os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
 deploy_workspace(str(root))
-seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
+dataset_id = prepare_dataset(seed_demo_into_workspace(root, force=False, dataset_name="learn_demo"))
 run_st(root, ["scan"])
 dataset_hash = calculate_dataset_hash(root / "datasets" / "learn_demo")
 
@@ -98,17 +105,20 @@ dataset_hash = calculate_dataset_hash(root / "datasets" / "learn_demo")
 # on the first pass, create whichever comparison run is still missing.
 device = execution["device"]
 expected_epochs = int(execution["epochs"])
-runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device)
+runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device, dataset_id)
 # Повторно используем валидные запуски; недостающие варианты реально обучаем через CLI.
 for image_size in IMAGE_SIZES:
     if image_size in runs_by_imgsz:
         continue
+    if os.environ.get("SMART_TRAIN_LEARN_CHECK") == "1":
+        raise ValueError("analysis_runs_incompatible — повторно нажмите «Запустить» для подготовки пары 64/96")
+    previous = {p.parent for p in (root / "runs").rglob("training_metadata.json")}
     print(f"ANALYZE_PREPARE_RUN=imgsz_{image_size} profile={execution['id']} train_images={execution['train_images']} device={device} epochs={expected_epochs}", flush=True)
     run_st(root, [
         "train", "--data", "learn_demo", "--model", "yolo11n.pt",
         "--img-size", str(image_size), "--epochs", str(expected_epochs), "--device", device, "-y",
     ])
-    runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device)
+    runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device, dataset_id, previous)
 
 missing = [size for size in IMAGE_SIZES if size not in runs_by_imgsz]
 if missing:

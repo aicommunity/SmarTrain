@@ -30,3 +30,18 @@ def test_extract_mypy_counts() -> None:
     assert mod._extract_count("Found 1 error in 1 file (checked 1 source file)\n", tool="mypy") == 1
     assert mod._extract_count("Success: no issues found in 12 source files\n", tool="mypy") == 0
     assert mod._extract_count("Found 2 errors in 1 file (checked 1 source file)\n", tool="mypy") == 2
+
+
+def test_cpu_ci_constraints_are_valid_exact_requirements():
+    from pathlib import Path
+
+    from packaging.requirements import Requirement
+
+    source = Path(__file__).resolve().parents[1] / "scripts/ci/constraints.txt"
+    requirements = [Requirement(line) for line in source.read_text().splitlines()
+                    if line.strip() and not line.startswith("#")]
+    assert requirements
+    for requirement in requirements:
+        assert len(list(requirement.specifier)) == 1
+        assert next(iter(requirement.specifier)).operator == "=="
+        assert "*" not in str(requirement.specifier)

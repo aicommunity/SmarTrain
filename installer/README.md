@@ -105,3 +105,24 @@ GitHub Actions workflow `windows-installer` запускает installer unit te
 чистой Windows, собирает C# launcher/Setup и проверяет, что repair без установленной системы
 завершается до изменения файлов. `installer/tests/fixtures/ci-payload.json` служит только для
 компиляции и этого guardrail-теста; он не является payload для выпуска.
+
+### VC Redistributable в Lite
+
+Lite включает закреплённый `vc_redist.x64.exe` из `payload.toml` внутрь EXE.
+Для этого prerequisite сеть и папка Full не нужны; извлечённые байты проверяются
+по размеру и SHA-256. Неподходящий одноимённый EXE рядом с установщиком не подменяет
+встроенный файл. Python и ML-пакеты по-прежнему получают через проверенный кэш/сеть.
+
+До получения файлов проверяется установленный **x64** VC Runtime в обоих представлениях
+реестра. Версия 14.44.35211.0 или новее сохраняется без переустановки и UAC;
+при отсутствии/старой версии используется комплектный EXE с обычным запросом UAC.
+Установка Visual Studio сама по себе не заменяет проверку версии Runtime.
+
+Диалог источника позволяет выбрать папку либо файл; подробная причина отказа
+прокручивается, а выбранный файл всё равно проверяется по закреплённому SHA-256.
+Проверка готового Lite без установки или сети:
+
+```powershell
+powershell.exe -NoProfile -File installer/tests/vcredist_smoke.ps1 `
+  -SetupPath <Lite.exe> -ScratchDirectory verification-artifacts/vcredist-fix
+```

@@ -15,8 +15,8 @@ from smartrain.services.learn.result_layout import (
     new_result_dir,
     path_budget,
 )
-from smartrain.services.train_runtime_helpers import build_model_weights_stem, build_run_name
 from smartrain.services.learn.workspace import LearningWorkspace
+from smartrain.services.train_runtime_helpers import build_model_weights_stem, build_run_name
 
 pytestmark = pytest.mark.learn
 

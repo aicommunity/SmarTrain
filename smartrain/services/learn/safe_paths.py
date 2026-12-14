@@ -42,3 +42,12 @@ def has_link_component(root: Path, path: Path) -> bool:
         if is_link_or_junction(current):
             return True
     return False
+
+
+def manifest_glob(root: Path, pattern: str):
+    """Keep recursive manifest patterns consistent on Python 3.10 through 3.13."""
+    normalized = str(pattern).replace("\\", "/")
+    # Before Python 3.13 a trailing ** yields directories only, excluding inputs.
+    if normalized == "**" or normalized.endswith("/**"):
+        normalized += "/*"
+    return root.glob(normalized)

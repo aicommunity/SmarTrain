@@ -45,6 +45,20 @@ jobs:
           $launcher = [System.IO.Path]::GetFullPath('installer/windows/Launcher/bin/Release/launcher.exe')
           msbuild installer/windows/Setup/Setup.csproj -nologo -v:minimal -t:Rebuild -p:Configuration=Release "/p:PayloadManifest=$manifest" "/p:ProbePy=$probe" "/p:LauncherExe=$launcher"
 
+      - name: DPI layout and monitor transitions
+        shell: powershell
+        run: |
+          msbuild installer/tests/dpi_layout/DpiLayout.csproj -nologo -v:minimal -t:Rebuild
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = (Resolve-Path installer/windows/Setup/bin/Release/SmarTrainSetup.exe).Path
+          $report = Join-Path $env:RUNNER_TEMP 'smartrain-installer-dpi'
+          $probe = Start-Process installer/tests/dpi_layout/bin/Release/DpiLayout.exe -ArgumentList @($setup, $report) -WindowStyle Hidden -PassThru
+          $probe.WaitForExit()
+          if ($probe.ExitCode -ne 0) { Get-Content (Join-Path $report 'error.txt'); exit 1 }
+          $probe96 = Start-Process installer/tests/dpi_layout/bin/Release/DpiLayout.exe -ArgumentList @($setup, "$report-96", '--logical96') -WindowStyle Hidden -PassThru
+          $probe96.WaitForExit()
+          if ($probe96.ExitCode -ne 0) { Get-Content (Join-Path "$report-96" 'error.txt'); exit 1 }
+
       - name: Repair action guardrail
         shell: powershell
         run: |
@@ -52,6 +66,14 @@ jobs:
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/tests/action_policy_smoke.ps1 `
             -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe `
             -ScratchDirectory $scratch
+
+      - name: VC Runtime version policy
+        shell: powershell
+        run: powershell.exe -NoProfile -File installer/tests/vcredist_smoke.ps1 -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe -ScratchDirectory "${{ runner.temp }}/smartrain-vcredist" -PolicyOnly
+
+      - name: Recoverable installation switch
+        shell: powershell
+        run: powershell.exe -NoProfile -File installer/tests/switch_transaction_smoke.ps1 -SetupPath installer/windows/Setup/bin/Release/SmarTrainSetup.exe -ScratchDirectory "${{ runner.temp }}/smartrain-installer-switch"
 
       - name: GPU probe and CUDA profile policy
         shell: powershell

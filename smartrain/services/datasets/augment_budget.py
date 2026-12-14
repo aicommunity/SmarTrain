@@ -142,6 +142,8 @@ def _reorder_items_for_bbox_budget(
     tail_first: bool,
     gamma: float,
 ) -> list[dict[str, str]]:
+    # Directory enumeration differs across filesystems; seed/budget ordering must not.
+    items = sorted(items, key=lambda item: (item["split"], item["stem"], item["ext"]))
     if extra_budget is None or not tail_first:
         return items
 

@@ -15,8 +15,8 @@ if (-not (Test-Path -LiteralPath $ScratchDirectory -PathType Container)) {
     New-Item -ItemType Directory -Force -Path $ScratchDirectory | Out-Null
 }
 $FullBundleDirectory = (Resolve-Path -LiteralPath $FullBundleDirectory).Path
-$root = Join-Path (Resolve-Path -LiteralPath $ScratchDirectory).Path ('r' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $root | Out-Null
+$root = Join-Path (Resolve-Path -LiteralPath $ScratchDirectory).Path ('r' + [Guid]::NewGuid().ToString('N').Substring(0, 12))
+New-Item -ItemType Directory -Path $root | Out-Null
 
 $program = Join-Path $root 'Program'
 $userData = Join-Path $root 'User Data'
@@ -79,6 +79,7 @@ try {
     if ((Get-Sha256 $workspaceSentinel) -ne $workspaceHash -or (Get-Sha256 $learnSentinel) -ne $learnHash) {
         throw 'Repair changed a Workspace or Learn sentinel.'
     }
+    if (Test-Path -LiteralPath (Join-Path (Join-Path $program 'r') $oldRuntime)) { throw 'Repair left the old unused runtime behind.' }
 
     Invoke-SetupStep 'uninstall' @('/quiet', '/action=uninstall', ('/dir=' + $program), '/noarp', ('/log=' + $setupLog)) 0
     if (Test-Path -LiteralPath $program) { throw 'Uninstall left the program directory behind.' }
@@ -101,7 +102,7 @@ try {
     }
     $summaryPath = Join-Path $root 'lifecycle-summary.json'
     $summary | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $summaryPath -Encoding UTF8
-    Write-Output 'PASS: Full CPU install, repair, and uninstall preserve Workspace and Learn bytes.'
+    Write-Output 'PASS: CPU install, repair, and uninstall preserve Workspace and Learn bytes.'
     Write-Output "Summary: $summaryPath"
 }
 catch {

@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="$(ShareDir)DpiBootstrap.cs" Link="Shared\DpiBootstrap.cs" />
     <Compile Include="AssemblyInfo.cs" />
     <Compile Include="$(ShareDir)LongPathPolicy.cs" Link="Shared\LongPathPolicy.cs" />
     <Compile Include="$(ShareDir)InstallRecord.cs" Link="Shared\InstallRecord.cs" />

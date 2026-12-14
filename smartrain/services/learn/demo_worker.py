@@ -46,6 +46,8 @@ def yolo_info_report(learn_root: str | os.PathLike[str] | None = None) -> dict[s
         model.info()
 
     core = getattr(model, "model", None)
+    if core is None:
+        raise RuntimeError("Checkpoint не содержит модель")
     names = getattr(model, "names", None)
     if isinstance(names, dict):
         public_names = {str(key): str(value) for key, value in names.items()}
@@ -54,7 +56,7 @@ def yolo_info_report(learn_root: str | os.PathLike[str] | None = None) -> dict[s
     else:
         raise RuntimeError("Ultralytics не вернул список классов модели")
     try:
-        parameter_count = sum(int(parameter.numel()) for parameter in core.parameters())
+        parameter_count = sum((int(parameter.numel()) for parameter in core.parameters()), 0)
         layer_count = len(core.model)
     except (AttributeError, TypeError) as exc:
         raise RuntimeError("Не удалось прочитать структуру готовой модели") from exc

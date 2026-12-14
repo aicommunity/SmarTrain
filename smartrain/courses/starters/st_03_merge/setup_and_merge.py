@@ -28,7 +28,7 @@ root = Path(__file__).resolve().parent
 ensure_workspace(root)
 run_st(root, ["scan"])
 # Merge создаёт отдельный набор datasets/merged_demo только с выбранными классами.
-# ИЗМЕНИТЬ: список --classes задаёт состав и порядок классов нового набора (ID = позиция в списке).
+# learn-edit:classes ИЗМЕНИТЬ: список --classes задаёт состав и порядок классов нового набора (ID = позиция в списке).
 CLASSES = "helmet,vest"
 print(f"MERGE_CLASSES={CLASSES}", flush=True)
 run_st(root, ["merge", "--dataset", "learn_demo", "--classes", CLASSES, "--output-name", "merged_demo"])

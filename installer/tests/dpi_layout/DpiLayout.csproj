@@ -1,0 +1,7 @@
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" />
+<PropertyGroup><OutputType>WinExe</OutputType><AssemblyName>DpiLayout</AssemblyName><OutputPath>bin\Release\</OutputPath><TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion><PlatformTarget>x64</PlatformTarget><LangVersion>7.3</LangVersion><ApplicationManifest>../../windows/Shared/app.manifest</ApplicationManifest></PropertyGroup>
+<ItemGroup><Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Drawing"/><Reference Include="System.Windows.Forms"/><Reference Include="System.Web.Extensions"/></ItemGroup>
+<ItemGroup><Compile Include="Program.cs"/><Compile Include="../../windows/Shared/DpiBootstrap.cs" Link="DpiBootstrap.cs"/></ItemGroup>
+<Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

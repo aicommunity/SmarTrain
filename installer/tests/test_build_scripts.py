@@ -22,7 +22,7 @@ import build as installer_build  # noqa: E402
 
 
 def test_installer_version_matches_smartrain_package_metadata() -> None:
-    assert version.version_string(ROOT) == "0.0.9"
+    assert version.version_string(ROOT) == common.tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     assert version.numeric("1.2.3rc1") == "1.2.3.0"
 
 
@@ -116,12 +116,18 @@ def test_full_payload_parts_are_bounded_and_reassemble_by_hash(tmp_path: Path) -
     assert sum(part["size"] for part in parts) == len(content)
 
 
-def test_lite_embedded_bundle_contains_only_artifacts_without_upstream_urls(tmp_path: Path) -> None:
+def test_lite_embedded_bundle_includes_prerequisite_even_with_upstream_url(tmp_path: Path) -> None:
     embedded = tmp_path / "embedded.bin"
     embedded.write_bytes(b"embedded fallback")
     downloadable = tmp_path / "download.whl"
     downloadable.write_bytes(b"download from upstream")
+    redist = tmp_path / "vc_redist.x64.exe"
+    redist.write_bytes(b"pinned prerequisite")
     artifacts = {
+        "redist-id": {
+            "id": "redist-id", "file": redist.name, "kind": "prerequisite",
+            "sources": ["https://example.test/vc_redist.x64.exe"], "source_path": redist,
+        },
         "embedded-id": {
             "id": "embedded-id", "file": "docs.zip", "sources": [], "source_path": embedded,
         },
@@ -134,9 +140,10 @@ def test_lite_embedded_bundle_contains_only_artifacts_without_upstream_urls(tmp_
     bundle, entries = make_payload._zip_lite_embedded(artifacts, tmp_path / "lite-payload.zip")
 
     assert bundle is not None
-    assert entries == {"embedded-id": "embedded-id/docs.zip"}
+    assert entries == {"embedded-id": "embedded-id/docs.zip", "redist-id": "redist-id/vc_redist.x64.exe"}
     with zipfile.ZipFile(bundle) as archive:
-        assert archive.namelist() == ["embedded-id/docs.zip"]
+        assert archive.namelist() == ["embedded-id/docs.zip", "redist-id/vc_redist.x64.exe"]
+        assert archive.read("redist-id/vc_redist.x64.exe") == b"pinned prerequisite"
         assert archive.read("embedded-id/docs.zip") == b"embedded fallback"
 
 
@@ -251,3 +258,35 @@ def test_build_dry_run_works_without_stale_package_check(monkeypatch: pytest.Mon
     monkeypatch.setattr(installer_build.lock_profiles, "verify_wheelhouse", lambda profile: [])
 
     assert installer_build.main(["--dry-run", "--lite-only"]) == 0
+
+
+def test_source_stamp_detects_untracked_and_dirty_changes(tmp_path, monkeypatch):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    source = tmp_path / "source.py"
+    source.write_text("first")
+    git("add", ".")
+    git("-c", "user.name=Installer Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+    monkeypatch.setattr(installer_build, "ROOT", tmp_path)
+    original = installer_build.source_stamp()
+    source.write_text("second")
+    changed = installer_build.source_stamp()
+    assert changed != original
+    (tmp_path / "new.py").write_text("new source")
+    assert installer_build.source_stamp() != changed
+
+
+def test_release_wheel_rejects_wrong_version_and_bad_record(tmp_path, monkeypatch):
+    wheel = tmp_path / "smartrain-1.0-py3-none-any.whl"
+    monkeypatch.setattr(installer_build, "_WHEEL_RESOURCES", set())
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("smartrain-1.0.dist-info/METADATA", "Name: smartrain\nVersion: 1.0\n")
+        archive.writestr("smartrain-1.0.dist-info/RECORD",
+                         "smartrain-1.0.dist-info/METADATA,sha256=bad,4\nsmartrain-1.0.dist-info/RECORD,,\n")
+    for requested in ("1.1", "1.0"):
+        with pytest.raises(SystemExit):
+            installer_build.release_wheel(wheel, requested)

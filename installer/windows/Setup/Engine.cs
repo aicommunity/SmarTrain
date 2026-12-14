@@ -82,11 +82,30 @@ namespace SmarTrain.Setup
             if (handler != null) handler(percent, text);
         }
 
+        InstallSwitch switchTransaction;
+
         public InstallRecord Run(InstallPlan plan, InstallRecord existing, CancellationToken cancel)
+        {
+            string normalized = Path.GetFullPath(plan.ProgramDir).TrimEnd('\\').ToUpperInvariant();
+            string key;
+            using (var hash = SHA256.Create()) key = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(normalized))).Replace("-", "");
+            using (var mutex = new Mutex(false, @"Global\SmarTrain.Setup." + key))
+            {
+                bool acquired;
+                try { acquired = mutex.WaitOne(0); } catch (AbandonedMutexException) { acquired = true; }
+                if (!acquired) throw new IOException("Для этой папки уже выполняется установка SmarTrain.");
+                try { return RunCore(plan, existing, cancel); }
+                finally { mutex.ReleaseMutex(); }
+            }
+        }
+
+        InstallRecord RunCore(InstallPlan plan, InstallRecord existing, CancellationToken cancel)
         {
             if (plan.ComputeProfile != "cpu" && plan.ComputeProfile != "cuda")
                 throw new InvalidOperationException("Неизвестный профиль вычислений: " + plan.ComputeProfile);
             string dir = Path.GetFullPath(plan.ProgramDir);
+            InstallSwitch.Recover(dir);
+            existing = InstallRecord.Load(dir) ?? existing;
             if (existing != null && !SameDirectory(dir, existing.ProgramDir))
                 throw new InvalidOperationException("Найденная установка находится в другой папке. Выберите её каталог или отдельный пустой каталог.");
             string userRoot = string.IsNullOrWhiteSpace(plan.UserDir)
@@ -175,13 +194,18 @@ namespace SmarTrain.Setup
                 if (!File.Exists(lockPath) || !string.Equals(Downloader.Sha256(lockPath), Json.Str(lockInfo, "sha256"), StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Lock-файл профиля не совпадает с манифестом.");
 
+                Step(25, "Проверка системного Visual C++ Runtime");
+                if (!HasVCRedist(log.Write))
+                {
+                    string redist = source.Get(redistArtifact, payloadDir, null, cancel);
+                    EnsureVCRedist(redist, cancel);
+                }
+
                 Step(28, "Установка закреплённых пакетов офлайн");
                 int pip = Proc.Run(python, new[] { "-E", "-X", "utf8", "-s", "-m", "pip", "install", "--no-index", "--find-links", wheels,
                     "--require-hashes", "--disable-pip-version-check", "-r", lockPath }, runtime, log.Write, 90 * 60 * 1000, python, null, cancel);
                 if (pip != 0) throw new InvalidOperationException("Установка пакетов из локального wheelhouse завершилась с кодом " + pip + ".");
-                int check = Proc.Run(python, new[] { "-E", "-X", "utf8", "-s", "-m", "pip", "check" }, runtime, log.Write,
-                    5 * 60 * 1000, python, null, cancel);
-                if (check != 0) throw new InvalidOperationException("pip check обнаружил несовместимые пакеты (код " + check + ").");
+
 
                 Artifact smartrainWheel = selected.FirstOrDefault(a => a.Kind == "wheel" && a.File.StartsWith("smartrain-", StringComparison.OrdinalIgnoreCase));
                 if (smartrainWheel == null) throw new InvalidDataException("В манифесте отсутствует wheel SmarTrain.");
@@ -189,6 +213,10 @@ namespace SmarTrain.Setup
                 int appRc = Proc.Run(python, new[] { "-E", "-X", "utf8", "-s", "-m", "pip", "install", "--no-index", "--no-deps", appWheel }, runtime, log.Write,
                     5 * 60 * 1000, python, null, cancel);
                 if (appRc != 0) throw new InvalidOperationException("Не удалось установить SmarTrain из комплекта (код " + appRc + ").");
+
+                int check = Proc.Run(python, new[] { "-E", "-X", "utf8", "-s", "-m", "pip", "check" }, runtime, log.Write,
+                    5 * 60 * 1000, python, null, cancel);
+                if (check != 0) throw new InvalidOperationException("pip check обнаружил несовместимые пакеты (код " + check + ").");
 
                 Step(78, "Подготовка checkpoint и документации");
                 string modelPath = source.Get(modelArtifact, payloadDir, null, cancel);
@@ -213,15 +241,14 @@ namespace SmarTrain.Setup
                         + ValidationFailureSummary(validation, validationRc));
                 cancel.ThrowIfCancellationRequested();
 
-                Step(90, "Проверка системного Visual C++ Runtime");
-                string redist = source.Get(redistArtifact, payloadDir, null, cancel);
-                EnsureVCRedist(redist, cancel);
-
                 if (existing != null) CloseExistingLearn(existing, plan.Quiet, cancel);
                 Step(91, "Удаление временных файлов установки");
                 if (Directory.Exists(wheels)) Directory.Delete(wheels, true);
                 if (Directory.Exists(payloadDir)) Directory.Delete(payloadDir, true);
                 Step(94, "Переключение на проверенный runtime");
+                switchTransaction = new InstallSwitch(dir);
+                foreach (string filename in new[] { "launcher.exe", "uninstall.exe", "smartrain.ico", "install.json" })
+                    switchTransaction.TrackFile(Path.Combine(dir, filename));
                 WriteEmbedded("launcher.exe", Path.Combine(dir, "launcher.exe"));
                 WriteEmbedded("launcher.exe", Path.Combine(dir, "uninstall.exe"));
                 WriteEmbedded("app.ico", Path.Combine(dir, "smartrain.ico"));
@@ -230,7 +257,7 @@ namespace SmarTrain.Setup
                 if (Directory.Exists(newDocs)) throw new IOException("Каталог документации версии уже существует: " + newDocs);
                 Directory.Move(stagedDocs, newDocs);
 
-                record = existing ?? new InstallRecord();
+                record = existing == null ? new InstallRecord() : existing.Copy();
                 record.Version = payload.Version;
                 record.BuildId = payload.BuildId;
                 record.Mode = plan.OwnPython ? "own" : "existing";
@@ -259,6 +286,7 @@ namespace SmarTrain.Setup
                 CreateShortcuts(record, plan);
                 if (plan.RegisterArp) RegisterArp(record);
                 record.Save(); // Atomic active-runtime pointer update: the commit point.
+                switchTransaction.Commit();
                 committed = true;
 
                 try
@@ -285,6 +313,7 @@ namespace SmarTrain.Setup
                 log.Write("Новый runtime не активирован; выполняю очистку только созданных временных файлов.");
                 if (!committed)
                 {
+                    if (switchTransaction != null) switchTransaction.Rollback();
                     try { if (runtimeCreated && Directory.Exists(runtime)) DeleteOwnedRuntime(runtime, dir); }
                     catch (Exception e) { log.Write("Не удалось очистить новый runtime: " + e.Message); }
                     try { if (newDocs != null && Directory.Exists(newDocs)) DeleteOwnedDocs(newDocs, dir); }
@@ -326,20 +355,41 @@ namespace SmarTrain.Setup
                 throw new InvalidOperationException("Не удалось завершить учебный помощник. Закройте его через значок в трее и повторите обновление.");
         }
 
-        void EnsureVCRedist(string path, CancellationToken cancel)
+        // Keep in sync with installer/payload.toml: never downgrade a newer v14 runtime.
+        internal static bool VCRedistMeetsMinimum(bool installed, string value)
         {
-            try
+            Version version;
+            return installed && Version.TryParse((value ?? "").TrimStart('v', 'V'), out version)
+                && version >= new Version(14, 44, 35211, 0);
+        }
+
+        internal static bool HasVCRedist(Action<string> log)
+        {
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
-                using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"))
+                try
                 {
-                    if (key != null && Convert.ToInt32(key.GetValue("Installed", 0)) == 1)
+                    using (var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+                    using (var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"))
                     {
-                        log.Write("Microsoft Visual C++ Runtime уже установлен.");
-                        return;
+                        if (key == null) continue;
+                        string version = Convert.ToString(key.GetValue("Version", ""));
+                        if (string.IsNullOrWhiteSpace(version))
+                            version = string.Join(".", new[] { "Major", "Minor", "Bld", "Rbld" }
+                                .Select(name => Convert.ToString(key.GetValue(name, 0))));
+                        if (!VCRedistMeetsMinimum(Convert.ToInt32(key.GetValue("Installed", 0)) == 1, version)) continue;
+                        if (log != null) log("Microsoft Visual C++ Runtime x64 " + version + " уже установлен; файл redist не требуется.");
+                        return true;
                     }
                 }
+                catch (Exception e) { if (log != null) log("Не удалось прочитать состояние Visual C++ Runtime: " + e.Message); }
             }
-            catch (Exception e) { log.Write("Не удалось прочитать состояние Visual C++ Runtime: " + e.Message); }
+            return false;
+        }
+
+        void EnsureVCRedist(string path, CancellationToken cancel)
+        {
+            if (HasVCRedist(log.Write)) return;
             cancel.ThrowIfCancellationRequested();
             log.Write("Устанавливаю Microsoft Visual C++ Redistributable x64 с запросом UAC.");
             var psi = new ProcessStartInfo(path, "/install /quiet /norestart") { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(path) };
@@ -489,6 +539,7 @@ namespace SmarTrain.Setup
         void CreateShortcut(InstallRecord record, string folder, string name, string args, string description)
         {
             string path = Path.Combine(folder, name);
+            if (switchTransaction != null) switchTransaction.TrackFile(path);
             Directory.CreateDirectory(folder);
             Type type = Type.GetTypeFromProgID("WScript.Shell");
             if (type == null) throw new InvalidOperationException("Не удалось создать ярлыки Windows через WScript.Shell.");
@@ -512,6 +563,7 @@ namespace SmarTrain.Setup
 
         void RegisterArp(InstallRecord record)
         {
+            if (switchTransaction != null) switchTransaction.TrackRegistry(record);
             RegistryKey root = record.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
             using (var key = root.CreateSubKey(Uninstaller.ArpPathFor(record.ArpKeyName)))
             {

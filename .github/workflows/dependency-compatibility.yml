@@ -1,0 +1,25 @@
+name: dependency-compatibility
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "20 3 * * 1"
+permissions:
+  contents: read
+jobs:
+  current-dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q tests/test_learn_catalog.py tests/test_learn_progress.py tests/test_learn_http_api.py tests/test_learn_processes.py tests/run_model_contract
+      - if: always()
+        run: pip freeze > resolved-environment.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: current-dependencies
+          path: resolved-environment.txt

@@ -18,20 +18,26 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+from smartrain.core.training.course_reference_model import reference_summary
 from smartrain.services.learn import DEFAULT_LEARN_ROOT_NAME, LEARN_ROOT_ENV, TRACKS
 from smartrain.services.learn.activity import ActivityJournal, make_event
 from smartrain.services.learn.catalog import load_catalog, load_checks, load_glossary
 from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, _evaluate_quiz, check_task
+from smartrain.services.learn.edit_targets import edit_targets
 from smartrain.services.learn.lesson_markup import glossary_refs
 from smartrain.services.learn.progress import ProgressError, default_progress, load_progress, save_progress
 from smartrain.services.learn.resources import course_resource, course_resource_path
-from smartrain.core.training.course_reference_model import reference_summary
 from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir, path_budget
-from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
+from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction, manifest_glob
+from smartrain.services.learn.state_lock import StateLock
 
 
 class LearningError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, code: str = "invalid_request", status: int = 400) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status = status
+
 
 
 class LearningConflict(LearningError):
@@ -136,19 +142,29 @@ def _copy_starter(starter_rel: str, dest: Path) -> None:
             # an explicit profile avoids importing torch to probe the device (≈ 9 s on the first open).
             write_yolo_split_dataset(dest, name="dataset", profile="cpu")
             _hide_transfer_label(dest / "dataset")
-            (dest / "dataset" / "data.yaml").write_text(
-                "# Путь считается от папки с этим файлом: укажите текущую папку точкой.\n"
-                "path: REPLACE_ME # ИЗМЕНИТЬ: замените на .\n"
-                "train: train/images\n"
-                "val: broken/images # ИЗМЕНИТЬ: укажите val/images\n"
-                "test: test/images\n"
-                "nc: 2\n"
-                "names:\n"
-                "  - class_0 # ИЗМЕНИТЬ: укажите понятное имя первого класса\n"
-                "  - class_1 # ИЗМЕНИТЬ: укажите понятное имя второго класса\n", encoding="utf-8"
-            )
+            shutil.copyfile(src / "dataset/data.yaml", dest / "dataset/data.yaml")
         return
     raise LearningError(f"starter not found: {starter_rel}")
+
+
+# Normalized hashes of unedited scripts shipped in PyPI and Windows Lite 0.0.9.
+_LEGACY_STARTERS = {
+    "st_05_analyze": [
+        "setup_and_analyze.py",
+        "443b5c3ada751f2f4fa3a29a1a0e4829878420a860e6d527dcf2b784b53f7130",
+        "68d053f557f9a7d19930c685bfa249302e51c72d9072ff2cdbb24b01b268121b"
+    ],
+    "st_06_test_registry": [
+        "setup_and_test.py",
+        "27fc8f5cee738a835a1c88c48a97e13dd0268ecc3abe0d9bf4f0d3b07f8e7a44",
+        "5d06ed3f7c80681de0b59abaf8438edf9348c19cbf9167c153f1eda27caced37"
+    ],
+    "ult_05_export": [
+        "export.py",
+        "46b1ff3874d813b37ca102f832ddd82347a0cfa4d3f5dbe0a540b96ade91fb3e",
+        "de070d349356b396bf8e60a161aa6ded38167835fbe9a31b935a0efd3bba8f08"
+    ]
+}
 
 
 class LearningWorkspace:
@@ -156,14 +172,15 @@ class LearningWorkspace:
         self.root = Path(root).expanduser().resolve()
         self.state_dir = self.root / ".smartrain-learn"
         self.progress_path = self.state_dir / "progress.json"
-        self.lock = threading.RLock()
+        self.lock = StateLock(self.state_dir / "progress.lock")
         self._catalog_data, self.units = load_catalog()
         self.checks = load_checks()
         self.activity_journal = ActivityJournal(self.state_dir / "activity.jsonl")
         self.activity_session_id = secrets.token_urlsafe(12)
         self.root.mkdir(parents=True, exist_ok=True)
         self.state_dir.mkdir(parents=True, exist_ok=True)
-        self._ensure_progress()
+        with self.lock:
+            self._ensure_progress()
 
     def _ensure_progress(self) -> None:
         if self.progress_path.exists():
@@ -298,6 +315,12 @@ class LearningWorkspace:
 
     def new_attempt(self, ident: str, track: str | None = None, rel: str | None = None,
                     content: str | None = None) -> dict[str, Any]:
+        # Allocate the number and directory in the same transaction as registration.
+        with self.lock:
+            return self._new_attempt_locked(ident, track, rel, content)
+
+    def _new_attempt_locked(self, ident: str, track: str | None, rel: str | None,
+                            content: str | None) -> dict[str, Any]:
         unit = self.get_unit(ident)
         if content is not None and rel not in self.project_manifest(ident).get("editable_files", []):
             raise LearningError("Нельзя ответвить черновик в этот файл")
@@ -570,7 +593,7 @@ class LearningWorkspace:
             })
         return status
 
-    def prepare_model(self, name: str) -> dict[str, Any]:
+    def prepare_model(self, name: str, *, cancel_event=None, progress_callback=None) -> dict[str, Any]:
         """Download one pinned model into the shared Learn cache (verified by size and SHA-256)."""
         from smartrain.core.training.managed_model_resolver import PINNED_MODELS, prefetch_learn_model
 
@@ -580,9 +603,12 @@ class LearningWorkspace:
         if not any(key == str(item).casefold() for unit in self.units.values()
                    for item in unit.get("requires_models") or []):
             raise LearningError("Эта модель не нужна ни одному уроку")
-        with self.lock:
+        with StateLock(self.state_dir / f"model-{key}.lock"):
             try:
-                prefetch_learn_model(key, self.root)
+                if cancel_event is None and progress_callback is None:
+                    prefetch_learn_model(key, self.root)
+                else:
+                    prefetch_learn_model(key, self.root, cancel_event=cancel_event, progress_callback=progress_callback)
             except ValueError as exc:
                 raise LearningError(str(exc)) from exc
             except OSError as exc:
@@ -708,7 +734,8 @@ class LearningWorkspace:
         if manifest.get("interaction") != "code":
             return {"path": "", "relative_path": "", "content": "", "sha256": "",
                     "editable": False, "files": []}
-        selected = rel or str(manifest.get("default_file") or "")
+        selected = rel or str((manifest.get("default_by_phase") or {}).get(
+            self.unit_view(ident, track)["phase"], manifest.get("default_file") or ""))
         if selected not in manifest.get("editable_files", []):
             raise LearningError(f"Файл {selected!r} не разрешён для редактирования в уроке {ident}")
         path = self._project_file(folder, selected)
@@ -721,6 +748,9 @@ class LearningWorkspace:
             raise LearningError(f"Файл {selected} не является текстом UTF-8") from exc
         return {"path": str(path), "relative_path": selected, "content": content,
                 "sha256": _sha256(payload), "editable": True,
+                "edit_targets": edit_targets(content,
+                    fields=(manifest.get("edit_fields") or {}).get(selected, []),
+                    label_class=1 if ident == "ult_01_dataset" and selected.endswith("test_8.txt") else None),
                 "files": self.project_files(ident, track)}
 
     def save_code(self, ident: str, content: str, sha256: str, track: str | None = None,
@@ -766,8 +796,46 @@ class LearningWorkspace:
         return {"path": str(path), "relative_path": info["relative_path"], "sha256": new_hash,
                 "editable": True}
 
+    def starter_update(self, ident: str, track: str) -> dict | None:
+        if ident not in _LEGACY_STARTERS:
+            return None
+        name, *known = _LEGACY_STARTERS[ident]
+        folder = self.project_dir(ident, track)
+        path = self._project_file(folder, name)
+        if not path.is_file():
+            return None
+        raw = path.read_bytes()
+        normalized = raw.replace(b"\r\n", b"\n")
+        if b"from smartrain.services.learn.training_inputs" in normalized or (
+                ident == "ult_05_export" and b"import selected_checkpoint" in normalized):
+            return None
+        return {"file": name, "sha256": _sha256(raw), "unchanged": _sha256(normalized) in known}
+
+    def update_starter(self, ident: str, track: str, expected: str) -> dict:
+        from smartrain.services.learn.jobs import WorkspaceJobLease
+
+        with WorkspaceJobLease(self, "update-starter"), self.lock:
+            update = self.starter_update(ident, track)
+            if not update or not update["unchanged"] or expected != update["sha256"]:
+                raise LearningError("Скрипт изменился. Для обновления создайте новую попытку.", status=409)
+            name = update["file"]
+            folder = self.project_dir(ident, track)
+            original = self._project_file(folder, name).read_bytes()
+            if _sha256(original) != expected:
+                raise LearningError("Файл изменился на диске", status=409)
+            backup = name + ".0.0.9-" + uuid.uuid4().hex[:8] + ".bak"
+            with self._project_file(folder, backup).open("xb") as stream:
+                stream.write(original)
+                stream.flush()
+                os.fsync(stream.fileno())
+            starter = self.get_unit(ident)["starter"]
+            self.save_code(ident, course_resource(f"{starter}/{name}"), expected, track, name)
+            return {"backup": backup, "updated": name}
+
     def open_project_folder(self, ident: str, track: str | None = None) -> dict[str, Any]:
-        folder = self.create_project(ident, track)
+        return self.open_folder(self.create_project(ident, track))
+
+    def open_folder(self, folder: Path) -> dict[str, Any]:
         if os.name == "nt":
             try:
                 explorer = Path(os.environ.get("WINDIR", "C:\\Windows")) / "explorer.exe"
@@ -790,7 +858,7 @@ class LearningWorkspace:
     @staticmethod
     def _focus_explorer_window(folder: Path, process_id: int) -> bool:
         """Ask Windows to foreground the Explorer window opened for this project."""
-        if os.name != "nt":
+        if sys.platform != "win32":
             return True
         try:
             import ctypes
@@ -857,7 +925,7 @@ class LearningWorkspace:
                 if sys.version_info >= (3, 11):
                     import tomllib
                 else:
-                    import tomli as tomllib  # type: ignore
+                    import tomli as tomllib
                 config = tomllib.loads(settings.read_text(encoding="utf-8"))
                 editor = config.get("editor", "auto")
                 custom = config.get("editor_argv")
@@ -873,7 +941,7 @@ class LearningWorkspace:
                 candidates.append(([sys.executable, "-m", "idlelib", info["path"]], "IDLE"))
         else:
             if editor == "auto":
-                candidates.extend((command, "Visual Studio Code") for command in self._vscode_commands(info["path"]))
+                candidates.extend(self._vscode_commands(info["path"]))
             if Path(info["path"]).suffix.lower() == ".py" and self._idle_available():
                 candidates.append(([sys.executable, "-m", "idlelib", info["path"]], "IDLE"))
         if os.name != "nt" and sys.platform != "darwin" and not (
@@ -948,7 +1016,7 @@ class LearningWorkspace:
             if not pattern or pattern.startswith("/") or ":" in parts[0] or any(part == ".." for part in parts):
                 continue
             try:
-                matches = root.glob(pattern)
+                matches = manifest_glob(root, pattern)
             except (OSError, ValueError):
                 continue
             for match in matches:
@@ -1076,6 +1144,8 @@ class LearningWorkspace:
             folder = self.create_project(ident, track)
             progress_at_start = self.load_progress()
             attempt_id = (progress_at_start.get("active_attempts") or {}).get(f"{track}:{ident}")
+            if not attempt_id:
+                raise LearningError("Не зарегистрирована активная попытка урока")
         else:
             folder = self.project_dir(ident, track, attempt_id)
             if not folder.is_dir():
@@ -1088,6 +1158,9 @@ class LearningWorkspace:
                             workdir=result_dir, record_workdir=True,
                             learn_root=self.root, project_dirname=RESULT_PROJECT_DIRNAME,
                             clean_paths=unit.get("project", {}).get("check_clean_paths", []),
+                            include_patterns=[*unit["project"].get("editable_files", []),
+                                              *unit["project"].get("support_files", []),
+                                              *unit["project"].get("input_patterns", [])],
                             cancel_event=cancel_event, output_callback=output_callback)
         after = self._source_fingerprint(folder, unit)
         stale = before != after or (
@@ -1194,11 +1267,11 @@ class LearningWorkspace:
         digest = hashlib.sha256()
         manifest = unit.get("project") or {}
         selected: dict[str, Path] = {}
-        for rel in manifest.get("editable_files") or []:
+        for rel in [*(manifest.get("editable_files") or []), *(manifest.get("support_files") or [])]:
             path = self._project_file(folder, str(rel))
             selected[str(rel).replace("\\", "/")] = path
         for pattern in manifest.get("input_patterns") or []:
-            for path in folder.glob(str(pattern)):
+            for path in manifest_glob(folder, str(pattern)):
                 if not path.is_file() or is_link_or_junction(path) or has_link_component(folder, path):
                     continue
                 rel = path.relative_to(folder).as_posix()
@@ -1219,7 +1292,7 @@ class LearningWorkspace:
             return None
         selected: dict[str, Path] = {}
         for pattern in patterns:
-            for path in folder.glob(pattern):
+            for path in manifest_glob(folder, pattern):
                 if not path.is_file() or is_link_or_junction(path) or has_link_component(folder, path):
                     continue
                 relative = path.relative_to(folder).as_posix()
@@ -1273,13 +1346,8 @@ class LearningWorkspace:
             ultra = getattr(ultralytics, "__version__", "unknown")
         except Exception as exc:  # noqa: BLE001
             ultra = f"error: {exc}"
-        onnx_version = None
-        try:
-            import onnx
+        from smartrain.services.learn.export_dependencies import export_dependencies
 
-            onnx_version = getattr(onnx, "__version__", "unknown")
-        except Exception:
-            pass
         problems = []
         from smartrain.services.learn.catalog import validate_catalog_integrity
 
@@ -1313,7 +1381,7 @@ class LearningWorkspace:
             "python": sys_version(),
             "smartrain_learn_root": str(self.root),
             "ultralytics": ultra,
-            "optional_dependencies": {"onnx": {"available": onnx_version is not None, "version": onnx_version}},
+            "optional_dependencies": export_dependencies(),
             "models": model_report,
             "model_problems": model_problems,
             "device": doctor_device_report(),
@@ -1324,9 +1392,10 @@ class LearningWorkspace:
 
     def set_activity_enabled(self, enabled: bool) -> dict[str, Any]:
         """Turn the local pilot journal on or off; nothing is recorded unless a teacher enables it."""
-        data = self.load_progress()
-        data["activity_enabled"] = bool(enabled)
-        self.save_progress(data)
+        with self.lock:
+            data = self.load_progress()
+            data["activity_enabled"] = bool(enabled)
+            self.save_progress(data)
         return {"activity_enabled": bool(enabled), "journal": str(self.activity_journal.path),
                 "events": self.activity_journal.count()}
 

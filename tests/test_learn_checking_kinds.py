@@ -119,6 +119,10 @@ def test_analyze_selection_requires_two_real_comparable_runs_and_the_best_metric
     answer_path.write_text(json.dumps(answer), encoding="utf-8")
     ok, detail = _evaluate_static(condition, project, {})
     assert not ok and "максимальным" in detail
+    for field, value, code in (("metric_value", 0.99, "analysis_metric_mismatch"),
+                               ("selected_run", "runs/unknown", "analysis_run_unknown")):
+        answer_path.write_text(json.dumps({**answer, field: value}), encoding="utf-8")
+        assert code in _evaluate_static(condition, project, {})[1]
 
 
 def test_registry_promotion_requires_same_run_checkpoint_and_test_metrics(tmp_path) -> None:
@@ -174,7 +178,9 @@ def test_registry_promotion_requires_same_run_checkpoint_and_test_metrics(tmp_pa
     assert not ok and "метрики" in detail.casefold()
 
 
-def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tmp_path) -> None:
+def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tmp_path, monkeypatch) -> None:
+    # This fixture tests report structure; inference itself is covered by the worker integration tests.
+    monkeypatch.setattr("smartrain.services.learn.checking.verify_model", lambda *args: (True, "worker verified"))
     from smartrain.services.learn.checking import _evaluate_static
 
     image = tmp_path / "dataset" / "test" / "images" / "frame.jpg"
@@ -291,7 +297,9 @@ def test_reference_model_comparison_requires_same_contract_and_finite_metrics(tm
     assert not _evaluate_static(condition, tmp_path, {})[0]
 
 
-def test_onnx_parity_report_must_match_real_files_frames_and_size(tmp_path) -> None:
+def test_onnx_parity_report_must_match_real_files_frames_and_size(tmp_path, monkeypatch) -> None:
+    # This fixture tests report structure; inference itself is covered by the worker integration tests.
+    monkeypatch.setattr("smartrain.services.learn.checking.verify_model", lambda *args: (True, "worker verified"))
     from smartrain.services.learn.checking import _evaluate_static
 
     weights = tmp_path / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
@@ -464,7 +472,7 @@ def test_learn_execution_profile_contract_checks_data_and_training_arguments(tmp
                  "val_images": 12, "test_images": 12, "epochs": 20},
     }
     monkeypatch.setattr(
-        "smartrain.services.learn.checking.get_execution_profile",
+        "smartrain.services.learn.course_contracts.get_execution_profile",
         lambda *, device, profile: profiles[profile],
     )
     manifest_path = tmp_path / "dataset" / "dataset_manifest.json"
@@ -686,7 +694,7 @@ def test_torch_checkpoint_check_requires_a_real_serialized_checkpoint(tmp_path) 
     with zipfile.ZipFile(weights, "w") as archive:
         archive.writestr("best/data.pkl", b"pytorch-checkpoint")
         archive.writestr("best/data/0", b"tensor" * 512)
-    assert ch._evaluate_static(check, project, {})[0] is True
+    assert ch._evaluate_static(check, project, {})[0] is False
 
 
 def test_check_copy_rebases_internal_absolute_dataset_paths_and_rejects_external(tmp_path) -> None:

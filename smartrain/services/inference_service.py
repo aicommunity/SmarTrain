@@ -461,7 +461,7 @@ def run_inference_job(args: argparse.Namespace, layout: WorkspaceLayout) -> tupl
     class_filter_outcome = _prepare_export_class_filter(args, Path(model_path))
     if class_filter_outcome is not None:
         return class_filter_outcome
-    if args.img_size is None and isinstance(model_path, Path):
+    if args.img_size is None and isinstance(model_path, Path) and model_source != "external-model":
         apply_inference_imgsz_from_model(model_path, args)
     elif args.img_size is None:
         from smartrain.core.workflow_adapters.inference_runtime_api import (

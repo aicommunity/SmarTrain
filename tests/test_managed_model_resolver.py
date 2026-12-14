@@ -93,7 +93,8 @@ def test_corrupt_learn_cache_is_never_resolved(tmp_path: Path, monkeypatch) -> N
     cache.parent.mkdir(parents=True)
     cache.write_bytes(b"corrupt")
     assert verified_cached_model("yolo11n.pt", tmp_path) is None
-    assert resolve_managed_model("yolo11n.pt") == "yolo11n.pt"
+    with pytest.raises(FileNotFoundError, match="--prefetch"):
+        resolve_managed_model("yolo11n.pt")
 
 
 def test_learn_cache_is_not_consulted_by_unmanaged_cli(tmp_path: Path, monkeypatch) -> None:

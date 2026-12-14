@@ -14,7 +14,7 @@ from smartrain.services.learn.resources import course_resource, course_resource_
 if sys.version_info >= (3, 11):
     import tomllib
 else:
-    import tomli as tomllib  # type: ignore
+    import tomli as tomllib
 
 _ID = re.compile(r"^[a-z0-9_]+$")
 _CATEGORIES = {"foundations", "ultralytics", "smartrain", "lab", "project"}
@@ -297,6 +297,9 @@ def validate_catalog_integrity() -> list[str]:
                 problems.append(f"{unit['id']}: missing default file {project.get('default_file')}")
             if not editable:
                 problems.append(f"{unit['id']}: code project must declare editable_files")
+            for phase, rel in (project.get("default_by_phase") or {}).items():
+                if phase not in {"practice", "transfer"} or rel not in editable:
+                    problems.append(f"{unit['id']}: invalid phase default {phase}: {rel}")
             generated = project.get("generated_files") or []
             if not isinstance(generated, list) or any(rel not in editable for rel in generated):
                 problems.append(f"{unit['id']}: project.generated_files must list editable files")
@@ -332,7 +335,7 @@ def validate_catalog_integrity() -> list[str]:
             if not isinstance(pattern, str) or not pattern or PurePosixPath(pattern.replace("\\", "/")).is_absolute() \
                     or ".." in pattern.replace("\\", "/").split("/"):
                 problems.append(f"{unit['id']}: unsafe artifact pattern {pattern!r}")
-        for field in ("input_patterns", "check_clean_paths"):
+        for field in ("input_patterns", "check_clean_paths", "support_files"):
             values = project.get(field, [])
             if not isinstance(values, list):
                 problems.append(f"{unit['id']}: project.{field} must be a list")

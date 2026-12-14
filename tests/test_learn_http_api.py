@@ -242,7 +242,7 @@ def test_http_yolo_info_demo_accepts_only_registered_demo_and_persists_result(tm
 
         invalid_status, invalid = post({"kind": "demo", "id": "yolo_01_overview", "track": "operator",
                                         "demo_id": "arbitrary-command"})
-        assert invalid_status == 409
+        assert invalid_status == 400
         assert "не зарегистрирована" in invalid["error"]
 
         status, started = post({"kind": "demo", "id": "yolo_01_overview", "track": "operator",

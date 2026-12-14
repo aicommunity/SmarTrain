@@ -1,1 +1,1 @@
-Fix data.yaml then run python fix.py
+Исправьте только пути `path` и `val` в `dataset/data.yaml`. Сохраните порядок классов `helmet`, `vest`. Запустите `python fix.py` или воспользуйтесь кнопкой «Запустить». После практики дополните разметку жилета в `dataset/test/labels/test_8.txt`.

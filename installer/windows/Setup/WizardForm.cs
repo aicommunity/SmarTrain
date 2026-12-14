@@ -15,8 +15,7 @@ namespace SmarTrain.Setup
     /// Мастер установки: о программе → проверка компьютера → выбор Python → папки и ярлыки → установка → готово.
     /// В режиме /passive (повторный запуск с правами администратора) сразу идёт установка.
     ///
-    /// Все размеры задаются для 96 точек на дюйм и пересчитываются функцией D() под масштаб экрана
-    /// (125 %, 150 % …): шрифты Windows увеличивает сама, а координаты и размеры — нет.
+    /// WinForms scales existing controls once; dynamically created pages use the current DeviceDpi.
     /// </summary>
     internal sealed class WizardForm : Form
     {
@@ -29,7 +28,8 @@ namespace SmarTrain.Setup
         const int PageDoneIndex = 6;
 
         readonly Session s;
-        readonly float scale;
+        bool initialized;
+        float scale { get { return initialized ? DeviceDpi / 96f : 1f; } }
         readonly Label header, subHeader;
         readonly Panel body;
         readonly Button back, next, cancel;
@@ -53,57 +53,68 @@ namespace SmarTrain.Setup
 
         int D(int px) { return (int)Math.Round(px * scale); }
 
-        /// <summary>Масштаб экрана (1,0 = 100 %, 1,5 = 150 %). DeviceDpi до создания окна всегда 96, поэтому берём у экрана.</summary>
-        public static float ScreenScale()
-        {
-            using (var g = Graphics.FromHwnd(IntPtr.Zero)) return Math.Max(1f, g.DpiX / 96f);
-        }
         int BodyWidth { get { return body.ClientSize.Width - body.Padding.Horizontal; } }
         int BodyHeight { get { return body.ClientSize.Height - body.Padding.Vertical; } }
 
         public WizardForm(Session session)
         {
             s = session;
-            AutoScaleMode = AutoScaleMode.None;
-            scale = ScreenScale();
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleMode = AutoScaleMode.Dpi;
             Text = Program.Title + " " + BuildVersion.Text + (s.IsLite ? " (lite)" : "");
             Font = BaseFont;
             ClientSize = new Size(D(680), D(500));
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MaximizeBox = true;
+            MinimumSize = new Size(480, 360);
             StartPosition = FormStartPosition.CenterScreen;
             using (var ico = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
                 if (ico != null) Icon = new Icon(ico);
 
-            // шапка: высота строк — по настоящему размеру шрифта, а не по фиксированным пикселям
             var headerFont = new Font("Segoe UI", 13f, FontStyle.Bold);
-            int headerH = TextRenderer.MeasureText("Ву", headerFont).Height;
-            int subH = TextRenderer.MeasureText("Ву", BaseFont).Height;
-            header = new Label { Left = D(16), Top = D(10), Width = D(648), Height = headerH, Font = headerFont, AutoEllipsis = true };
-            subHeader = new Label { Left = D(18), Top = header.Bottom + D(2), Width = D(648), Height = subH, ForeColor = Color.DimGray, AutoEllipsis = true };
-            var top = new Panel { Dock = DockStyle.Top, Height = subHeader.Bottom + D(10), BackColor = Color.White };
-            top.Controls.Add(header);
-            top.Controls.Add(subHeader);
+            header = new Label { Dock = DockStyle.Fill, AutoSize = true, Font = headerFont, Margin = new Padding(0, 0, 0, 4) };
+            subHeader = new Label { Dock = DockStyle.Fill, AutoSize = true, ForeColor = Color.DimGray, Margin = Padding.Empty };
+            var top = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1,
+                Padding = new Padding(16, 10, 16, 10), BackColor = Color.White };
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            top.Controls.Add(header, 0, 0);
+            top.Controls.Add(subHeader, 0, 1);
             var line = new Label { Dock = DockStyle.Top, Height = 1, BackColor = Color.Silver };
 
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = D(54) };
-            var line2 = new Label { Dock = DockStyle.Top, Height = 1, BackColor = Color.Silver };
-            back = new Button { Text = "< Назад", Width = D(100), Height = D(30), Top = D(12), Left = D(348) };
-            next = new Button { Text = "Далее >", Width = D(116), Height = D(30), Top = D(12), Left = D(452) };
-            cancel = new Button { Text = "Отмена", Width = D(100), Height = D(30), Top = D(12), Left = D(572) };
-            bottom.Controls.AddRange(new Control[] { line2, back, next, cancel });
+            var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = true, Padding = new Padding(8) };
+            back = new Button { Text = "< Назад", TabIndex = 0, AutoSize = true, MinimumSize = new Size(100, 30) };
+            next = new Button { Text = "Далее >", TabIndex = 1, AutoSize = true, MinimumSize = new Size(116, 30) };
+            cancel = new Button { Text = "Отмена", TabIndex = 2, AutoSize = true, MinimumSize = new Size(100, 30) };
+            bottom.Controls.AddRange(new Control[] { cancel, next, back });
             back.Click += (o, e) => Show(page - 1);
             next.Click += (o, e) => Next();
             cancel.Click += (o, e) => Close();
             AcceptButton = next;
 
-            body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(D(20), D(14), D(20), D(8)) };
+            body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(D(20), D(14), D(20), D(8)) };
             Controls.Add(body);
             Controls.Add(bottom);
             Controls.Add(line);
             Controls.Add(top);
             FormClosing += OnClosing;
-            Shown += (o, e) => Show(s.Options.Passive ? PageInstallIndex : PageWelcomeIndex);
+            Shown += (o, e) => { initialized = true; FitWorkingArea(); Show(s.Options.Passive ? PageInstallIndex : PageWelcomeIndex); };
+            DpiChanged += (o, e) => BeginInvoke((Action)FitWorkingArea);
+            ResumeLayout(true);
+        }
+
+        void FitWorkingArea()
+        {
+            var area = Screen.FromHandle(Handle).WorkingArea;
+            int margin = D(12);
+            int maxWidth = Math.Max(240, area.Width - margin * 2);
+            int maxHeight = Math.Max(200, area.Height - margin * 2);
+            MinimumSize = new Size(Math.Min(D(480), maxWidth), Math.Min(D(320), maxHeight));
+            Size = new Size(Math.Min(Width, maxWidth), Math.Min(Height, maxHeight));
+            Left = Math.Max(area.Left + margin, Math.Min(Left, area.Right - Width - margin));
+            Top = Math.Max(area.Top + margin, Math.Min(Top, area.Bottom - Height - margin));
         }
 
         void OnClosing(object sender, FormClosingEventArgs e)
@@ -183,6 +194,7 @@ namespace SmarTrain.Setup
         void Show(int p)
         {
             page = p;
+            body.AutoScrollPosition = Point.Empty;
             body.Controls.Clear();
             back.Enabled = p > 0 && p < PageInstallIndex;
             next.Enabled = true;
@@ -285,6 +297,7 @@ namespace SmarTrain.Setup
             };
             Place(details, 0, 0);
             details.Width = BodyWidth;
+            details.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             var more = Place(new Button { Text = "Подробности", Visible = false, AutoSize = true }, 0, 0);
             more.Click += (o, e) =>
             {
@@ -378,7 +391,8 @@ namespace SmarTrain.Setup
             var pythonChoices = Place(new Panel
             {
                 Name = "pythonModeChoices", BackColor = Color.Transparent, TabStop = false,
-            }, 0, 0, BodyWidth, BodyHeight);
+            }, 0, 0);
+            pythonChoices.Width = BodyWidth;
             rbOwn = PlaceIn(pythonChoices, new RadioButton
             {
                 Text = "Собственный Python " + s.Payload.PythonVersion + " (рекомендуется)",
@@ -476,21 +490,19 @@ namespace SmarTrain.Setup
 
             var l1 = Para("Папка программы:", 0);
             tbDir = Below(Place(new TextBox { Text = defDir }, 0, 0, boxW), l1, 4);
-            var bDir = Place(new Button { Text = "Обзор…" }, boxW + gap, 0, browseW);
-            bDir.Height = tbDir.Height + D(2);
-            bDir.Top = tbDir.Top - D(1);
+            var bDir = Place(new Button { Text = "Обзор…", AutoSize = true, MinimumSize = new Size(D(96), D(30)) }, boxW + gap, 0, browseW);
+            bDir.Top = tbDir.Top;
             bDir.Click += (o, e) => Browse(tbDir);
-            var l2 = Below(Para("Корневая папка данных пользователя (Workspace и Learn сохраняются при удалении):", 0), tbDir, 14);
+            var l2 = Below(Para("Корневая папка данных пользователя (Workspace и Learn сохраняются при удалении):", 0), bDir, 14);
             string defaultUserRoot = !string.IsNullOrWhiteSpace(s.Options.UserDir) ? s.Options.UserDir
                 : s.Report.Existing != null && !string.IsNullOrWhiteSpace(s.Report.Existing.UserDir)
                     ? s.Report.Existing.UserDir : InstallRecord.DefaultUserDir();
             tbUser = Below(Place(new TextBox { Text = defaultUserRoot }, 0, 0, boxW), l2, 4);
-            var bUser = Place(new Button { Text = "Обзор…" }, boxW + gap, 0, browseW);
-            bUser.Height = tbUser.Height + D(2);
-            bUser.Top = tbUser.Top - D(1);
+            var bUser = Place(new Button { Text = "Обзор…", AutoSize = true, MinimumSize = new Size(D(96), D(30)) }, boxW + gap, 0, browseW);
+            bUser.Top = tbUser.Top;
             bUser.Click += (o, e) => Browse(tbUser);
 
-            chkAllUsers = Below(Place(new CheckBox { Text = "Для всех пользователей компьютера (нужны права администратора)", AutoSize = true, Checked = allUsers }, 0, 0), tbUser, 16);
+            chkAllUsers = Below(Place(new CheckBox { Text = "Для всех пользователей компьютера (нужны права администратора)", AutoSize = true, Checked = allUsers }, 0, 0), bUser, 16);
             bool desktopMain = s.Options.DesktopMainSpecified ? s.Options.DesktopMain : s.Report.Existing != null && s.Report.Existing.DesktopMain;
             bool desktopLearn = s.Options.DesktopLearnSpecified ? s.Options.DesktopLearn : s.Report.Existing != null && s.Report.Existing.DesktopLearn;
             chkDesktopMain = Below(Place(new CheckBox { Text = "Ярлык SmarTrain на рабочем столе", AutoSize = true, Checked = desktopMain }, 0, 0), chkAllUsers, 6);
@@ -594,7 +606,7 @@ namespace SmarTrain.Setup
             }
         }
 
-        void PageInstall()
+        void BuildInstallView()
         {
             SetHeader("Установка", "Загружаю и проверяю выбранный runtime до переключения SmarTrain");
             back.Enabled = next.Enabled = false;
@@ -608,7 +620,14 @@ namespace SmarTrain.Setup
                 BackColor = Color.White, Font = new Font("Consolas", 8.5f),
             }, 0, 56);
             logBox.Width = BodyWidth;
-            logBox.Height = BodyHeight - D(56);
+            logBox.Height = Math.Max(D(80), BodyHeight - D(56));
+            logBox.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            bar.Anchor = stage.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        }
+
+        void PageInstall()
+        {
+            BuildInstallView();
             Action<string> onLine = text => { if (IsHandleCreated) BeginInvoke((Action)(() => logBox.AppendText(text + "\r\n"))); };
             s.Log.Line += onLine;
             busy = true;
@@ -655,6 +674,7 @@ namespace SmarTrain.Setup
         void ShowError(string message)
         {
             SetHeader("Установка не удалась", "Действующая установка и пользовательские данные сохранены");
+            body.AutoScrollPosition = Point.Empty;
             body.Controls.Clear();
             string logCopy = Path.Combine(Path.GetTempPath(), "SmarTrainSetup.log");
             s.Log.CopyTo(logCopy);
@@ -669,6 +689,7 @@ namespace SmarTrain.Setup
         void ShowCudaFailure(string detail)
         {
             SetHeader("CUDA не прошла проверку", "Действующая SmarTrain-установка и рабочие данные не переключались");
+            body.AutoScrollPosition = Point.Empty;
             body.Controls.Clear();
             Para(detail + "\n\nМожно повторить проверку CUDA, попробовать CPU или отменить установку.", 0);
             var retry = Place(new Button { Text = "Повторить CUDA" }, 0, 0, 142, 32);
@@ -697,6 +718,7 @@ namespace SmarTrain.Setup
         void ShowLongPathFailure(string detail)
         {
             SetHeader("Слишком длинный путь", "Windows не сможет безопасно установить все файлы SmarTrain в выбранный каталог");
+            body.AutoScrollPosition = Point.Empty;
             body.Controls.Clear();
             Para(detail + "\n\nМожно указать более короткий каталог или отдельно включить поддержку длинных путей Windows. Включение изменит системную настройку и потребует подтверждения UAC.", 0);
             int top = body.Controls.OfType<Label>().Last().Bottom + D(16);

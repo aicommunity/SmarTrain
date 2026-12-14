@@ -1,6 +1,7 @@
 """Export a static ONNX model and compare raw outputs on held-out frames."""
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -9,8 +10,10 @@ from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution
 
+from smartrain.services.learn.lesson_inputs import selected_checkpoint
+
 parser = argparse.ArgumentParser()
-# ИЗМЕНИТЬ: задайте размер входного изображения для экспортируемой модели.
+# learn-edit:imgsz ИЗМЕНИТЬ: задайте размер входного изображения для экспортируемой модели.
 parser.add_argument("--imgsz", type=int, default=64)
 args = parser.parse_args()
 execution = configure_learn_execution()
@@ -20,13 +23,18 @@ ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
 device = execution["device"]
 print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
-try:
-    import onnx  # noqa: F401
-    import onnxruntime  # noqa: F401
-except ModuleNotFoundError as exc:
-    raise RuntimeError("Для экспорта и проверки установите: pip install -e '.[learn-export]'") from exc
+from smartrain.services.learn.export_dependencies import require_export
+
+require_export()
 
 from ultralytics import YOLO
+
+# Экспорт сохраняет ONNX рядом с весами, поэтому используем отдельную рабочую копию.
+selected = selected_checkpoint(root, weights)
+if selected != weights:
+    weights.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(selected, weights)
+    print("LEARN_REUSE_CHECKPOINT=inputs/checkpoint.pt", flush=True)
 
 # Чистая проверочная копия при необходимости создаёт собственные веса для экспорта.
 if not weights.is_file():

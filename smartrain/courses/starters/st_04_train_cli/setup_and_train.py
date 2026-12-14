@@ -37,7 +37,7 @@ def successful_training_run(root: Path) -> bool:
 root = Path(__file__).resolve().parent
 # Параметр доступен и в аргументах, и в сохранённой metadata запуска.
 parser = argparse.ArgumentParser()
-# ИЗМЕНИТЬ: для переноса задайте 96 вместо базового значения 64.
+# learn-edit:imgsz ИЗМЕНИТЬ: для переноса задайте 96 вместо базового значения 64.
 parser.add_argument("--img-size", type=int, default=64)
 args = parser.parse_args()
 execution = configure_learn_execution()

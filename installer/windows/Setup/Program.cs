@@ -15,6 +15,8 @@ namespace SmarTrain.Setup
         [STAThread]
         static int Main(string[] args)
         {
+            int? configuredExit = DpiBootstrap.Run(args);
+            if (configuredExit.HasValue) return configuredExit.Value;
             AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
             if (args.Length == 1 && string.Equals(args[0], "/internal-gpu-probe", StringComparison.OrdinalIgnoreCase))
                 return GpuProbe.RunProbeProcess();
@@ -182,8 +184,10 @@ namespace SmarTrain.Setup
             LongPathPolicy.EnsureSupportedForInstall(plan.ProgramDir,
                 Payload.MaxWheelMemberPathChars(plan.ComputeProfile), Report == null ? null : Report.LongPaths);
             var source = new ArtifactSource(Payload, Options.Mirror, Options.Source, Log.Write);
+            bool needsRedist = !Engine.HasVCRedist(Log.Write);
             var selected = Payload.ArtifactsFor(plan.ComputeProfile)
-                .Where(artifact => plan.OwnPython || artifact.Kind != "python").ToList();
+                .Where(artifact => plan.OwnPython || artifact.Kind != "python")
+                .Where(artifact => needsRedist || artifact.Kind != "prerequisite").ToList();
             EnsureDiskSpace(plan, selected);
             Log.Write("Проверяю " + selected.Count + " файлов выбранного профиля " + plan.ComputeProfile + " до изменения установки.");
             source.Preflight(selected, MapProgress(progress, 0, 20, "Получение комплекта"), cancel);

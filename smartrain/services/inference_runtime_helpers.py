@@ -284,6 +284,9 @@ def resolve_inference_task_type(
         return task_to_metadata_task_type(str(explicit))
 
     source = str(model_source or "").strip().lower()
+    if source == "external-model":
+        # A provider alias is not a filesystem path; its parent would be cwd.
+        return task_to_metadata_task_type(None)
     if source == "models" and getattr(args, "model_name", None):
         name = str(args.model_name).strip()
         candidate = Path(name)

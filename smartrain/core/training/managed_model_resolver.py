@@ -79,7 +79,13 @@ def resolve_managed_model(spec: str | os.PathLike[str] | None) -> str | None:
     runtime_model = managed_runtime_model(Path(raw).name)
     if runtime_model is not None:
         return str(runtime_model)
-    return resolve_learn_cached_model(raw) or raw
+    cached = resolve_learn_cached_model(raw)
+    if cached:
+        return cached
+    if os.environ.get(LEARN_ROOT_ENV) and raw.casefold() in PINNED_MODELS:
+        raise FileNotFoundError(f"Модель {raw} не подготовлена. Выполните smartrain learn doctor --prefetch "
+                                "или нажмите «Подготовить модель» в Learn.")
+    return raw
 
 
 def managed_runtime_model(name: str) -> Path | None:
@@ -151,7 +157,7 @@ def resolve_learn_cached_model(spec: str | os.PathLike[str],
 
 
 def prefetch_learn_model(name: str, learn_root: str | os.PathLike[str] | None = None,
-                         *, timeout: float = 30.0) -> Path:
+                         *, timeout: float = 30.0, cancel_event=None, progress_callback=None) -> Path:
     """Download one pinned Learn model to a temporary file and atomically cache it."""
     key = Path(name).name.casefold()
     spec = PINNED_MODELS.get(key)
@@ -173,16 +179,22 @@ def prefetch_learn_model(name: str, learn_root: str | os.PathLike[str] | None = 
             with tempfile.NamedTemporaryFile(prefix=f".{key}.", suffix=".part", dir=target_dir,
                                              delete=False) as output:
                 temporary_path = Path(output.name)
-                for chunk in iter(lambda: response.read(1024 * 1024), b""):
+                for chunk in iter(lambda: response.read(64 * 1024), b""):
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise InterruptedError("Подготовка модели отменена")
                     total += len(chunk)
                     if total > int(spec["size"]):
                         raise ValueError(f"Загруженная модель больше ожидаемого размера {spec['size']} байт")
                     digest.update(chunk)
                     output.write(chunk)
+                    if progress_callback is not None:
+                        progress_callback(total, int(spec["size"]))
                 output.flush()
                 os.fsync(output.fileno())
         if total != int(spec["size"]) or digest.hexdigest() != spec["sha256"]:
             raise ValueError("Загруженная модель не прошла проверку размера и SHA-256")
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("Подготовка модели отменена")
         os.replace(temporary_path, target)
         temporary_path = None
         return target.resolve()

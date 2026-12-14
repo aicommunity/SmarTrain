@@ -6,12 +6,14 @@ export function createEditorController({
   highlightInto,
   getLanguage,
   onChange = () => {},
+  onTargets = () => {},
   onSave = () => {},
   onRun = () => {},
   getRunAction = () => "run",
   isBusy = () => false,
 }) {
   let baseline = "";
+  let extraTargets = [];
   let editable = false;
   let busy = false;
   let escArmed = false;
@@ -28,11 +30,29 @@ export function createEditorController({
   function renderLines() {
     const lines = editor.value.split(/\r?\n/), gutter = document.createDocumentFragment();
     const overlay = document.createDocumentFragment(), highlighted = new Set();
+    for (const target of extraTargets) {
+      if (target.kind === "field") {
+        const row = lines.findIndex((line) => line.trimStart().startsWith(`"${target.id}"`));
+        if (row >= 0) highlighted.add(row);
+      } else if (target.kind === "label") {
+        const row = lines.findIndex((line) => line.trimStart().startsWith(`${target.class_id} `));
+        highlighted.add(row >= 0 ? row : lines.length - 1);
+      }
+    }
     // Подсвечиваем маркеры задания только в комментариях, а не внутри строк и обычного текста.
-    const marker = /(?:^|\s)(?:#|\/\/|<!--)[^\r\n]*?(?:ИЗМЕНИТЬ|НАСТРОИТЬ|ЗАМЕНИТЬ|УКАЖИТЕ|TODO)/i;
+    const marker = /(?:#|\/\/|<!--)\s*learn-edit:[a-zA-Z0-9_-]+/;
     const isComment = (line) => /^(?:#|\/\/|\/\*|\*|<!--)/.test(line.trim());
     lines.forEach((line, index) => {
-      if (!marker.test(line)) return;
+      let quote = null, escaped = false, comment = "";
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (escaped) { escaped = false; continue; }
+        if (quote && char === "\\") { escaped = true; continue; }
+        if (quote) { if (char === quote) quote = null; continue; }
+        if (char === "\"" || char === "'") { quote = char; continue; }
+        if (char === "#" || line.slice(i, i + 2) === "//" || line.slice(i, i + 4) === "<!--") { comment = line.slice(i); break; }
+      }
+      if (!marker.test(comment)) return;
       if (isComment(line)) {
         for (let next = index + 1; next < lines.length; next += 1) {
           if (!lines[next].trim() || isComment(lines[next])) continue;
@@ -40,6 +60,7 @@ export function createEditorController({
         }
       } else highlighted.add(index);
     });
+    onTargets(highlighted.size);
     const language = lines.length <= 3000 ? getLanguage() : "";
     lines.forEach((line, index) => {
       const number = make("span", "", String(index + 1));
@@ -64,9 +85,10 @@ export function createEditorController({
     highlights.scrollLeft = editor.scrollLeft;
   }
 
-  function setContent(content, { editable: canEdit = true, clean = true } = {}) {
+  function setContent(content, { editable: canEdit = true, clean = true, targets = [] } = {}) {
     editor.value = content || "";
     editable = canEdit;
+    extraTargets = targets;
     if (clean) baseline = editor.value;
     applyReadOnly();
     renderLines();
