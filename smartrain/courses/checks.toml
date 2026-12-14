@@ -233,7 +233,7 @@ questions = [
 
 [[checks]]
 id = "ult_01_dataset_practice"
-version = 1
+version = 2
 kind = "script_and_artifacts"
 script = "fix.py"
 timeout_sec = 60
@@ -242,7 +242,7 @@ success = "Датасет валиден, data.yaml на месте."
 
 [[checks]]
 id = "ult_01_dataset_transfer"
-version = 3
+version = 4
 kind = "script_and_artifacts"
 script = "fix.py"
 timeout_sec = 60

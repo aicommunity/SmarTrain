@@ -37,6 +37,8 @@ def main() -> None:
     if not isinstance(names, list) or not names or int(config.get("nc", -1)) != len(names):
         raise ValueError("Поля nc и names должны совпадать по числу классов")
     checked = 0
+    if names != ["helmet", "vest"]:
+        raise ValueError("Для этого набора порядок names должен быть helmet, vest (ID 0 и 1)")
     for split in ("train", "val", "test"):
         value = config.get(split)
         if not isinstance(value, str) or not value.strip():

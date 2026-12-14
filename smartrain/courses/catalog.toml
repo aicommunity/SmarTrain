@@ -101,8 +101,8 @@ skills = ["ult_dataset"]
 operator_intro = "Почините пути в data.yaml у готового мини-датасета."
 engineer_intro = "Разберитесь, как Ultralytics читает path/train/val/names."
 self_check = "ult_01_dataset_self"
-version = 4
-project = { interaction = "code", support_files = ["README.md", "fix.py"], default_file = "dataset/data.yaml", default_by_phase = { transfer = "dataset/test/labels/test_8.txt" }, editable_files = ["dataset/data.yaml", "dataset/test/labels/test_8.txt"], generated_files = ["dataset/test/labels/test_8.txt"], run = { kind = "python", target = "fix.py" }, artifact_patterns = ["dataset/data.yaml"], first_step = "Исправьте пути и имена классов в dataset/data.yaml.", result_location = "Сообщение валидатора появится в выводе; YAML останется в проекте.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = [] }
+version = 5
+project = { interaction = "code", support_files = ["README.md", "fix.py"], default_file = "dataset/data.yaml", default_by_phase = { transfer = "dataset/test/labels/test_8.txt" }, editable_files = ["dataset/data.yaml", "dataset/test/labels/test_8.txt"], generated_files = ["dataset/test/labels/test_8.txt"], run = { kind = "python", target = "fix.py" }, artifact_patterns = ["dataset/data.yaml"], first_step = "Исправьте path и val в dataset/data.yaml. Сохраните порядок классов helmet, vest.", result_location = "Сообщение валидатора появится в выводе; YAML останется в проекте.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = [] }
 
 [[units]]
 id = "ult_02_train"

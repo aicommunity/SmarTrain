@@ -142,17 +142,7 @@ def _copy_starter(starter_rel: str, dest: Path) -> None:
             # an explicit profile avoids importing torch to probe the device (≈ 9 s on the first open).
             write_yolo_split_dataset(dest, name="dataset", profile="cpu")
             _hide_transfer_label(dest / "dataset")
-            (dest / "dataset" / "data.yaml").write_text(
-                "# Путь считается от папки с этим файлом: укажите текущую папку точкой.\n"
-                "path: REPLACE_ME # learn-edit:path ИЗМЕНИТЬ: замените на .\n"
-                "train: train/images\n"
-                "val: broken/images # learn-edit:val ИЗМЕНИТЬ: укажите val/images\n"
-                "test: test/images\n"
-                "nc: 2\n"
-                "names:\n"
-                "  - class_0 # learn-edit:class0 ИЗМЕНИТЬ: укажите понятное имя первого класса\n"
-                "  - class_1 # learn-edit:class1 ИЗМЕНИТЬ: укажите понятное имя второго класса\n", encoding="utf-8"
-            )
+            shutil.copyfile(src / "dataset/data.yaml", dest / "dataset/data.yaml")
         return
     raise LearningError(f"starter not found: {starter_rel}")
 
