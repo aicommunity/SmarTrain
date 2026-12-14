@@ -15,6 +15,10 @@
 """
 
 import argparse
+import base64
+import csv
+import io
+from email.parser import BytesParser
 import glob
 import hashlib
 import json
@@ -32,6 +36,7 @@ import make_notices
 import make_payload
 import version as version_mod
 import lock_profiles
+from common import tomllib
 from common import DIST, INSTALLER, ROOT, WORK, artifacts, fail, load_manifest, say, sha256
 
 WINDOWS = INSTALLER / "windows"
@@ -117,6 +122,41 @@ def verify_wheel(wheel):
         fail("в колесе smartrain не должны находиться кэши Python: " + ", ".join(cache_files))
 
 
+def release_wheel(wheel: Path, version: str) -> dict:
+    """Check a prebuilt PyPI wheel before embedding the exact bytes into Lite."""
+    if wheel.name != f"smartrain-{version}-py3-none-any.whl":
+        fail("Wheel filename does not match the release")
+    verify_wheel(wheel)
+    with zipfile.ZipFile(wheel) as archive:
+        prefix = f"smartrain-{version}.dist-info/"
+        record = prefix + "RECORD"
+        files = set(archive.namelist())
+        if len(files) != len(archive.namelist()) or {prefix + "METADATA", record} - files:
+            fail("Invalid or missing dist-info")
+        metadata = BytesParser().parsebytes(archive.read(prefix + "METADATA"))
+        if metadata["Name"].lower() != "smartrain" or metadata["Version"] != version:
+            fail("Wheel metadata mismatch")
+        rows = list(csv.reader(io.StringIO(archive.read(record).decode("utf-8"))))
+        if {row[0] for row in rows} != files or len(rows) != len(files):
+            fail("Incomplete wheel RECORD")
+        for name, checksum, size in rows:
+            if name == record:
+                continue
+            data = archive.read(name)
+            digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+            if checksum != "sha256=" + digest or str(len(data)) != size:
+                fail(f"RECORD mismatch: {name}")
+        for source in (ROOT / "smartrain").rglob("*.py"):
+            name = source.relative_to(ROOT).as_posix()
+            if name not in files or archive.read(name).replace(b"\r\n", b"\n") != source.read_bytes().replace(b"\r\n", b"\n"):
+                fail(f"Stale Python module: {name}")
+        for name in _WHEEL_RESOURCES:
+            if archive.read(name) != (ROOT / name).read_bytes():
+                fail(f"Stale course resource: {name}")
+        return {key: len(tomllib.loads(archive.read(f"smartrain/courses/{filename}.toml").decode())[key])
+                for key, filename in (("units", "catalog"), ("checks", "checks"))}
+
+
 def make_mirror(part_files, out_dir):
     """Release mirror contains the same SHA-checked parts that Full installs offline."""
     mirror = out_dir / "mirror"
@@ -170,6 +210,7 @@ def source_stamp():
 def main(argv=None):
     p = argparse.ArgumentParser(description="Сборка установщиков SmarTrain")
     p.add_argument("--msbuild")
+    p.add_argument("--wheel", type=Path, help="Готовый wheel релиза из каталога с sdist")
     p.add_argument("--out-dir", type=Path, help="новый пустой каталог кандидата внутри installer/.cache")
     p.add_argument("--skip-fetch", action="store_true", help="не проверять сеть, если всё уже в кэше")
     p.add_argument("--dry-run", action="store_true", help="показать размеры и готовность профилей без сборки")
@@ -205,7 +246,10 @@ def main(argv=None):
     for profile in ("cpu", "cuda"):
         lock_profiles.verify_wheelhouse(profile)
 
-    wheel = build_wheel()
+    wheel = args.wheel.resolve() if args.wheel else build_wheel()
+    wheel_hash = sha256(wheel)
+    course = release_wheel(wheel, version) if args.wheel else None
+    sdist = wheel.with_name(f"smartrain-{version}.tar.gz")
     say(f"Колесо: {wheel.name}")
     fetch.main(["--skip-fetch"] if args.skip_fetch else [])
     docs = WORK / "docs"
@@ -246,6 +290,10 @@ def main(argv=None):
     if source_stamp() != initial_source:
         fail("Source tree changed during build; rerun from a stable checkout")
     payloads = make_payload.build_payloads(version, wheel, docs, WORK, include_full=not args.lite_only)
+    with zipfile.ZipFile(payloads["lite_embedded"]) as archive:
+        members = [name for name in archive.namelist() if name.endswith("/" + wheel.name)]
+        if len(members) != 1 or hashlib.sha256(archive.read(members[0])).hexdigest() != wheel_hash:
+            fail("Lite payload wheel hash mismatch")
     # Full embeds a small manifest; checked files remain in sidecar parts.
     full = None
     if not args.lite_only:
@@ -277,7 +325,11 @@ def main(argv=None):
     report = {
         "source_sha256": initial_source,
         "candidate": bool(args.out_dir),
-        "wheel": {"filename": wheel.name, "sha256": sha256(wheel)},
+        "wheel": {"filename": wheel.name, "sha256": wheel_hash,
+                  "source": "release" if args.wheel else "checkout"},
+        "sdist": {"filename": sdist.name, "sha256": sha256(sdist)} if args.wheel and sdist.is_file() else None,
+        "course": course,
+        "locks": {lock.name: sha256(lock) for lock in sorted((INSTALLER / "locks").glob("*.lock"))},
         "runtime_validator_sha256": sha256(INSTALLER / "build/runtime_validation.py"),
         "documentation": {name: sha256(docs / "pdf" / name) for name in
                           ("SmarTrain-User-Guide-ru.pdf", "SmarTrain-Learn-ru.pdf")},

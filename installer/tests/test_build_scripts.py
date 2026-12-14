@@ -22,7 +22,7 @@ import build as installer_build  # noqa: E402
 
 
 def test_installer_version_matches_smartrain_package_metadata() -> None:
-    assert version.version_string(ROOT) == "0.0.9"
+    assert version.version_string(ROOT) == common.tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     assert version.numeric("1.2.3rc1") == "1.2.3.0"
 
 
@@ -278,3 +278,15 @@ def test_source_stamp_detects_untracked_and_dirty_changes(tmp_path, monkeypatch)
     assert changed != original
     (tmp_path / "new.py").write_text("new source")
     assert installer_build.source_stamp() != changed
+
+
+def test_release_wheel_rejects_wrong_version_and_bad_record(tmp_path, monkeypatch):
+    wheel = tmp_path / "smartrain-1.0-py3-none-any.whl"
+    monkeypatch.setattr(installer_build, "_WHEEL_RESOURCES", set())
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("smartrain-1.0.dist-info/METADATA", "Name: smartrain\nVersion: 1.0\n")
+        archive.writestr("smartrain-1.0.dist-info/RECORD",
+                         "smartrain-1.0.dist-info/METADATA,sha256=bad,4\nsmartrain-1.0.dist-info/RECORD,,\n")
+    for requested in ("1.1", "1.0"):
+        with pytest.raises(SystemExit):
+            installer_build.release_wheel(wheel, requested)
