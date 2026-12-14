@@ -157,6 +157,26 @@ def _copy_starter(starter_rel: str, dest: Path) -> None:
     raise LearningError(f"starter not found: {starter_rel}")
 
 
+# Normalized hashes of unedited scripts shipped in PyPI and Windows Lite 0.0.9.
+_LEGACY_STARTERS = {
+    "st_05_analyze": [
+        "setup_and_analyze.py",
+        "443b5c3ada751f2f4fa3a29a1a0e4829878420a860e6d527dcf2b784b53f7130",
+        "68d053f557f9a7d19930c685bfa249302e51c72d9072ff2cdbb24b01b268121b"
+    ],
+    "st_06_test_registry": [
+        "setup_and_test.py",
+        "27fc8f5cee738a835a1c88c48a97e13dd0268ecc3abe0d9bf4f0d3b07f8e7a44",
+        "5d06ed3f7c80681de0b59abaf8438edf9348c19cbf9167c153f1eda27caced37"
+    ],
+    "ult_05_export": [
+        "export.py",
+        "46b1ff3874d813b37ca102f832ddd82347a0cfa4d3f5dbe0a540b96ade91fb3e",
+        "de070d349356b396bf8e60a161aa6ded38167835fbe9a31b935a0efd3bba8f08"
+    ]
+}
+
+
 class LearningWorkspace:
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root).expanduser().resolve()
@@ -785,6 +805,42 @@ class LearningWorkspace:
         new_hash = _sha256(encoded)
         return {"path": str(path), "relative_path": info["relative_path"], "sha256": new_hash,
                 "editable": True}
+
+    def starter_update(self, ident: str, track: str) -> dict | None:
+        if ident not in _LEGACY_STARTERS:
+            return None
+        name, *known = _LEGACY_STARTERS[ident]
+        folder = self.project_dir(ident, track)
+        path = self._project_file(folder, name)
+        if not path.is_file():
+            return None
+        raw = path.read_bytes()
+        normalized = raw.replace(b"\r\n", b"\n")
+        if b"from smartrain.services.learn.training_inputs" in normalized or (
+                ident == "ult_05_export" and b"import selected_checkpoint" in normalized):
+            return None
+        return {"file": name, "sha256": _sha256(raw), "unchanged": _sha256(normalized) in known}
+
+    def update_starter(self, ident: str, track: str, expected: str) -> dict:
+        from smartrain.services.learn.jobs import WorkspaceJobLease
+
+        with WorkspaceJobLease(self, "update-starter"), self.lock:
+            update = self.starter_update(ident, track)
+            if not update or not update["unchanged"] or expected != update["sha256"]:
+                raise LearningError("Скрипт изменился. Для обновления создайте новую попытку.", status=409)
+            name = update["file"]
+            folder = self.project_dir(ident, track)
+            original = self._project_file(folder, name).read_bytes()
+            if _sha256(original) != expected:
+                raise LearningError("Файл изменился на диске", status=409)
+            backup = name + ".0.0.9-" + uuid.uuid4().hex[:8] + ".bak"
+            with self._project_file(folder, backup).open("xb") as stream:
+                stream.write(original)
+                stream.flush()
+                os.fsync(stream.fileno())
+            starter = self.get_unit(ident)["starter"]
+            self.save_code(ident, course_resource(f"{starter}/{name}"), expected, track, name)
+            return {"backup": backup, "updated": name}
 
     def open_project_folder(self, ident: str, track: str | None = None) -> dict[str, Any]:
         folder = self.create_project(ident, track)

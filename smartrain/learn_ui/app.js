@@ -243,6 +243,27 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       onActivate: (attemptId) => activateAttempt(attemptId).catch(showError),
     });
   }
+  function renderStarterUpdate(unit) {
+    const update = unit.starter_update;
+    if (!update) return;
+    const notice = make("section", "checkpoint-choice");
+    notice.append(make("p", "", update.unchanged
+      ? "Скрипт версии 0.0.9 устарел. Перед обновлением сохраним его копию. Снова нажмите «Запустить» после обновления. Может потребоваться однократное обучение."
+      : "В этой попытке изменён старый скрипт. Создайте новую попытку с актуальным скриптом. Ваша работа останется доступной."));
+    const button = make("button", "secondary", update.unchanged ? "Обновить учебный скрипт" : "Создать новую попытку");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      if (!update.unchanged) return $("btn-new-attempt").click();
+      withActionLock(async () => {
+        if (!await prepareAction()) return;
+        const data = await api("/api/starter/update", {method: "POST", body: JSON.stringify({
+          id: unit.id, track: activeTrack, sha256: update.sha256,
+        })});
+        await openUnit(unit.id, activeTrack, {history: "none", focus: false, feedback: `Скрипт обновлён. Копия сохранена в ${data.backup}. Нажмите «Запустить».`});
+      }).catch(showError);
+    });
+    notice.append(button); assignmentEl.append(notice);
+  }
   async function renderCheckpointChoices(unit, sequence) {
     if (!["ult_03_val", "ult_04_predict"].includes(unit.id)) return;
     const response = await api(`/api/checkpoints?id=${encodeURIComponent(unit.id)}&track=${encodeURIComponent(activeTrack)}`);
@@ -339,7 +360,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderAssignment(unit);
     await renderCheckpointChoices(unit, sequence);
     if (sequence !== loadSequence) return;
-    renderHints(unit); renderQuiz(quizEl, unit); renderRunPreview(unit); renderModelStatus(unit); renderAttempts(unit);
+    renderHints(unit); renderQuiz(quizEl, unit); renderRunPreview(unit); renderModelStatus(unit); renderAttempts(unit); renderStarterUpdate(unit);
     const quiz = unit.interaction === "quiz";
     document.querySelector(".results-card").classList.toggle("quiz-result-mode", quiz);
     $("workbench").hidden = quiz;
@@ -530,7 +551,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderAssignment(unit);
     await renderCheckpointChoices(unit, sequence);
     if (sequence !== loadSequence) return;
-    renderHints(unit); renderAttempts(unit);
+    renderHints(unit); renderAttempts(unit); renderStarterUpdate(unit);
     if (previousPhase !== unit.phase && !isDirty()) await loadCode(null, sequence);
     return previousPhase !== unit.phase;
   }

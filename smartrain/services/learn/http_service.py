@@ -234,6 +234,7 @@ class LearningService:
         view = self.workspace.unit_view(unit_id, track)
         key = f"{track}:{unit_id}"
         attempt_id = (self.workspace.load_progress().get("active_attempts") or {}).get(key)
+        view["starter_update"] = self.workspace.starter_update(unit_id, track)
         view["attempts"] = self._attempts(unit_id, track)["attempts"]
         view["latest_job"] = self.jobs.latest(unit_id=unit_id, track=track, attempt_id=attempt_id)
         successful = self.jobs.latest(
@@ -494,6 +495,10 @@ class LearningService:
                         track = body.get("track") or service.workspace.load_progress()["track"]
                         service.workspace.record_activity("unit_opened", track=track, unit_id=ident)
                         self._json(200, {"path": str(folder), "unit": service._unit_view(ident, track)})
+                    elif path == "/api/starter/update":
+                        self._json(200, service.workspace.update_starter(
+                            body.get("id", ""), body.get("track") or service.workspace.load_progress()["track"],
+                            body.get("sha256", "")))
                     elif path == "/api/project/open":
                         self._json(200, service.workspace.open_project_folder(body.get("id", ""), body.get("track")))
                     elif path == "/api/new-attempt":
