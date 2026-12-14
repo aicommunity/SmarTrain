@@ -17,27 +17,26 @@
 import argparse
 import base64
 import csv
-import io
-from email.parser import BytesParser
 import glob
 import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import zipfile
+from email.parser import BytesParser
 from pathlib import Path
 
 import fetch
+import lock_profiles
 import make_docs
 import make_icon
 import make_notices
 import make_payload
 import version as version_mod
-import lock_profiles
-from common import tomllib
-from common import DIST, INSTALLER, ROOT, WORK, artifacts, fail, load_manifest, say, sha256
+from common import DIST, INSTALLER, ROOT, WORK, artifacts, fail, load_manifest, say, sha256, tomllib
 
 WINDOWS = INSTALLER / "windows"
 _PACKAGE_DATA_DIRS = (
