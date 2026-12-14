@@ -131,7 +131,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         actual = data.get(key) if isinstance(data, dict) else None
         # names may be list
         ok = actual == expected
-        return ok, f"{key}={actual!r}"
+        return ok, f"{key}={actual!r}" if ok else f"В {rel} укажите {key}={expected!r}. Сейчас {actual!r}"
     if kind == "json_path_exists":
         rel = str(check.get("path") or "")
         dotted = str(check.get("json_path") or "")

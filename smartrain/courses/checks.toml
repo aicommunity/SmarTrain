@@ -238,6 +238,7 @@ kind = "script_and_artifacts"
 script = "fix.py"
 timeout_sec = 60
 expect_files = ["dataset/data.yaml"]
+conditions = [{ kind = "yaml_key_equals", path = "dataset/data.yaml", key = "names", expected = ["helmet", "vest"] }]
 success = "Датасет валиден, data.yaml на месте."
 
 [[checks]]
@@ -248,6 +249,7 @@ script = "fix.py"
 timeout_sec = 60
 expect_files = ["dataset/data.yaml", "dataset/test/labels/test_8.txt"]
 conditions = [
+  { kind = "yaml_key_equals", path = "dataset/data.yaml", key = "names", expected = ["helmet", "vest"] },
   { kind = "yolo_label_row", path = "dataset/test/labels/test_8.txt", class_id = 1, box_px = [84, 66, 106, 91], image_size = 128, tolerance = 0.003 },
 ]
 success = "Строка разметки жилета рассчитана верно, набор по-прежнему валиден."
