@@ -109,14 +109,12 @@ def test_split_counts_override_profiles_for_the_reference_test_set(tmp_path) -> 
 
 
 def test_ult01_transfer_frame_has_exactly_the_vest_the_check_expects() -> None:
-    import tomllib
-
+    from smartrain.services.learn.catalog import load_checks
     from smartrain.services.learn.workspace import ULT01_TRANSFER_CLASS_ID, ULT01_TRANSFER_FRAME
 
-    checks = tomllib.loads(
-        (Path(__file__).parents[1] / "smartrain" / "courses" / "checks.toml").read_text(encoding="utf-8"))
-    check = next(item for item in checks["checks"] if item["id"] == "ult_01_dataset_transfer")
-    condition = check["conditions"][0]
+    check = load_checks()["ult_01_dataset_transfer"]
+    (condition,) = [item for item in check["conditions"] if item["kind"] == "yolo_label_row"]
+    assert condition["class_id"] == ULT01_TRANSFER_CLASS_ID
     assert condition["path"] == f"dataset/{ULT01_TRANSFER_FRAME}"
     index = int(Path(ULT01_TRANSFER_FRAME).stem.split("_")[-1])
     _, boxes = render_scene(index, split="test")
