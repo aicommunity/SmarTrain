@@ -1356,13 +1356,8 @@ class LearningWorkspace:
             ultra = getattr(ultralytics, "__version__", "unknown")
         except Exception as exc:  # noqa: BLE001
             ultra = f"error: {exc}"
-        onnx_version = None
-        try:
-            import onnx
+        from smartrain.services.learn.export_dependencies import export_dependencies
 
-            onnx_version = getattr(onnx, "__version__", "unknown")
-        except Exception:
-            pass
         problems = []
         from smartrain.services.learn.catalog import validate_catalog_integrity
 
@@ -1396,7 +1391,7 @@ class LearningWorkspace:
             "python": sys_version(),
             "smartrain_learn_root": str(self.root),
             "ultralytics": ultra,
-            "optional_dependencies": {"onnx": {"available": onnx_version is not None, "version": onnx_version}},
+            "optional_dependencies": export_dependencies(),
             "models": model_report,
             "model_problems": model_problems,
             "device": doctor_device_report(),

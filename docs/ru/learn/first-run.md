@@ -20,7 +20,14 @@ pip install -e ".[dev]"
 smartrain learn doctor --json
 ```
 
-Смотрите `device.cuda_available`, `optional_dependencies.onnx.available` и `catalog_problems`. Для практического экспорта ONNX установите дополнительную группу: `pip install -e ".[learn-export]"`.
+Смотрите `device.cuda_available`, `optional_dependencies.onnx.available` и `catalog_problems`. Для практического экспорта ONNX установите дополнительную группу: `python -m pip install "smartrain[learn-export]"`. Проверьте также `optional_dependencies.onnxruntime.available`.
+В Windows Lite оба пакета уже входят в поставку. При ошибке загрузки используйте «Починить».
+Разработчики из корня исходного проекта могут выполнить `python -m pip install -e ".[learn-export]"`.
+
+Учебный сервер принимает только локальные подключения через 127.0.0.1 или localhost.
+Команда `smartrain learn track` выбирает отдельный профиль сохранённой работы. Программа из 18 уроков общая.
+Квизы можно пересдавать в той же карточке. «Запустить» работает в проекте, а проверка создаёт отдельную копию.
+Её файлы доступны через вкладку «Файлы» выбранного результата.
 
 ## Подготовка модели
 

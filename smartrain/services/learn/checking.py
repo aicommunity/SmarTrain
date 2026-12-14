@@ -1261,6 +1261,9 @@ def check_task(
                                work if record_workdir else None)
             if not run.get("ok"):
                 detail = (run.get("stderr") or run.get("stdout") or "script failed")[-500:]
+                if task_id.startswith("ult_05_export_") and ".[learn-export]" in detail:
+                    from smartrain.services.learn.export_dependencies import export_advice
+                    detail = "Для экспорта нужны onnx и onnxruntime. " + export_advice()
                 return _result(task_id, check, resolved, _execution_failure_status(run), False, detail, report,
                                work if record_workdir else None)
             ok = True

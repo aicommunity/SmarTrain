@@ -268,7 +268,7 @@ class LearningService:
             def _host_ok(self) -> bool:
                 host = (self.headers.get("Host") or "").lower()
                 return host in {f"{name}:{self.server.server_port}" for name in ("127.0.0.1", "localhost")} or (
-                    self.server.server_port == 80 and host in {"127.0.0.1", "localhost"}
+                    host in {"127.0.0.1", "localhost"}
                 )
 
             def _auth_ok(self, origin_required: bool = False) -> bool:

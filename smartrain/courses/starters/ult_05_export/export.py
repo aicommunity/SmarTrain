@@ -23,11 +23,9 @@ ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 weights = root / "runs" / "detect" / "learn_train" / "weights" / "best.pt"
 device = execution["device"]
 print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
-try:
-    import onnx  # noqa: F401
-    import onnxruntime  # noqa: F401
-except ModuleNotFoundError as exc:
-    raise RuntimeError("Для экспорта и проверки установите: pip install -e '.[learn-export]'") from exc
+from smartrain.services.learn.export_dependencies import require_export
+
+require_export()
 
 from ultralytics import YOLO
 
