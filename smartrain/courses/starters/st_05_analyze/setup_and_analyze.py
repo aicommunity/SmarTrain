@@ -110,6 +110,8 @@ runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, de
 for image_size in IMAGE_SIZES:
     if image_size in runs_by_imgsz:
         continue
+    if os.environ.get("SMART_TRAIN_LEARN_CHECK") == "1":
+        raise ValueError("analysis_runs_incompatible — повторно нажмите «Запустить» для подготовки пары 64/96")
     previous = {p.parent for p in (root / "runs").rglob("training_metadata.json")}
     print(f"ANALYZE_PREPARE_RUN=imgsz_{image_size} profile={execution['id']} train_images={execution['train_images']} device={device} epochs={expected_epochs}", flush=True)
     run_st(root, [

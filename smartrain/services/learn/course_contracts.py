@@ -299,7 +299,7 @@ def _analysis_comparison_contract(check: dict[str, Any], project: Path) -> tuple
     selected_run = answer.get("selected_run")
     selected = next((size for size, data in runs_by_size.items() if data["run_id"] == selected_run), None)
     if selected is None:
-        return False, f"В {answer_rel} выберите run_id из analytics/comparison_runs.json"
+        return False, f"analysis_run_unknown — в {answer_rel} выберите run_id из analytics/comparison_runs.json"
     if answer.get("imgsz") != selected:
         return False, f"В {answer_rel} imgsz должен совпадать с выбранным запуском ({selected})"
     if answer.get("metric_name") != metric_name:
@@ -312,9 +312,9 @@ def _analysis_comparison_contract(check: dict[str, Any], project: Path) -> tuple
         return False, f"В {answer_rel} metric_value должен быть числом из таблицы"
     expected_metric = runs_by_size[selected]["metric"]
     if not math.isfinite(answer_metric) or not math.isclose(answer_metric, expected_metric, rel_tol=0.0, abs_tol=1e-6):
-        return False, f"В {answer_rel} metric_value не совпадает со строкой выбранного run ({expected_metric:g})"
+        return False, f"analysis_metric_mismatch — в {answer_rel} metric_value не совпадает со строкой выбранного run ({expected_metric:g})"
     if answer_metric < max(data["metric"] for data in runs_by_size.values()) - 1e-6:
-        return False, "Выберите запуск с максимальным train_best_metrics/mAP50-95(B); при равенстве допустим любой"
+        return False, "analysis_not_best — выберите запуск с максимальным train_best_metrics/mAP50-95(B); при равенстве допустим любой"
     return True, f"Выбран {selected_run}: imgsz={selected}, {metric_name}={answer_metric:g}; источник сверён"
 
 

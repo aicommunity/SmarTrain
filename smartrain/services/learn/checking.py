@@ -671,6 +671,14 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             )
         return False, diagnostics[0] if diagnostics else f"Нет успешного run с imgsz={expected}"
     if kind == "analysis_comparison_contract":
+        if "analysis_pair" in report:
+            from smartrain.services.learn.training_inputs import analysis_pair
+
+            try:
+                if report["analysis_pair"] != analysis_pair(project, project):
+                    raise ValueError("Изменились запуски или их входные файлы")
+            except (OSError, ValueError, TypeError) as exc:
+                return False, f"analysis_runs_incompatible — {exc}. Повторите «Запустить»."
         return _analysis_comparison_contract(check, project)
     if kind == "tested_run_contract":
         ok, detail, *_ = _tested_run_contract(project)
@@ -1062,6 +1070,18 @@ def check_task(
         work = copy_project(project, Path(workdir) if workdir is not None else None,
                             clean_paths=clean_paths, project_dirname=project_dirname, include_patterns=include_patterns)
         _rebase_project_paths(project, work)
+        if task_id.startswith("st_05_analyze_"):
+            from smartrain.services.learn.training_inputs import analysis_pair
+
+            try:
+                pair = analysis_pair(Path(project), work)
+            except (OSError, ValueError, TypeError) as exc:
+                code = "analysis_runs_missing" if isinstance(exc, FileNotFoundError) else "analysis_runs_incompatible"
+                report["code"] = code
+                return _result(task_id, check, resolved, STATUS_FAIL, False,
+                               "Сначала нажмите «Запустить», чтобы подготовить совместимую пару 64/96. "
+                               f"Проверьте analytics/comparison_runs.json. {exc}", report, work)
+            report["analysis_pair"] = pair
         env_extra = {
             "SMART_TRAIN_LEARN_DEVICE": resolved,
             PROFILE_ENV: execution_profile,
@@ -1336,7 +1356,12 @@ def _result(
 ) -> dict[str, Any]:
     from smartrain.services.learn.execution_profile import resolve_execution_profile
 
+    code = report.get("code")
+    if detail.startswith("analysis_") and " — " in detail:
+        code, detail = detail.split(" — ", 1)
     out = {
+        "code": code,
+        "analysis_pair": report.get("analysis_pair"),
         "task_id": task_id,
         "check_version": int(check.get("version", 1)),
         "kind": check.get("kind"),
@@ -1345,7 +1370,7 @@ def _result(
         "skipped": status == STATUS_SKIPPED,
         "detail": detail,
         "message": detail,
-        "diagnostics": [] if ok or status == STATUS_SKIPPED else [{"message": detail}],
+        "diagnostics": [] if ok or status == STATUS_SKIPPED else [{"message": detail, "code": code}],
         "device": device,
         "execution_profile": resolve_execution_profile(device=device, profile=profile_id_for_device(device)),
         "success": check.get("success") if status == STATUS_OK else None,

@@ -53,3 +53,24 @@ def matches_run(run: Path, dataset_id: str) -> bool:
         return record == training_identity(run, dataset_id)
     except (OSError, ValueError):
         return False
+
+
+def analysis_pair(source: Path, snapshot: Path) -> dict:
+    """Read the learner's selection before the script runs, never its previous output CSV."""
+    from smartrain.services.learn.course_contracts import _safe_project_file
+
+    index = _safe_project_file(source, "analytics/comparison_runs.json")
+    pair = json.loads(index.read_text(encoding="utf-8"))
+    if not isinstance(pair, dict) or set(pair) != {"imgsz_64", "imgsz_96"}:
+        raise ValueError("Ожидаются два запуска 64/96")
+    dataset = _safe_project_file(snapshot, "raw_data/learn_demo")
+    dataset_id = prepare_dataset(dataset)
+    proof = {}
+    for key, rel in pair.items():
+        if not isinstance(rel, str) or not rel.startswith("runs/learn_demo/") or ".." in Path(rel).parts:
+            raise ValueError("Укажите относительный путь к запуску learn_demo")
+        run = _safe_project_file(snapshot, rel)
+        if not matches_run(run, dataset_id):
+            raise ValueError("Данные или веса изменились. Для версии 0.0.9 обновите учебный скрипт.")
+        proof[key] = {"run_id": rel, "sha256": hashlib.sha256((run / "learn-input.json").read_bytes()).hexdigest()}
+    return proof
