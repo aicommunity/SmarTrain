@@ -31,7 +31,7 @@ if (-not $artifact.EmbeddedEntry) { throw 'VC redist is not embedded in Lite' }
 $root = [IO.Path]::GetFullPath($ScratchDirectory)
 $target = Join-Path $root ('redist-' + [guid]::NewGuid().ToString('N') + '.exe')
 New-Item -ItemType Directory -Force -Path $root | Out-Null
-$payloadType.GetMethod('ExtractEmbeddedArtifact').Invoke($payload,[object[]]@($artifact,$target,[Threading.CancellationToken]::None)) | Out-Null
+$payloadType.GetMethod('ExtractEmbeddedArtifact').Invoke($payload,[object[]]@($artifact.PSObject.BaseObject,[string]$target,[Threading.CancellationToken]::None)) | Out-Null
 $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($hash -ne $artifact.Sha256 -or (Get-Item -LiteralPath $target).Length -ne $artifact.Size) { throw 'Extracted prerequisite differs from manifest' }
 Write-Output "PASS: embedded prerequisite SHA256=$hash, bytes=$($artifact.Size); no network or installation needed"
@@ -39,14 +39,14 @@ Write-Output "PASS: embedded prerequisite SHA256=$hash, bytes=$($artifact.Size);
 # Verify the actual acquisition path uses embedded bytes before a wrong local EXE.
 # This process-local override isolates the test from the user's installer cache.
 $downloader = $assembly.GetType('SmarTrain.Setup.Downloader')
-$downloader.GetField('CacheDir').SetValue($null,(Join-Path $root 'private-cache'))
+$downloader.GetField('CacheDir').SetValue($null,[string](Join-Path $root 'private-cache'))
 $local = Join-Path $root ('wrong-source-' + [guid]::NewGuid().ToString('N'))
 $stage = Join-Path $root ('stage-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $local | Out-Null
 [IO.File]::WriteAllText((Join-Path $local $artifact.File),'unrelated redist version')
 $sourceType = $assembly.GetType('SmarTrain.Setup.ArtifactSource')
 $logger = [Action[string]]{param($message) Write-Host $message}
-$source = $sourceType.GetConstructors()[0].Invoke([object[]]@($payload,'http://127.0.0.1:1/unreachable',$local,$logger))
-$acquired = $sourceType.GetMethod('Get').Invoke($source,[object[]]@($artifact,$stage,$null,[Threading.CancellationToken]::None))
+$source = $sourceType.GetConstructors()[0].Invoke([object[]]@($payload.PSObject.BaseObject,'http://127.0.0.1:1/unreachable',[string]$local,[Action[string]]$logger))
+$acquired = $sourceType.GetMethod('Get').Invoke($source,[object[]]@($artifact.PSObject.BaseObject,[string]$stage,$null,[Threading.CancellationToken]::None))
 if ((Get-FileHash -LiteralPath $acquired -Algorithm SHA256).Hash.ToLowerInvariant() -ne $artifact.Sha256) { throw 'Acquisition did not return embedded redist' }
 Write-Output 'PASS: wrong local redist ignored; isolated cache filled from embedded payload without network'
