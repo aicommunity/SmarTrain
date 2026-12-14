@@ -5,7 +5,7 @@ import zipfile
 import pytest
 import yaml
 
-from smartrain.services.learn.checking import STATUS_OK, check_task
+from smartrain.services.learn.checking import check_task
 from smartrain.services.learn.demo_dataset import write_yolo_split_dataset
 
 pytestmark = pytest.mark.learn

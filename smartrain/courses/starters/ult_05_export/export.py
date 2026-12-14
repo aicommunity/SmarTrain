@@ -9,7 +9,6 @@ from pathlib import Path
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution
-
 from smartrain.services.learn.lesson_inputs import selected_checkpoint
 
 parser = argparse.ArgumentParser()

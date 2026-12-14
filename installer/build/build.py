@@ -17,27 +17,26 @@
 import argparse
 import base64
 import csv
-import io
-from email.parser import BytesParser
 import glob
 import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import zipfile
+from email.parser import BytesParser
 from pathlib import Path
 
 import fetch
+import lock_profiles
 import make_docs
 import make_icon
 import make_notices
 import make_payload
 import version as version_mod
-import lock_profiles
-from common import tomllib
-from common import DIST, INSTALLER, ROOT, WORK, artifacts, fail, load_manifest, say, sha256
+from common import DIST, INSTALLER, ROOT, WORK, artifacts, fail, load_manifest, say, sha256, tomllib
 
 WINDOWS = INSTALLER / "windows"
 _PACKAGE_DATA_DIRS = (
@@ -153,8 +152,14 @@ def release_wheel(wheel: Path, version: str) -> dict:
         for name in _WHEEL_RESOURCES:
             if archive.read(name) != (ROOT / name).read_bytes():
                 fail(f"Stale course resource: {name}")
-        return {key: len(tomllib.loads(archive.read(f"smartrain/courses/{filename}.toml").decode())[key])
-                for key, filename in (("units", "catalog"), ("checks", "checks"))}
+        def entries(filename, key):
+            return tomllib.loads(archive.read(f"smartrain/courses/{filename}.toml").decode())[key]
+
+        units = entries("catalog", "units") + entries("labs", "units")
+        checks = entries("checks", "checks")
+        if len({unit["id"] for unit in units}) != len(units):
+            fail("Duplicate course unit IDs")
+        return {"units": len(units), "checks": len(checks)}
 
 
 def make_mirror(part_files, out_dir):

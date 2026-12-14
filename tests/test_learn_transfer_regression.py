@@ -101,6 +101,18 @@ def test_transfer_refuses_the_untouched_practice_solution(unit_id: str, budget_l
     workspace = LearningWorkspace(root)
     workspace.read_code(unit_id, "operator")
     _apply_practice_solution(workspace, unit_id)
+    if unit_id == "st_05_analyze":
+        import time
+
+        from smartrain.services.learn.jobs import JobManager
+        from smartrain.services.learn.run_session import RunSession
+
+        jobs = JobManager(workspace, RunSession())
+        job = jobs.start("run", unit_id, "operator", device="cpu")
+        while job["state"] in {"queued", "running"}:
+            time.sleep(0.25)
+            job = jobs.get(job["job_id"])
+        assert job["state"] == "passed", job["log"][-1500:]
 
     practice = workspace.run_check(UNITS[unit_id]["task"], device="cpu", track="operator", unit_id=unit_id)
     assert practice["ok"], f"{unit_id}: practice solution failed: {practice.get('detail')}"
