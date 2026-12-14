@@ -119,6 +119,10 @@ def test_analyze_selection_requires_two_real_comparable_runs_and_the_best_metric
     answer_path.write_text(json.dumps(answer), encoding="utf-8")
     ok, detail = _evaluate_static(condition, project, {})
     assert not ok and "максимальным" in detail
+    for field, value, code in (("metric_value", 0.99, "analysis_metric_mismatch"),
+                               ("selected_run", "runs/unknown", "analysis_run_unknown")):
+        answer_path.write_text(json.dumps({**answer, field: value}), encoding="utf-8")
+        assert code in _evaluate_static(condition, project, {})[1]
 
 
 def test_registry_promotion_requires_same_run_checkpoint_and_test_metrics(tmp_path) -> None:
