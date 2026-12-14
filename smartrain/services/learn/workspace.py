@@ -843,7 +843,9 @@ class LearningWorkspace:
             return {"backup": backup, "updated": name}
 
     def open_project_folder(self, ident: str, track: str | None = None) -> dict[str, Any]:
-        folder = self.create_project(ident, track)
+        return self.open_folder(self.create_project(ident, track))
+
+    def open_folder(self, folder: Path) -> dict[str, Any]:
         if os.name == "nt":
             try:
                 explorer = Path(os.environ.get("WINDIR", "C:\\Windows")) / "explorer.exe"

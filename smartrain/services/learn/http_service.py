@@ -234,6 +234,14 @@ class LearningService:
         view = self.workspace.unit_view(unit_id, track)
         key = f"{track}:{unit_id}"
         attempt_id = (self.workspace.load_progress().get("active_attempts") or {}).get(key)
+        if unit_id in {"ult_03_val", "ult_04_predict", "ult_05_export"}:
+            folder = self.workspace.project_dir(unit_id, track)
+            receipt = self.workspace._project_file(folder, "inputs/checkpoint.json")
+            if receipt.is_file():
+                try:
+                    view["selected_checkpoint"] = {"attempt_id": json.loads(receipt.read_text(encoding="utf-8"))["attempt_id"]}
+                except (ValueError, KeyError, TypeError):
+                    view["selected_checkpoint"] = {"attempt_id": "проверьте выбранные веса"}
         view["starter_update"] = self.workspace.starter_update(unit_id, track)
         view["attempts"] = self._attempts(unit_id, track)["attempts"]
         view["latest_job"] = self.jobs.latest(unit_id=unit_id, track=track, attempt_id=attempt_id)
@@ -499,6 +507,13 @@ class LearningService:
                         self._json(200, service.workspace.update_starter(
                             body.get("id", ""), body.get("track") or service.workspace.load_progress()["track"],
                             body.get("sha256", "")))
+                    elif path == "/api/results/open":
+                        job_id = str(body.get("job_id", ""))
+                        job = service.jobs.get(job_id)
+                        if (job["unit_id"] != body.get("id") or job["track"] != body.get("track")
+                                or job.get("attempt_id") != body.get("attempt_id")):
+                            raise LearningError("Результат не относится к выбранной попытке")
+                        self._json(200, service.workspace.open_folder(service._job_root(job_id)))
                     elif path == "/api/project/open":
                         self._json(200, service.workspace.open_project_folder(body.get("id", ""), body.get("track")))
                     elif path == "/api/new-attempt":

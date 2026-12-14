@@ -245,6 +245,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   function renderStarterUpdate(unit) {
     const update = unit.starter_update;
+    if (unit.interaction === "quiz") assignmentEl.append(make("p", "muted", "Можно изменить ответы и проверить их снова в этом уроке."));
     if (!update) return;
     const notice = make("section", "checkpoint-choice");
     notice.append(make("p", "", update.unchanged
@@ -280,6 +281,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     button.addEventListener("click", () => withActionLock(async () => {
       if (!await prepareAction()) return;
       await api("/api/inputs/checkpoint", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, job_id: select.value }) });
+      unit.selected_checkpoint = response.checkpoints.find(item => item.job_id === select.value);
+      renderRunPreview(unit);
       setFeedback("Веса скопированы как явный вход. Происхождение и хеш сохранены; запуск оценит эту модель.");
     }).catch(showError));
     section.append(select, button); assignmentEl.append(section);
@@ -565,7 +568,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
         const result = job.result || {};
         const isQuiz = job.kind === "check" && result.kind === "quiz"
           && job.unit_id === currentId && job.track === activeTrack;
-        if (!isQuiz) setFeedback(job.state === "passed" ? (job.kind === "run" ? "Программа завершилась без ошибки." : (result.success || result.detail || "Задание пройдено")) : (job.detail || result.detail || `Итог: ${job.state}`), !["passed", "skipped"].includes(job.state));
+        if (!isQuiz) setFeedback("");
         if (job.kind === "prepare" && job.unit_id === currentId) {
           currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
           renderModelStatus(currentUnit);
@@ -614,7 +617,19 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   async function refreshResultFiles(jobId, job = null) {
     try {
       const data = await api(`/api/results/${encodeURIComponent(jobId)}/files`);
-      resultFiles.renderList(data.files || [], jobId);
+      if (job && job.unit_id !== currentId) return;
+      const priority = ["analytics/comparison_runs.json", "analytics/runs_summary.csv"];
+      const files = data.files || [];
+      files.sort((a, b) => Number(priority.includes(b.path)) - Number(priority.includes(a.path)));
+      resultFiles.renderList(files, jobId);
+      if (files.length && job?.attempt_id) {
+        const row = make("li"), open = make("button", "secondary", "Открыть папку результата");
+        open.type = "button";
+        open.addEventListener("click", () => api("/api/results/open", {method: "POST",
+          body: JSON.stringify({job_id: jobId, id: job.unit_id, track: job.track, attempt_id: job.attempt_id}),
+        }).catch(showError));
+        row.append(open); $("file-list").prepend(row);
+      }
       await metricsRenderer.renderSummary(data.files || [], jobId, job, $("metric-summary"));
     } catch (_) {
       $("file-list").replaceChildren(); $("image-list").replaceChildren(); $("metric-preview").textContent = "Для этого задания пока нет файловых результатов.";

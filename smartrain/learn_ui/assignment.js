@@ -20,7 +20,16 @@ export function renderRunPreview(unit) {
   const command = runCommandText(unit);
   if (!command || unit.interaction === "quiz") { target.hidden = true; return; }
   target.hidden = false;
-  target.append("«Запустить» выполнит ", make("code", "", command), " в папке урока. «Проверить задание» сохранит файлы и сверит результат с условием задания.");
+  target.append("«Запустить» выполнит ", make("code", "", command), " в папке урока. Проверка выполняется в отдельной копии. Её результаты доступны во вкладке «Файлы».");
+  let cost = "";
+  if (unit.id === "st_05_analyze") cost = "Сначала подготовьте запуски 64 и 96 кнопкой «Запустить». Проверка сравнит их без повторного обучения.";
+  if (unit.id === "st_06_test_registry") cost = "Проверка заново выполнит test. Если нет совместимых весов, она сначала обучит модель.";
+  if (["ult_02_train", "st_04_train_cli", "project_capstone", "lab_02_knobs"].includes(unit.id))
+    cost = unit.id === "lab_02_knobs" ? "Проверка выполнит два обучения с разными размерами входа." : "При каждой проверке модель обучается заново.";
+  if (["ult_03_val", "ult_04_predict", "ult_05_export"].includes(unit.id))
+    cost = unit.selected_checkpoint ? `Проверка использует веса из урока обучения, попытка ${unit.selected_checkpoint.attempt_id}.`
+      : "Без выбора готовых весов проверка сначала обучит модель. Это может занять несколько минут.";
+  if (cost) target.append(make("p", "", cost));
 }
 
 export function formatMegabytes(bytes) {
