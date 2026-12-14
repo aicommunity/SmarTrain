@@ -13,6 +13,8 @@ from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
 from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
 from smartrain.services.learn.execution_profile import configure_learn_execution
 
+from smartrain.services.learn.training_inputs import matches_run, prepare_dataset, remember_run
+
 # learn-edit:promotion ИЗМЕНИТЬ: после практики включите продвижение проверенного run в models/.
 PROMOTE_TO_REGISTRY = False
 
@@ -60,7 +62,7 @@ def successful_run_dirs(root: Path, dataset_hash: str, expected_epochs: int, dev
             args_epochs = int(args_data.get("epochs") or 0)
         except (TypeError, ValueError):
             continue
-        if (args_epochs != expected_epochs
+        if (args_data.get("imgsz") != 64 or dataset.get("name") != "learn_demo" or args_epochs != expected_epochs
                 or str(args_data.get("device") if args_data.get("device") is not None else "").casefold() != device.casefold()):
             continue
         if any(path.is_file() for path in metadata_path.parent.rglob("*.pt")
@@ -82,18 +84,25 @@ for generated_path in (selection_path, tested_run_path):
         generated_path.unlink()
 os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
 deploy_workspace(str(root))
-seed_demo_into_workspace(root, force=False, dataset_name="learn_demo")
+dataset_id = prepare_dataset(seed_demo_into_workspace(root, force=False, dataset_name="learn_demo"))
 run_st(root, ["scan"])
 device = execution["device"]
 dataset_hash = calculate_dataset_hash(root / "datasets" / "learn_demo")
 runs = successful_run_dirs(root, dataset_hash, int(execution["epochs"]), device)
+previous = {p.parent for p in (root / "runs").rglob("training_metadata.json")}
+runs = [run for run in runs if matches_run(run, dataset_id)]
+if runs:
+    print("LEARN_REUSE_RUN=" + runs[-1].relative_to(root).as_posix(), flush=True)
 if not runs:
     print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}", flush=True)
     run_st(root, [
         "train", "--data", "learn_demo", "--model", "yolo11n.pt",
         "--img-size", "64", "--epochs", str(execution["epochs"]), "--device", device, "-y",
     ])
-    runs = successful_run_dirs(root, dataset_hash, int(execution["epochs"]), device)
+    runs = [p for p in successful_run_dirs(root, dataset_hash, int(execution["epochs"]), device)
+            if p not in previous]
+    if runs:
+        remember_run(runs[-1], dataset_id)
 if not runs:
     raise RuntimeError("no successful training run with a model checkpoint is available for test")
 

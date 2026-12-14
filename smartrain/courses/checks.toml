@@ -358,7 +358,7 @@ expect_files = ["runs/detect/learn_train/weights/best.onnx", "runs/detect/learn_
 conditions = [
   { kind = "onnx_model_valid", path = "runs/detect/learn_train/weights/best.onnx" },
   { kind = "onnx_parity_report", script = "export.py", imgsz = 64, weights = "runs/detect/learn_train/weights/best.pt", onnx = "runs/detect/learn_train/weights/best.onnx", images = "dataset/test/images", report = "runs/detect/learn_export/parity_report.json", minimum_frames = 1 },
-  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", allow_selected_checkpoint = true, args_path = "runs/detect/learn_train/args.yaml" },
 ]
 success = "Статический ONNX создан и численно сверен с checkpoint на test-кадрах."
 
@@ -372,7 +372,7 @@ expect_files = ["runs/detect/learn_train/weights/best.onnx", "runs/detect/learn_
 conditions = [
   { kind = "onnx_model_valid", path = "runs/detect/learn_train/weights/best.onnx" },
   { kind = "onnx_parity_report", script = "export.py", imgsz = 96, weights = "runs/detect/learn_train/weights/best.pt", onnx = "runs/detect/learn_train/weights/best.onnx", images = "dataset/test/images", report = "runs/detect/learn_export/parity_report.json", minimum_frames = 1 },
-  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_path = "runs/detect/learn_train/args.yaml" },
+  { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", allow_selected_checkpoint = true, args_path = "runs/detect/learn_train/args.yaml" },
 ]
 success = "Статический ONNX с imgsz=96 создан и сверен на test-кадрах."
 

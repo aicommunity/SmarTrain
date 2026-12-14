@@ -387,6 +387,11 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                 return False, "В отчёте должны быть исходные допуски rtol=1e-3 и atol=1e-4"
             weights = _safe_project_file(project, str(check.get("weights") or ""))
             onnx_path = _safe_project_file(project, str(check.get("onnx") or ""))
+            if (project / "inputs/checkpoint.json").is_file():
+                from smartrain.services.learn.lesson_inputs import selected_checkpoint
+
+                if _file_sha256(selected_checkpoint(project, weights)) != _file_sha256(weights):
+                    return False, "Экспорт выполнен с другими весами. Выберите checkpoint заново."
             if not weights.is_file() or hashlib.sha256(weights.read_bytes()).hexdigest() != payload.get("weights_sha256"):
                 return False, "Checkpoint из отчёта отсутствует или SHA-256 не совпадает"
             if not onnx_path.is_file() or hashlib.sha256(onnx_path.read_bytes()).hexdigest() != payload.get("onnx_sha256"):
@@ -1082,6 +1087,8 @@ def check_task(
                                "Сначала нажмите «Запустить», чтобы подготовить совместимую пару 64/96. "
                                f"Проверьте analytics/comparison_runs.json. {exc}", report, work)
             report["analysis_pair"] = pair
+            if output_callback:
+                output_callback("stdout", "Сверяем таблицу с сохранённой парой 64/96 без обучения.\n")
         env_extra = {
             "SMART_TRAIN_LEARN_DEVICE": resolved,
             PROFILE_ENV: execution_profile,
@@ -1362,6 +1369,8 @@ def _result(
     out = {
         "code": code,
         "analysis_pair": report.get("analysis_pair"),
+        "reused_inputs": [line for line in (report.get("stdout") or "").splitlines()
+                          if line.startswith("LEARN_REUSE_")],
         "task_id": task_id,
         "check_version": int(check.get("version", 1)),
         "kind": check.get("kind"),

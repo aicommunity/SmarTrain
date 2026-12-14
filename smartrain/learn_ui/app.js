@@ -265,7 +265,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     notice.append(button); assignmentEl.append(notice);
   }
   async function renderCheckpointChoices(unit, sequence) {
-    if (!["ult_03_val", "ult_04_predict"].includes(unit.id)) return;
+    if (!["ult_03_val", "ult_04_predict", "ult_05_export"].includes(unit.id)) return;
     const response = await api(`/api/checkpoints?id=${encodeURIComponent(unit.id)}&track=${encodeURIComponent(activeTrack)}`);
     if (sequence !== loadSequence || currentId !== unit.id) return;
     const section = make("section", "checkpoint-choice");

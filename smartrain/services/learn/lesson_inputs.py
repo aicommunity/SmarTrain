@@ -29,7 +29,7 @@ def selected_checkpoint(root: Path, fallback: Path) -> Path:
 
 def checkpoint_options(workspace, jobs, unit_id: str, track: str) -> list[dict]:
     unit = workspace.get_unit(unit_id)
-    if unit_id not in {"ult_03_val", "ult_04_predict"} or track not in unit["tracks"]:
+    if unit_id not in {"ult_03_val", "ult_04_predict", "ult_05_export"} or track not in unit["tracks"]:
         return []
     result: list[dict[str, Any]] = []
     offset = 0

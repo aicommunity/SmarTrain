@@ -1,6 +1,7 @@
 """Export a static ONNX model and compare raw outputs on held-out frames."""
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,8 @@ from pathlib import Path
 from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution
+
+from smartrain.services.learn.lesson_inputs import selected_checkpoint
 
 parser = argparse.ArgumentParser()
 # learn-edit:imgsz ИЗМЕНИТЬ: задайте размер входного изображения для экспортируемой модели.
@@ -27,6 +30,13 @@ except ModuleNotFoundError as exc:
     raise RuntimeError("Для экспорта и проверки установите: pip install -e '.[learn-export]'") from exc
 
 from ultralytics import YOLO
+
+# Экспорт сохраняет ONNX рядом с весами, поэтому используем отдельную рабочую копию.
+selected = selected_checkpoint(root, weights)
+if selected != weights:
+    weights.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(selected, weights)
+    print("LEARN_REUSE_CHECKPOINT=inputs/checkpoint.pt", flush=True)
 
 # Чистая проверочная копия при необходимости создаёт собственные веса для экспорта.
 if not weights.is_file():

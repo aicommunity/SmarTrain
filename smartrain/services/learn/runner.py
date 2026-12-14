@@ -65,6 +65,8 @@ def copy_project(
                 if not source.is_file():
                     continue
                 relative = source.relative_to(src)
+                if relative.parts[0] == "runs" and "tests" in relative.parts:
+                    continue
                 if relative.parts[0] in excluded_roots:
                     continue
                 destination_file = project / relative
