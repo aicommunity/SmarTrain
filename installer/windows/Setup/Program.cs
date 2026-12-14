@@ -15,6 +15,8 @@ namespace SmarTrain.Setup
         [STAThread]
         static int Main(string[] args)
         {
+            int? configuredExit = DpiBootstrap.Run(args);
+            if (configuredExit.HasValue) return configuredExit.Value;
             AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
             if (args.Length == 1 && string.Equals(args[0], "/internal-gpu-probe", StringComparison.OrdinalIgnoreCase))
                 return GpuProbe.RunProbeProcess();

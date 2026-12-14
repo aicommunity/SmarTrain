@@ -32,6 +32,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="$(ShareDir)DpiBootstrap.cs" Link="Shared\DpiBootstrap.cs" />
     <Compile Include="AssemblyInfo.cs" />
     <Compile Include="Options.cs" />
     <Compile Include="Payload.cs" />
