@@ -82,3 +82,26 @@ installer/tests/dpi_layout/bin/Release/DpiLayout.exe <Setup.exe> <report-directo
 Версия остаётся 0.0.9. После проверки новая сборка Lite заменяет одноимённый EXE релиза
 GitHub, вместе с SHA256SUMS и build-report. Исходный тег не переносится; точный commit
 этой сборки указан в отчёте и примечании релиза. Новая публикация PyPI не выполняется.
+
+### Опубликованный результат
+
+Исправление и проверки закоммичены в `faae6de` (включает предыдущий перенос redist `a3a9fa7`).
+[Windows installer CI](https://github.com/aicommunity/SmarTrain/actions/runs/49281034033) и
+[основной CI](https://github.com/aicommunity/SmarTrain/actions/runs/49281034073) — success.
+
+14.12.2026 заменены все три прежних файла [релиза 0.0.9](https://github.com/aicommunity/SmarTrain/releases/tag/0.0.9).
+Новые файлы сначала загружены под временными именами и скачаны для проверки SHA-256;
+затем переключены на штатные имена, прежние assets удалены. Запасная копия прежних файлов
+сохранена локально. Тег и версия Python-пакета не изменены.
+
+- Сборка: `gfaae6dec00cf`, исходное дерево чистое.
+- EXE: 38 733 824 байт.
+- SHA-256: `c3db46fd65c5258a5ab8156fc3f20a05bcae6da6d4bed721f8e55c750e0dac5a`.
+- [Скачать Lite](https://github.com/aicommunity/SmarTrain/releases/download/0.0.9/SmarTrainSetup-0.0.9-x64-lite.exe).
+- Локальная копия: `installer/.cache/work/dpi-fix-20261214/dist/SmarTrainSetup-0.0.9-x64-lite.exe`.
+- Протокол публикации: `verification-artifacts/installer-dpi-release-result.json`.
+
+Первая попытка сборки остановилась из-за заполненного диска E:; она не публиковалась.
+После переноса промежуточных артефактов проверок на C: сборка повторена успешно.
+В опубликованном EXE отдельно проверены тихий запуск и извлечение закреплённого redist
+без сети, в том числе при наличии неподходящего одноимённого файла в выбранной папке.
