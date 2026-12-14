@@ -254,8 +254,6 @@ class LearningService:
         verification = (self.workspace.load_progress().get("verified_files") or {}).get(key) or {}
         view["verified_result_id"] = verification.get("result_id")
         return view
-        self.expected_host = "127.0.0.1"
-        self.origin = "http://127.0.0.1"
 
     def handler(self):
         service = self
@@ -268,8 +266,10 @@ class LearningService:
                 return
 
             def _host_ok(self) -> bool:
-                host = (self.headers.get("Host") or "").split(":")[0]
-                return host in {self.server.expected_host, "localhost"}  # type: ignore[attr-defined]
+                host = (self.headers.get("Host") or "").lower()
+                return host in {f"{name}:{self.server.server_port}" for name in ("127.0.0.1", "localhost")} or (
+                    self.server.server_port == 80 and host in {"127.0.0.1", "localhost"}
+                )
 
             def _auth_ok(self, origin_required: bool = False) -> bool:
                 return self._auth_error(origin_required) is None
@@ -657,6 +657,12 @@ def start_learning_ui(
     launcher_ready: bool = False,
     readiness_stream: TextIO | None = None,
 ) -> None:
+    bind = bind.strip().lower()
+    if bind == "0.0.0.0":
+        print("Learn работает только локально. Используется 127.0.0.1.", file=sys.stderr)
+    elif bind not in {"127.0.0.1", "localhost"}:
+        raise LearningError("Learn доступен только на этом компьютере. Укажите 127.0.0.1 или localhost.")
+    bind = "127.0.0.1"
     service = LearningService(workspace)
     warm_device_probe()
     handler = service.handler()
