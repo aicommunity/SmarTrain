@@ -195,8 +195,11 @@ namespace SmarTrain.Setup
                     throw new InvalidDataException("Lock-файл профиля не совпадает с манифестом.");
 
                 Step(25, "Проверка системного Visual C++ Runtime");
-                string redist = source.Get(redistArtifact, payloadDir, null, cancel);
-                EnsureVCRedist(redist, cancel);
+                if (!HasVCRedist(log.Write))
+                {
+                    string redist = source.Get(redistArtifact, payloadDir, null, cancel);
+                    EnsureVCRedist(redist, cancel);
+                }
 
                 Step(28, "Установка закреплённых пакетов офлайн");
                 int pip = Proc.Run(python, new[] { "-E", "-X", "utf8", "-s", "-m", "pip", "install", "--no-index", "--find-links", wheels,
@@ -352,20 +355,41 @@ namespace SmarTrain.Setup
                 throw new InvalidOperationException("Не удалось завершить учебный помощник. Закройте его через значок в трее и повторите обновление.");
         }
 
-        void EnsureVCRedist(string path, CancellationToken cancel)
+        // Keep in sync with installer/payload.toml: never downgrade a newer v14 runtime.
+        internal static bool VCRedistMeetsMinimum(bool installed, string value)
         {
-            try
+            Version version;
+            return installed && Version.TryParse((value ?? "").TrimStart('v', 'V'), out version)
+                && version >= new Version(14, 44, 35211, 0);
+        }
+
+        internal static bool HasVCRedist(Action<string> log)
+        {
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
-                using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"))
+                try
                 {
-                    if (key != null && Convert.ToInt32(key.GetValue("Installed", 0)) == 1)
+                    using (var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+                    using (var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"))
                     {
-                        log.Write("Microsoft Visual C++ Runtime уже установлен.");
-                        return;
+                        if (key == null) continue;
+                        string version = Convert.ToString(key.GetValue("Version", ""));
+                        if (string.IsNullOrWhiteSpace(version))
+                            version = string.Join(".", new[] { "Major", "Minor", "Bld", "Rbld" }
+                                .Select(name => Convert.ToString(key.GetValue(name, 0))));
+                        if (!VCRedistMeetsMinimum(Convert.ToInt32(key.GetValue("Installed", 0)) == 1, version)) continue;
+                        if (log != null) log("Microsoft Visual C++ Runtime x64 " + version + " уже установлен; файл redist не требуется.");
+                        return true;
                     }
                 }
+                catch (Exception e) { if (log != null) log("Не удалось прочитать состояние Visual C++ Runtime: " + e.Message); }
             }
-            catch (Exception e) { log.Write("Не удалось прочитать состояние Visual C++ Runtime: " + e.Message); }
+            return false;
+        }
+
+        void EnsureVCRedist(string path, CancellationToken cancel)
+        {
+            if (HasVCRedist(log.Write)) return;
             cancel.ThrowIfCancellationRequested();
             log.Write("Устанавливаю Microsoft Visual C++ Redistributable x64 с запросом UAC.");
             var psi = new ProcessStartInfo(path, "/install /quiet /norestart") { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(path) };

@@ -116,12 +116,18 @@ def test_full_payload_parts_are_bounded_and_reassemble_by_hash(tmp_path: Path) -
     assert sum(part["size"] for part in parts) == len(content)
 
 
-def test_lite_embedded_bundle_contains_only_artifacts_without_upstream_urls(tmp_path: Path) -> None:
+def test_lite_embedded_bundle_includes_prerequisite_even_with_upstream_url(tmp_path: Path) -> None:
     embedded = tmp_path / "embedded.bin"
     embedded.write_bytes(b"embedded fallback")
     downloadable = tmp_path / "download.whl"
     downloadable.write_bytes(b"download from upstream")
+    redist = tmp_path / "vc_redist.x64.exe"
+    redist.write_bytes(b"pinned prerequisite")
     artifacts = {
+        "redist-id": {
+            "id": "redist-id", "file": redist.name, "kind": "prerequisite",
+            "sources": ["https://example.test/vc_redist.x64.exe"], "source_path": redist,
+        },
         "embedded-id": {
             "id": "embedded-id", "file": "docs.zip", "sources": [], "source_path": embedded,
         },
@@ -134,9 +140,10 @@ def test_lite_embedded_bundle_contains_only_artifacts_without_upstream_urls(tmp_
     bundle, entries = make_payload._zip_lite_embedded(artifacts, tmp_path / "lite-payload.zip")
 
     assert bundle is not None
-    assert entries == {"embedded-id": "embedded-id/docs.zip"}
+    assert entries == {"embedded-id": "embedded-id/docs.zip", "redist-id": "redist-id/vc_redist.x64.exe"}
     with zipfile.ZipFile(bundle) as archive:
-        assert archive.namelist() == ["embedded-id/docs.zip"]
+        assert archive.namelist() == ["embedded-id/docs.zip", "redist-id/vc_redist.x64.exe"]
+        assert archive.read("redist-id/vc_redist.x64.exe") == b"pinned prerequisite"
         assert archive.read("embedded-id/docs.zip") == b"embedded fallback"
 
 

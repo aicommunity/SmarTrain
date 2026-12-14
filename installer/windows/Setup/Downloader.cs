@@ -209,18 +209,18 @@ namespace SmarTrain.Setup
             }
             if (File.Exists(cached)) File.Delete(cached);
 
+            if (!string.IsNullOrWhiteSpace(artifact.EmbeddedBundle))
+            {
+                log("Извлекаю встроенный файл установщика: " + artifact.File);
+                payload.ExtractEmbeddedArtifact(artifact, cached, cancel);
+                return cached;
+            }
+
             string raw = SafeChild(sourceDirectory, artifact.File);
             if (File.Exists(raw))
             {
                 log("Проверяю локальный файл: " + artifact.File);
                 CopyVerified(raw, cached, artifact);
-                return cached;
-            }
-
-            if (!string.IsNullOrWhiteSpace(artifact.EmbeddedBundle))
-            {
-                log("Извлекаю встроенный файл установщика: " + artifact.File);
-                payload.ExtractEmbeddedArtifact(artifact, cached, cancel);
                 return cached;
             }
 

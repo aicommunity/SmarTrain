@@ -76,9 +76,9 @@ def _zip_runtime_tools(destination: Path) -> Path:
 
 
 def _zip_lite_embedded(artifact_sources: dict[str, dict], destination: Path) -> tuple[Path | None, dict[str, str]]:
-    """Bundle small Lite-only artifacts that have no stable upstream download URL."""
+    """Bundle local Lite artifacts and the pinned VC prerequisite, even with an upstream URL."""
     items = sorted(
-        (item for item in artifact_sources.values() if not item["sources"]),
+        (item for item in artifact_sources.values() if not item["sources"] or item.get("kind") == "prerequisite"),
         key=lambda item: item["id"],
     )
     if not items:
