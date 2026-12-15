@@ -32,7 +32,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
 
   // ------------------------------------------------------------------ service link (U22)
   const { api, service, heartbeat } = createServiceLink({ token });
-  const resultFiles = createResultFiles({ token, onError: showError });
+  const resultFiles = createResultFiles({ token, api });
   const selfCheck = createSelfCheck({
     api, onError: showError,
     getState: () => ({ unit: currentUnit, id: currentId, track: activeTrack, loading: unitLoading }),
@@ -626,24 +626,19 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
 
   // ------------------------------------------------------------------ results, metrics (U18, U19)
   async function refreshResultFiles(jobId, job = null) {
+    const ticket = resultFiles.releaseImages();
+    clearResultPanels();
+    const empty = "Для этого задания нет числовых метрик.";
+    $("metric-preview").textContent = empty;
     try {
-      const data = await api(`/api/results/${encodeURIComponent(jobId)}/files`);
-      if (job && job.unit_id !== currentId) return;
-      const priority = ["analytics/comparison_runs.json", "analytics/runs_summary.csv"];
-      const files = data.files || [];
-      files.sort((a, b) => Number(priority.includes(b.path)) - Number(priority.includes(a.path)));
-      resultFiles.renderList(files, jobId);
-      if (files.length && job?.attempt_id) {
-        const row = make("li"), open = make("button", "secondary", "Открыть папку результата");
-        open.type = "button";
-        open.addEventListener("click", () => api("/api/results/open", {method: "POST",
-          body: JSON.stringify({job_id: jobId, id: job.unit_id, track: job.track, attempt_id: job.attempt_id}),
-        }).catch(showError));
-        row.append(open); $("file-list").prepend(row);
-      }
+      const data = await api("/api/results/" + encodeURIComponent(jobId) + "/files");
+      if (!resultFiles.current(ticket) || data.unit_id !== currentId) return;
+      resultFiles.renderList(data);
       await metricsRenderer.renderSummary(data.files || [], jobId, job, $("metric-summary"));
-    } catch (_) {
-      $("file-list").replaceChildren(); $("image-list").replaceChildren(); $("metric-preview").textContent = "Для этого задания пока нет файловых результатов.";
+      if (resultFiles.current(ticket) && $("metric-summary").childElementCount) $("metric-preview").textContent = "";
+    } catch (error) {
+      if (resultFiles.current(ticket)) $("file-preview").textContent = job?.artifacts_removed_at ?
+        "Файлы результата удалены." : error.message;
     }
   }
   // ------------------------------------------------------------------ conflicts and errors

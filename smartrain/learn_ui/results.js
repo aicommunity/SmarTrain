@@ -187,57 +187,148 @@ export function showResultTab(name, { focus = false } = {}) {
 
 export function formatSize(size) { return size < 1024 ? `${size} Б` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} КиБ` : `${(size / 1024 / 1024).toFixed(1)} МиБ`; }
 
-// Result files of one job: the list, previews and image object URLs that must be released.
-export function createResultFiles({ token, onError }) {
-  let imageUrls = [];
-  const fileUrl = (jobId, relative) => `/api/results/${encodeURIComponent(jobId)}/file?path=${encodeURIComponent(relative)}`;
-  function releaseImages() { imageUrls.forEach((url) => URL.revokeObjectURL(url)); imageUrls = []; }
-  async function fetchText(jobId, relative) {
-    const response = await fetch(fileUrl(jobId, relative), { headers: { "X-ST-Token": token } });
+// File previews never execute content or change tabs.
+function textLines(source) {
+  const lines = make("ol", "source-lines");
+  for (const text of source.split(/\r\n?|\n/)) lines.append(make("li", "", text || " "));
+  return lines;
+}
+
+function renderContent(data, content, path) {
+  const reason = {row_limit: "Показаны первые 200 записей.", byte_limit: "Показаны первые 512 КиБ.",
+    incomplete_csv_record: "Последняя неполная запись пропущена."};
+  if (data.truncated) content.append(make("p", "muted", (reason[data.truncation_reason] || "") +
+    (data.partial_record ? " Последняя неполная запись пропущена." : "")));
+  if (data.text === undefined) {
+    content.append(make("p", "", data.message));
+    if (data.sha256) content.append(make("p", "", "SHA-256 · " + data.sha256));
+    return;
+  }
+  const box = make("div", "preview-scroll");
+  if (data.records) renderCsvTable(box, data.records, false, make);
+  else if (/\.json$/i.test(path)) {
+    try { box.append(textLines(JSON.stringify(JSON.parse(data.text), null, 2))); }
+    catch { content.append(make("p", "muted", "Не удалось отформатировать JSON. Показан исходный текст.")); }
+  }
+  if (box.childElementCount) {
+    const toggle = make("button", "secondary", "Исходный текст");
+    const formatted = box.firstElementChild;
+    toggle.onclick = () => {
+      const raw = formatted.isConnected;
+      box.replaceChildren(raw ? textLines(data.raw_text ?? data.text) : formatted);
+      toggle.textContent = raw ? (data.records ? "Таблица" : "Форматированный JSON") : "Исходный текст";
+    };
+    content.append(toggle);
+  } else box.append(textLines(data.text));
+  content.append(box);
+}
+
+export function createResultFiles({ token, api }) {
+  const dialog = $("artifact-dialog"), content = $("artifact-content"), notice = $("artifact-notice");
+  let controller, url, observer, gallery, generation = 0;
+  const images = [];
+  const fileUrl = (id, path) => "/api/results/" + encodeURIComponent(id) + "/file?path=" + encodeURIComponent(path);
+  const request = (id, path, signal) => fetch(fileUrl(id, path), { signal, headers: { "X-ST-Token": token } });
+  function close() {
+    controller?.abort();
+    if (url) URL.revokeObjectURL(url);
+    url = null;
+    content.replaceChildren();
+  }
+  dialog.onclose = () => { if (!dialog.open) close(); };
+  $("artifact-close").onclick = () => dialog.close();
+  function releaseImages() {
+    generation++;
+    observer?.disconnect(); gallery?.abort();
+    for (const src of images.splice(0)) URL.revokeObjectURL(src);
+    if (dialog.open) dialog.close();
+    close();
+    $("file-tools").replaceChildren();
+    $("metric-summary").dataset.jobId = "";
+    return generation;
+  }
+  async function fetchText(id, path) {
+    const response = await request(id, path, gallery?.signal);
     if (!response.ok) return null;
-    const data = await response.json().catch(() => ({}));
-    return data.text === undefined ? null : data.text;
-  }
-  async function view(jobId, relative, kind) {
-    const response = await fetch(fileUrl(jobId, relative), { headers: { "X-ST-Token": token } });
-    const type = response.headers.get("Content-Type") || "";
-    if (!response.ok) { const error = await response.json().catch(() => ({})); throw new Error(error.error || "Не удалось прочитать файл"); }
-    if (type.startsWith("image/")) {
-      const blob = await response.blob(), url = URL.createObjectURL(blob); imageUrls.push(url);
-      const figure = make("figure"), img = make("img");
-      img.src = url; img.alt = relative; figure.append(img, make("figcaption", "", relative)); $("image-list").append(figure); return;
-    }
     const data = await response.json();
-    if (data.text !== undefined) {
-      if (kind === "table" || relative.toLowerCase().endsWith(".csv")) renderCsvTable($("metric-preview"), data.text, data.truncated, make);
-      else {
-        const pre = make("pre", "log", data.text + (data.truncated ? "\n…файл сокращён до 512 КиБ" : ""));
-        const target = /\.(json|ya?ml)$/i.test(relative) ? $("metric-preview") : $("file-preview"); target.replaceChildren(pre);
-        if (/confidence.*\.json$/i.test(relative) && /no_positive_recall/.test(data.text)) {
-          target.prepend(make("p", "status", "Рабочий порог не подтверждён: recall равен нулю. Значение fallback — запасное; проверьте данные и качество модели."));
-        }
+    return data.records ?? data.text ?? null;
+  }
+  async function reveal(data, path, target) {
+    const ticket = generation;
+    try {
+      const body = {id:data.unit_id, track:data.track, attempt_id:data.attempt_id, job_id:data.job_id, path};
+      const status = await api("/api/results/" + (path ? "reveal" : "open"), {method:"POST", body:JSON.stringify(body)});
+      if (ticket === generation) target.textContent = status.foreground ? status.path : "Запрос передан системе. Путь — " + status.path;
+    } catch (error) { if (ticket === generation) target.textContent = error.message; }
+  }
+  async function view(data, file) {
+    close();
+    controller = new AbortController();
+    const { signal } = controller, path = file.path, filename = path.split("/").pop();
+    const full = data.root + (data.root.includes("\\") ? "\\" + path.replaceAll("/", "\\") : "/" + path);
+    $("artifact-title").textContent = filename;
+    $("artifact-meta").textContent = [path, filename.includes(".") ? filename.split(".").pop().toUpperCase() : "Файл",
+      formatSize(file.size), data.unit_id, data.attempt_id, data.job_id].join(" · ");
+    $("artifact-copy").onclick = async () => {
+      try { await navigator.clipboard.writeText(full); notice.textContent = "Путь скопирован."; }
+      catch { notice.textContent = full; }
+    };
+    $("artifact-reveal").onclick = () => reveal(data, path, notice);
+    notice.textContent = ""; content.textContent = "Загружаем файл…";
+    dialog.showModal(); dialog.scrollTop = 0;
+    try {
+      const response = await request(data.job_id, path, signal);
+      const isImage = response.ok && response.headers.get("Content-Type")?.startsWith("image/");
+      const payload = isImage ? await response.blob() : await response.json();
+      if (signal.aborted) return;
+      if (!response.ok) throw new Error(payload.error || "Не удалось прочитать файл.");
+      content.replaceChildren();
+      if (isImage) {
+        const image = make("img", "preview-image");
+        image.src = url = URL.createObjectURL(payload); image.alt = filename;
+        const zoom = make("button", "secondary", "Исходный размер");
+        zoom.onclick = () => { zoom.textContent = image.classList.toggle("actual") ? "Уместить в окне" : "Исходный размер"; };
+        const frame = make("div", "preview-scroll"); frame.append(image); content.append(zoom, frame);
+      } else renderContent(payload, content, path);
+    } catch (error) { if (!signal.aborted) content.textContent = error.message; }
+  }
+
+  function renderList(data) {
+    gallery = new AbortController();
+    const {signal} = gallery, files = data.files || [];
+    const imagesPanel = $("image-list");
+    imagesPanel.replaceChildren();
+    observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const button = entry.target;
+        observer.unobserve(button);
+        request(data.job_id, button.title, signal).then(r => r.ok ? r.blob() : null).then(blob => {
+          if (signal.aborted || !blob || !blob.type.startsWith("image/")) return;
+          const img = make("img"); img.alt = ""; img.src = URL.createObjectURL(blob);
+          images.push(img.src); button.prepend(img);
+        }).catch(() => {}); // Full error is available on opening the dialog.
       }
-    } else {
-      const p = make("p", "", `${relative}: ${data.message || "предпросмотр недоступен"} (${formatSize(data.size || 0)})`);
-      const target = kind === "model" ? $("metric-preview") : $("file-preview"); target.replaceChildren(p);
+    });
+    for (const file of files.filter(item => item.kind === "image")) {
+      const button = make("button", "secondary", file.path);
+      button.title = file.path; button.onclick = () => view(data, file);
+      imagesPanel.append(button); observer.observe(button);
+    }
+    if (!imagesPanel.childElementCount) imagesPanel.textContent = "У этого запуска нет сохранённых изображений.";
+    const open = make("button", "secondary", "Открыть папку результата"), status = make("span", "muted");
+    open.onclick = () => reveal(data, null, status);
+    $("file-tools").append(open, status);
+    const list = $("file-list"); list.replaceChildren();
+    for (const file of files) list.append(rowFor(file));
+    function rowFor(file) {
+      const item = make("li"), button = make("button", "secondary", file.kind === "model" ? "Сведения о модели" : "Просмотр");
+      button.onclick = () => view(data, file);
+      item.append(make("span", "", file.path + " · " + formatSize(file.size)), button);
+      return item;
     }
   }
-  function renderList(files, jobId) {
-    const list = $("file-list"), images = $("image-list"); list.replaceChildren(); images.replaceChildren(); $("file-preview").replaceChildren();
-    releaseImages();
-    const metrics = files.filter((item) => item.kind === "table" || /\.(json|ya?ml)$/i.test(item.path));
-    files.forEach((file) => {
-      const li = make("li"); li.append(make("span", "", `${file.path} · ${formatSize(file.size)}`));
-      const button = make("button", "secondary", file.kind === "model" ? "Сведения" : "Открыть"); button.type = "button";
-      button.addEventListener("click", () => {
-        const tab = file.kind === "image" ? "images" : metrics.includes(file) ? "metrics" : "files";
-        showResultTab(tab); view(jobId, file.path, file.kind).catch(onError);
-      }); li.append(button); list.append(li);
-    });
-    if (!files.length) list.append(make("li", "", "Файлы появятся после запуска или проверки."));
-    $("metric-preview").textContent = metrics.length ? "Выберите таблицу или файл метрик во вкладке «Файлы»." : "Метрики появятся после запуска соответствующего урока.";
-  }
-  return { fetchText, view, renderList, releaseImages };
+  return {fetchText, renderList, releaseImages, current: ticket => generation === ticket};
 }
 
 // Result tabs: a full tablist with arrow keys (U24).
