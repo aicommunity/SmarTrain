@@ -735,10 +735,12 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }));
   $("btn-open-folder").addEventListener("click", () => withActionLock(async () => {
     if (!await prepareAction()) return;
-    const result = await api("/api/project/open", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) });
-    setExternalStatus(result.foreground === false
-      ? `Папка открыта, но Windows не вывел её поверх браузера. Переключитесь в Проводник через Alt+Tab. Путь: ${result.path}`
-      : `Папка урока открыта в Проводнике: ${result.path}`, result.foreground === false ? "" : "success");
+    const result = await api("/api/project/open", { method: "POST", body: JSON.stringify({
+      id: currentId, track: activeTrack, attempt_id: currentUnit.attempts.find(a => a.active)?.id,
+    }) });
+    setExternalStatus(!result.opened ? `Проверьте путь в Проводнике: ${result.path}`
+      : result.foreground === false ? `Переключитесь в Проводник через Alt+Tab. ${result.path}`
+      : `Папка урока: ${result.path}`);
   }).catch((error) => { showError(error); setExternalStatus(error.message, "error"); }));
   $("btn-copy-path").addEventListener("click", async () => {
     const full = $("project-path").dataset.full || "";

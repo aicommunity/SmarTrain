@@ -532,7 +532,8 @@ class LearningService:
                             raise LearningError("Результат не относится к выбранной попытке")
                         self._json(200, service.workspace.open_folder(service._job_root(job_id)))
                     elif path == "/api/project/open":
-                        self._json(200, service.workspace.open_project_folder(body.get("id", ""), body.get("track")))
+                        self._json(200, service.workspace.open_project_folder(
+                            body.get("id", ""), body.get("track"), body.get("attempt_id")))
                     elif path == "/api/new-attempt":
                         self._json(200, service.jobs.new_attempt(body.get("id", ""), body.get("track"),
                                                                       body.get("path"), body.get("content")))

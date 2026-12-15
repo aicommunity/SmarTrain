@@ -875,86 +875,34 @@ class LearningWorkspace:
             self.save_code(ident, course_resource(f"{starter}/{name}"), expected, track, name)
             return {"backup": backup, "updated": name}
 
-    def open_project_folder(self, ident: str, track: str | None = None) -> dict[str, Any]:
-        return self.open_folder(self.create_project(ident, track))
+    def open_project_folder(self, ident: str, track: str | None = None,
+                            attempt_id: str | None = None) -> dict[str, Any]:
+        unit = self.get_unit(ident)
+        with self.lock:
+            data = self.load_progress()
+            track = track or data["track"]
+            key = f"{track}:{ident}"
+            active = data["active_attempts"].get(key)
+            if track not in unit["tracks"] or not active or (attempt_id is not None and active != attempt_id):
+                raise LearningError("Текущая попытка изменилась. Обновите урок.", status=409)
+            record = next((a for a in data["attempts"][key] if a["id"] == active), None)
+            if not record or has_link_component(self.root, self.root / record["path"]):
+                raise LearningError("Папка попытки недоступна.")
+            folder = self.project_dir(ident, track, active)
+            base = self.root / "work" / track / ident
+            if folder != base and (base / "attempts") not in folder.parents:
+                raise LearningError("Папка не относится к уроку.")
+        return self.open_folder(folder)
 
-    def open_folder(self, folder: Path) -> dict[str, Any]:
-        if os.name == "nt":
-            try:
-                explorer = Path(os.environ.get("WINDIR", "C:\\Windows")) / "explorer.exe"
-                process = subprocess.Popen([str(explorer), "/n", str(folder)],
-                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except OSError as exc:
-                raise LearningError(f"Не удалось открыть папку проекта: {exc}") from exc
-            foreground = self._focus_explorer_window(folder, process.pid)
-        else:
-            if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or sys.platform == "darwin"):
-                raise LearningError("Нет графического сеанса для файлового менеджера; продолжайте работу в браузерном редакторе.")
-            opener = "open" if sys.platform == "darwin" else "xdg-open"
-            try:
-                subprocess.Popen([opener, str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except OSError as exc:
-                raise LearningError(f"Не удалось открыть папку проекта: {exc}") from exc
-            foreground = True
-        return {"path": str(folder), "opened": True, "foreground": foreground}
+    def open_folder(self, folder: Path, selected: Path | None = None) -> dict[str, Any]:
+        from smartrain.services.learn.file_manager import show
 
-    @staticmethod
-    def _focus_explorer_window(folder: Path, process_id: int) -> bool:
-        """Ask Windows to foreground the Explorer window opened for this project."""
-        if sys.platform != "win32":
-            return True
+        if has_link_component(self.root, selected or folder) or self.root not in folder.resolve().parents:
+            raise LearningError("Папка недоступна.")
         try:
-            import ctypes
-            from ctypes import wintypes
-
-            user32 = ctypes.WinDLL("user32", use_last_error=True)
-            enum_callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-            user32.EnumWindows.argtypes = [enum_callback, wintypes.LPARAM]
-            user32.EnumWindows.restype = wintypes.BOOL
-            user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-            user32.GetWindowThreadProcessId.restype = wintypes.DWORD
-            user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
-            user32.GetWindowTextLengthW.restype = ctypes.c_int
-            user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-            user32.GetWindowTextW.restype = ctypes.c_int
-            user32.IsWindowVisible.argtypes = [wintypes.HWND]
-            user32.IsWindowVisible.restype = wintypes.BOOL
-            user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-            user32.ShowWindow.restype = wintypes.BOOL
-            user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-            user32.SetForegroundWindow.restype = wintypes.BOOL
-            user32.GetForegroundWindow.restype = wintypes.HWND
-            matches: list[int] = []
-
-            def collect(hwnd: int, _lparam: int) -> bool:
-                owner = wintypes.DWORD()
-                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-                title_length = user32.GetWindowTextLengthW(hwnd)
-                title = ctypes.create_unicode_buffer(title_length + 1)
-                user32.GetWindowTextW(hwnd, title, len(title))
-                if user32.IsWindowVisible(hwnd) and (
-                    owner.value == process_id or folder.name.casefold() in title.value.casefold()
-                ):
-                    matches.append(hwnd)
-                return True
-
-            callback = enum_callback(collect)
-            deadline = time.monotonic() + 2.0
-            while time.monotonic() < deadline:
-                matches.clear()
-                user32.EnumWindows(callback, 0)
-                if matches:
-                    hwnd = matches[0]
-                    # Restore a minimized Explorer window before asking Windows to
-                    # bring it forward. Foreground activation can still be denied
-                    # by Windows' foreground-lock policy.
-                    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-                    user32.SetForegroundWindow(hwnd)
-                    return user32.GetForegroundWindow() == hwnd
-                time.sleep(0.1)
-        except (AttributeError, OSError, ValueError):
-            return False
-        return False
+            return show(folder, selected)
+        except OSError as exc:
+            raise LearningError(f"Не удалось открыть папку {folder}. {exc}") from exc
 
     def open_external_file(self, ident: str, track: str | None = None, rel: str | None = None) -> dict[str, Any]:
         info = self.read_code(ident, track, rel)
