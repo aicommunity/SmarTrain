@@ -1,0 +1,86 @@
+from __future__ import annotations
+
+import pytest
+
+from scripts.learn.quiz_audit import audit
+from smartrain.services.learn.http_service import LearningService, public_payload
+from smartrain.services.learn.preview import text_preview
+from smartrain.services.learn.workspace import LearningError, LearningWorkspace
+
+
+def test_quiz_quality_budget():
+    report = audit()
+    all_q = report["groups"]["all"]
+    assert all_q["count"] == 91 and all(row["options"] == 4 for row in report["questions"])
+    assert not all_q["missing_hint"] and not all_q["missing_why"]
+    assert .85 <= all_q["mean_ratio"] <= 1.15
+    assert max(all_q["longest"], all_q["shortest"]) <= .35 * 91
+    assert all_q["extreme"] <= 5 and all(18 <= n <= 28 for n in all_q["positions"])
+    for key, group in report["groups"].items():
+        assert max(group["positions"]) < group["count"]
+        if key in {"task", "self_check"}:
+            assert max(group["longest"], group["shortest"]) <= .4 * group["count"]
+
+
+def test_only_latest_incorrect_optional_answer_has_a_review(tmp_path):
+    w = LearningWorkspace(tmp_path)
+    uid = "lab_02_knobs"
+    w.create_project(uid)
+    questions = w.checks[w.get_unit(uid)["self_check"]]["questions"]
+    choices = {q["id"]: q["correct"] for q in questions}
+    choices["imgsz_cost"] = "b"
+    before = w.load_progress()["mastered"]
+    result = w.self_check(uid, "operator", choices)
+    assert result["correct"] == 4 and result["total"] == 5
+    wrong = result["diagnostics"][1]
+    assert wrong["hint"] and not {"explanation", "expected_text", "selected_why", "expected"} & wrong.keys()
+    rid = result["submission_id"]
+    assert w.review_self_check(uid, "operator", "imgsz_cost", rid)["answer"]
+    for lesson, question in ((uid, "one_change"), ("ml_01_neural_networks", "inference")):
+        with pytest.raises(LearningError):
+            w.review_self_check(lesson, "operator", question, rid)
+    w.self_check(uid, "operator", choices)
+    with pytest.raises(LearningError):
+        w.review_self_check(uid, "operator", "imgsz_cost", rid)
+    assert w.load_progress()["mastered"] == before
+
+
+def test_old_quiz_achievement_survives_editorial_updates_and_later_errors(tmp_path):
+    w = LearningWorkspace(tmp_path)
+    uid = "ml_01_neural_networks"
+    task = w.get_unit(uid)["task"]
+    choices = {q["id"]: q["correct"] for q in w.checks[task]["questions"]}
+    assert w.run_check(task, unit_id=uid, track="operator", answers=choices)["ok"]
+    p = w.load_progress()
+    old = p["quiz_history"]["operator:" + uid]["practice"]
+    old.pop("editorial_version", None)
+    old["diagnostics"] = [{"question_id": "q", "correct": False, "expected_text": "SECRET",
+                            "explanation": "SECRET", "selected_why": "SECRET"}]
+    w.save_progress(p)
+    assert "SECRET" not in str(public_payload({"jobs": [p]}))
+    view = w.unit_view(uid, "operator")
+    assert view["mastered"] and not view["quiz_history"]
+    choices["confidence"] = "a"
+    assert not w.run_check(task, unit_id=uid, track="operator", answers=choices)["ok"]
+    assert w.unit_view(uid, "operator")["mastered"]
+
+
+def test_csv_preview_multiline_and_historical_results_never_fall_back(tmp_path):
+    file = tmp_path / "test.csv"
+    file.write_bytes(b'code,comment\r\n001,"one,\ntwo"\r\n' + b"x,y\n" * 203)
+    result = text_preview(file)
+    assert result["records"][1] == ["001", "one,\ntwo"]
+    assert result["rows_shown"] == 200 and result["truncation_reason"] == "row_limit"
+    assert result["raw_text"].startswith('code,comment\r\n001,"one,\ntwo"')
+    service = LearningService(LearningWorkspace(tmp_path))
+    uid = "st_01_workspace"
+    folder = service.workspace.create_project(uid)
+    service.jobs._write({"job_id": "abcdef01", "state": "passed", "project_path": str(folder)})
+    with pytest.raises(LearningError):
+        service._job_root("abcdef01")
+    with pytest.raises(LearningError) as error:
+        service.workspace.open_project_folder(uid, "operator", "bad-attempt")
+    assert error.value.status == 409
+    with pytest.raises(LearningError) as error:
+        service.workspace.open_external_file(uid, "operator", "README.md", "bad-attempt")
+    assert error.value.status == 409

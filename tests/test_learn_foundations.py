@@ -37,8 +37,8 @@ def test_quiz_incomplete_answer_stays_ungraded_and_wrong_answer_has_explanation(
     assert len(result["diagnostics"]) == 6
     assert result["diagnostics"][0]["correct"] is None
     assert "expected_text" not in result["diagnostics"][0]
-    assert "Детекция" in result["diagnostics"][1]["expected_text"]
-    assert "рамку" in result["diagnostics"][1]["explanation"]
+    wrong = result["diagnostics"][1]
+    assert wrong["hint"] and not {"expected_text", "explanation", "selected_why"} & wrong.keys()
 
 
 def test_unit_api_does_not_expose_quiz_key_and_hints_are_progressive(tmp_path) -> None:

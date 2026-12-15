@@ -118,4 +118,4 @@ def test_quiz_diagnostics_include_reason_for_selected_option() -> None:
                             "options": [{"id": "a", "text": "A"}, {"id": "b", "text": "B", "why": "B путает этапы."}]}]}
     ok, diagnostics = _evaluate_quiz(check, {"q": "b"})
     assert not ok
-    assert diagnostics[0]["selected_why"] == "B путает этапы."
+    assert "selected_why" not in diagnostics[0] and diagnostics[0]["hint"]
