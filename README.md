@@ -305,3 +305,11 @@ tmux kill-session -t smartrain-train
 
 - [@palexab](https://github.com/palexab)
 - [@greisersem](https://github.com/greisersem)
+
+### Learning at your own pace
+
+Open any of the 18 lessons. The first four require six correct answers each. When you
+change an answer, Learn keeps the other choices and their feedback. Optional self-checks
+offer explanations on request and do not affect progress. In **Files**, preview the
+saved output or reveal its exact location. Use **Disk space and cleanup** to review
+selected results before deleting copies. Projects, achievements and model caches stay in place.
