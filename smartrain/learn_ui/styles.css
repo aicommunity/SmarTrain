@@ -422,3 +422,7 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 .artifact-list .file-group{display:block}
 .artifact-list summary{cursor:pointer;font-weight:600}
 .file-tools input,.file-tools select{min-width:0;padding:.6rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:.5rem}
+
+.cleanup-item{display:flex;align-items:center;gap:.8rem;border-bottom:1px solid var(--line);padding:.7rem 0}
+.cleanup-item small{display:block}
+.cleanup-item input{width:1.2rem;height:1.2rem;flex:none}

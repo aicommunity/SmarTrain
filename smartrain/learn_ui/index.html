@@ -21,7 +21,7 @@
       <div class="progress-bar" aria-hidden="true"><span id="progress-fill"></span></div>
       <nav id="units" class="unit-list" aria-label="Уроки"></nav>
       <details id="skills-panel" class="skills-panel"><summary>Карта навыков <span id="skills-count"></span></summary><ul id="skills-list" class="skills-list"></ul></details>
-    <details class="storage-panel"><summary>Место и история результатов</summary><button id="btn-storage" type="button">Обновить список</button><div id="storage-content" role="status"></div></details>
+    <button id="btn-storage" class="secondary" type="button">Место на диске и очистка</button>
     </aside>
     <main id="main" tabindex="-1">
       <p id="path-warning" class="path-warning" role="alert" hidden></p>
@@ -95,6 +95,10 @@
   <div id="artifact-meta" class="muted"></div>
   <div class="file-tools"><button id="artifact-reveal">Показать в Проводнике</button><button class="secondary" id="artifact-copy">Скопировать путь</button></div>
   <div id="artifact-notice" role="status"></div><div id="artifact-content" aria-live="polite"></div>
+</dialog>
+<dialog id="storage-dialog" class="learn-dialog" aria-labelledby="storage-title">
+  <header><h2 id="storage-title">Место на диске и очистка</h2><button id="storage-close" class="secondary" autofocus>Закрыть</button></header>
+  <div id="storage-notice" role="status"></div><div id="storage-content"></div>
 </dialog>
 </body>
 </html>

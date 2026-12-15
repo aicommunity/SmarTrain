@@ -666,7 +666,18 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
 
   // ------------------------------------------------------------------ start
-  bindStoragePanel({ api, onError: showError });
+  bindStoragePanel({ api, onRemoved: async ids => {
+    if (ids.includes(activeJob)) {
+      resultFiles.releaseImages(); clearResultPanels();
+      $("file-preview").textContent = $("metric-preview").textContent = "Файлы результата удалены.";
+      setJobSummary("Файлы результата удалены.");
+    }
+    const previous = currentUnit;
+    if (previous) {
+      const unit = await api("/api/unit?id=" + encodeURIComponent(currentId) + "&track=" + encodeURIComponent(activeTrack));
+      if (previous === currentUnit) { currentUnit.attempts = unit.attempts; renderAttempts(currentUnit); }
+    }
+  }});
 
   async function initialize() {
     const progress = await api("/api/progress"); activeTrack = progress.track || "operator";
