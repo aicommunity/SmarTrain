@@ -59,30 +59,22 @@ export function clearResultPanels() {
 export function jobSummary(job, { sameAttempt, hasTransfer }) {
   const result = job.result || {};
   if (isRunning(job.state)) {
-    return { state: "running", text: job.kind === "check" ? "Проверяем задание. Дождитесь результата ниже." : job.kind === "demo" ? "Читаем сведения о готовом checkpoint. Демонстрация не меняет прогресс урока." : "Программа запущена. Успешный запуск сам по себе ещё не подтверждает урок." };
+    const actions = { check: "Проверяем задание…", demo: "Читаем сведения о модели…",
+      prepare: "Загружаем модель…", experiment: "Проводим эксперимент…" };
+    return { state: "running", text: actions[job.kind] || "Программа выполняется…" };
   }
-  if (job.state === "passed" && result.stale) return { state: "failed", text: "Проверка завершилась для старой версии файлов. Сохраните изменения и проверьте задание повторно." };
-  if (job.state === "passed" && job.kind === "experiment") return { state: "passed", text: "Эксперимент завершён. Сравните метрики и изображения обеих моделей; рост качества не является условием прохождения." };
-  if (job.state === "passed" && job.kind === "prepare") return { state: "passed", text: "Модель подготовлена и проверена по SHA-256. Можно выполнять урок без скачивания весов." };
-  if (job.state === "passed" && job.kind === "run") return { state: "neutral", text: "Программа завершилась без ошибки. Чтобы подтвердить урок, нажмите «Проверить задание»." };
-  if (job.state === "passed" && job.kind === "demo") return { state: "passed", text: "Сведения о готовой модели показаны ниже и сохранены во вкладке «Файлы». Демонстрация не обучает модель и не меняет прогресс урока." };
+  if (job.state === "passed" && result.stale) return { state: "failed", text: "Файл изменён после проверки." };
+  if (job.state === "passed" && job.kind === "experiment") return { state: "passed", text: "Сравните метрики и изображения обеих моделей." };
+  if (job.state === "passed" && job.kind === "prepare") return { state: "passed", text: "Модель готова." };
+  if (job.state === "passed" && job.kind === "run") return { state: "neutral", text: "Запуск завершён." };
+  if (job.state === "passed" && job.kind === "demo") return { state: "passed", text: "Сведения о модели сохранены." };
   if (job.state === "passed" && job.kind === "check") {
-    let text;
-    if (result.kind === "quiz") {
-      text = sameAttempt
-        ? `Квиз по уроку «${job.unit_id || ""}» пройден. Ответы и пояснения сохранены в карточке вопросов.`
-        : `Квиз по уроку «${job.unit_id || ""}» пройден в другой попытке. Исторический результат сохранён.`;
-    } else if (job.phase === "practice" && sameAttempt && hasTransfer) {
-      text = "Практика пройдена. После проверки новое условие появится в карточке задания. Навык подтвердится после него.";
-    } else if (sameAttempt && (job.phase === "transfer" || hasTransfer === false)) {
-      text = "Задание пройдено. Навык подтверждён.";
-    } else {
-      text = `Проверка урока «${job.unit_id || ""}» пройдена. Результат сохранён для указанного урока и попытки.`;
-    }
+    const text = !sameAttempt ? "Результат сохранён для другой попытки."
+      : job.phase === "practice" && hasTransfer ? "Практика пройдена." : "Урок освоен.";
     return { state: "passed", text };
   }
   if (job.state === "skipped") return { state: "neutral", text: "Проверка пропущена и не засчитывается. Посмотрите причину в журнале." };
-  if (job.state === "cancelled") return { state: "failed", text: "Задание остановлено. Прогресс не изменён." };
+  if (job.state === "cancelled") return { state: "failed", text: "Выполнение остановлено." };
   return {
     state: "failed",
     text: job.detail || result.message || result.detail || (job.state === "failed" ? "Условие задания не выполнено. Подробности и диагностика — в журнале ниже." : `Задание завершилось со статусом «${JOB_STATE_NAMES[job.state] || job.state}». Подробности — в журнале.`),

@@ -383,7 +383,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     await restoreUnitLatestJob(unit);
     if (sequence !== loadSequence) return;
     // The message is set once, by the open that finished last: an action's own result wins over the default.
-    setFeedback(feedback || (unit.phase === "transfer" ? "Практика пройдена. Подтвердите навык на новом варианте." : "Начните с текущего задания."));
+    setFeedback(feedback || "");
     setExternalStatus("");
     if (!$("welcome").hidden) { updateActionAvailability(); return; }
     if (focusTask) {
@@ -470,7 +470,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
     await withActionLock(async () => {
       if (!await prepareAction()) return;
-      setFeedback(kind === "prepare" ? "Готовим модель; загрузку можно остановить." : kind === "check" ? "Проверка запущена…" : kind === "demo" ? "Загружаем готовый checkpoint и читаем сведения…" : "Программа запускается…");
+      setFeedback("");
+      if (currentUnit.interaction === "quiz" && kind === "check") showQuizNotice("Проверяем ответы…", "running");
+      else setJobSummary(kind === "run" ? "Запускаем программу…" : "Подготовка…", "running");
       const body = { kind, id: currentId, track: activeTrack };
       if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(quizEl); }
       if (kind === "demo") body.demo_id = demoId;
@@ -525,6 +527,14 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const sameAttempt = job.unit_id === currentId && job.track === activeTrack && job.attempt_id === activeAttemptId;
     const summary = jobSummary(job, { sameAttempt, hasTransfer: currentUnit ? Boolean(currentUnit.has_transfer) : undefined });
     setJobSummary(summary.text, summary.state);
+    $("job-state").hidden = !isQuiz && (isRunning(job.state) || ["passed", "cancelled"].includes(job.state));
+    if (sameAttempt && job.kind === "run" && job.state === "passed" && !job.artifacts_removed_at &&
+        (!currentUnit.mastered || currentUnit.needs_recheck) && job.phase === currentUnit.phase) {
+      const check = make("button", "secondary", "Проверить задание");
+      check.type = "button";
+      check.onclick = () => $("btn-check").click();
+      $("job-summary").append(" ", check);
+    }
     renderDiagnosis(job, { isQuiz: quizUnit, commonErrorsLink: hasLessonHeading("Типичные ошибки") ? () => scrollToLessonHeading("Типичные ошибки") : null });
     if (result.kind === "demo" && result.report) renderDemoReport(result.report);
     if (isQuiz && sameAttempt && !restoring) {
@@ -593,10 +603,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
           }
         }
         if (phaseChanged) {
-          setJobSummary("Практика пройдена. Новый вариант готов в карточке задания; после его проверки навык будет подтверждён.", "passed");
-          const jump = make("button", "secondary", "Показать новое задание"); jump.type = "button";
+          setJobSummary("Практика пройдена.", "passed");
+          const jump = make("button", "secondary", "Открыть новый вариант"); jump.type = "button";
           jump.addEventListener("click", () => document.querySelector(".task-card").scrollIntoView({ block: "start", behavior: "smooth" }));
-          $("job-summary").append(" Новое условие обновлено выше. ", jump);
+          $("job-summary").append(" ", jump);
         }
         if (job.kind === "check" && job.state === "passed" && job.unit_id === currentId && !isQuiz) {
           const next = nextUnitAfter(catalogUnits, currentId);
@@ -607,7 +617,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
         $("job-state").textContent = "Переподключение";
         const message = `Сервис недоступен: ${error.message}. Если сервис перезапускался, обновите вкладку.`;
         if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
-        else { setFeedback(message, true); setJobSummary(message, "failed"); }
+        else { setFeedback(""); setJobSummary(message, "failed"); }
     if (error.code === "dataset_profile_mismatch") {
       const button = make("button", "secondary", "Создать новую попытку под выбранное устройство"); button.type = "button";
       button.addEventListener("click", () => $("btn-new-attempt").click()); $("job-summary").append(button);
@@ -657,7 +667,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (error && error.offline) return;
     const message = error.message || String(error);
     if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
-    else { setFeedback(message, true); setJobSummary(message, "failed"); }
+    else { setFeedback(""); setJobSummary(message, "failed"); }
     if (error.code === "dataset_profile_mismatch") {
       const button = make("button", "secondary", "Создать новую попытку под выбранное устройство"); button.type = "button";
       button.addEventListener("click", () => $("btn-new-attempt").click()); $("job-summary").append(button);
