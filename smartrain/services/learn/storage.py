@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import shutil
 import time
@@ -27,46 +29,130 @@ def tree_size(root: Path) -> int:
     return total
 
 
-def storage_status(workspace, jobs) -> dict:
-    return {"automatic_cleanup": False,
+def _protection(progress, jobs):
+    protected = {value.get("result_id"): "Подтверждает освоение урока"
+                 for value in progress.get("verified_files", {}).values()}
+    attempts = [item for group in progress.get("attempts", {}).values() for item in group]
+    for entry in [*attempts, *jobs]:
+        for job_id in entry.get("input_job_ids") or []:
+            protected[job_id] = "Используется в другом задании"
+    for job in jobs:
+        if job.get("state") in {"queued", "running"}:
+            protected[job["job_id"]] = "Задание выполняется"
+    protected.pop(None, None)
+    return protected
+
+
+def _conflict(message="Состав результатов изменился. Проверьте список ещё раз."):
+    return LearningError(message, code="cleanup_conflict", status=409)
+
+
+def _unreadable(error):
+    raise _conflict() from error
+
+
+def _describe(workspace, job, protected):
+    result = job.get("result") or {}
+    value = result.get("result_path")
+    if not value or job.get("artifacts_removed_at") or result.get("kind") == "quiz":
+        return None
+    jid = job["job_id"]
+    uid = job.get("unit_id")
+    unit = workspace.get_unit(uid) if uid else {}
+    if (unit.get("project") or {}).get("interaction") == "quiz" and job.get("kind") == "check":
+        return None
+    root = Path(value)
+    allowed = (workspace.state_dir / "results").resolve()
+    if has_link_component(workspace.root, root) or allowed not in root.resolve().parents or not root.is_dir():
+        return None
+    root = root.resolve()
+    owner = root.relative_to(allowed).parts[0]
+    ids = {jid, result.get("job_id") or jid}
+    if not any(owner in (i, i[:8], i[:12], i[:16]) for i in ids):
+        return None
+    reason = next((protected[i] for i in ids if i in protected), "")
+    size = 0
+    count = 0
+    digest = hashlib.sha256()
+    for current, dirs, names in os.walk(root, followlinks=False, onerror=_unreadable):
+        files = set(names)
+        for name in sorted(dirs + names):
+            path = Path(current) / name
+            if is_link_or_junction(path):
+                raise _conflict("В папке обнаружена ссылка. Очистка отменена.")
+            stat = path.stat()
+            digest.update(repr((str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)).encode())
+            if name in files:
+                size += stat.st_size
+                count += int(name.casefold() != "job.json")
+        dirs.sort()
+    if not count:
+        return None
+    return {"job_id": jid, "path": str(root), "bytes": size, "manifest": digest.hexdigest(),
+            "title": unit.get("title", uid or jid), "attempt_id": job.get("attempt_id"),
+            "kind": job.get("kind"), "state": job.get("state"), "created_at": job.get("created_at"),
+            "protected_reason": reason}
+
+
+def storage_status(workspace, jobs, offset=0) -> dict:
+    try:
+        offset = max(0, int(offset))
+    except (ValueError, TypeError) as exc:
+        raise LearningError("Укажите номер первой записи") from exc
+    with jobs._lock:
+        rows = [dict(j) for j in jobs._jobs.values()]
+    protected = _protection(workspace.load_progress(), rows)
+    files = []
+    for job in sorted(rows, key=lambda x: x.get("created_at", 0), reverse=True):
+        try:
+            item = _describe(workspace, job, protected)
+        except (OSError, LearningError):
+            continue
+        if item:
+            files.append(item)
+    return {"automatic_cleanup": False, "total": len(files), "offset": offset,
             "results_bytes": tree_size(workspace.state_dir / "results"),
             "models_bytes": tree_size(workspace.state_dir / "assets" / "models"),
-            "jobs": jobs.list_jobs(limit=50)}
+            "available_bytes": sum(item["bytes"] for item in files if not item["protected_reason"]),
+            "jobs": files[offset:offset + 50]}
 
 
-def cleanup_results(workspace, jobs, job_ids, *, dry_run: bool = True) -> dict:
-    if not isinstance(job_ids, list) or not job_ids or len(job_ids) > 50 or not all(isinstance(x, str) for x in job_ids):
+def cleanup_results(workspace, jobs, job_ids, *, dry_run: bool = True, fingerprint=None) -> dict:
+    if not isinstance(job_ids, list) or not 1 <= len(job_ids) <= 50 or not all(isinstance(x, str) for x in job_ids):
         raise LearningError("Выберите от 1 до 50 результатов")
-    with WorkspaceJobLease(workspace, "cleanup"), jobs._lock:
-        progress = workspace.load_progress()
-        protected = {value.get("result_id") for value in progress.get("verified_files", {}).values()}
-        for attempts in progress.get("attempts", {}).values():
-            for attempt in attempts:
-                protected.update(attempt.get("input_job_ids") or [])
-        for job in jobs._jobs.values():
-            protected.update(job.get("input_job_ids") or [])
+    with WorkspaceJobLease(workspace, "cleanup"), jobs._lock, workspace.lock:
+        protected = _protection(workspace.load_progress(), jobs._jobs.values())
         plans = []
-        allowed = (workspace.state_dir / "results").resolve()
-        for job_id in dict.fromkeys(job_ids):
-            job = jobs.get(job_id)
-            if job_id in protected or job.get("state") in {"queued", "running"}:
-                raise LearningError("Результат используется или подтверждает текущее достижение", code="artifact_in_use", status=409)
-            value = (job.get("result") or {}).get("result_path")
-            if not value:
-                continue
-            path = Path(value)
-            if (has_link_component(workspace.root, path) or allowed not in path.resolve().parents
-                    or not path.is_dir()):
-                raise LearningError("Каталог результата недоступен для очистки")
-            for current, dirs, names in os.walk(path, followlinks=False):
-                if any(is_link_or_junction(Path(current) / name) for name in [*dirs, *names]):
-                    raise LearningError("Ссылка в результате: очистка отменена")
-            plans.append({"job_id": job_id, "path": str(path.resolve()), "bytes": tree_size(path)})
-        if not dry_run:
-            for item in plans:
-                # Every resolved target was checked against results/ before any recursive operation.
-                shutil.rmtree(item["path"])
+        for jid in sorted(set(job_ids)):
+            if jid in protected:
+                raise _conflict("Результат используется. " + protected[jid] + ".")
+            if jid not in jobs._jobs:
+                raise _conflict()
+            try:
+                item = _describe(workspace, jobs._jobs[jid], protected)
+            except OSError as exc:
+                raise _conflict() from exc
+            if not item or item["protected_reason"]:
+                raise _conflict()
+            plans.append(item)
+        stamp = hashlib.sha256(json.dumps(plans, sort_keys=True).encode()).hexdigest()
+        if dry_run:
+            return {"dry_run": True, "files": plans, "bytes": sum(item["bytes"] for item in plans),
+                    "fingerprint": stamp}
+        if fingerprint != stamp:
+            raise _conflict()
+        deleted, remaining = [], []
+        for item in plans:
+            try:
                 job = jobs.get(item["job_id"])
+                root = Path(item["path"])
+                if _describe(workspace, job, protected) != item:
+                    raise _conflict()
+                shutil.rmtree(root)
                 job["artifacts_removed_at"] = time.time()
                 jobs._write(job)
-        return {"dry_run": dry_run, "files": plans, "bytes": sum(item["bytes"] for item in plans)}
+                deleted.append(item)
+            except (OSError, LearningError) as exc:
+                remaining.append({**item, "error": str(exc)})
+        return {"dry_run": False, "files": deleted, "remaining": remaining,
+                "bytes": sum(item["bytes"] for item in deleted)}

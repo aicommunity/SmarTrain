@@ -445,7 +445,7 @@ class LearningService:
                         self._json(200, service.jobs.get(job_id))
                     elif path == "/api/storage":
                         from smartrain.services.learn.storage import storage_status
-                        self._json(200, storage_status(service.workspace, service.jobs))
+                        self._json(200, storage_status(service.workspace, service.jobs, query.get("offset", [0])[0]))
                     elif path == "/api/jobs":
                         try:
                             limit = max(1, min(50, int(query.get("limit", [50])[0])))
@@ -516,7 +516,8 @@ class LearningService:
                     if path == "/api/storage/cleanup":
                         from smartrain.services.learn.storage import cleanup_results
                         self._json(200, cleanup_results(service.workspace, service.jobs, body.get("job_ids"),
-                                                        dry_run=body.get("dry_run") is not False))
+                                                        dry_run=body.get("dry_run") is not False,
+                                                        fingerprint=body.get("fingerprint")))
                         return
                     if path == "/api/session/shutdown":
                         self._json(202, {"status": "shutting_down", "instance_id": service.instance_id})

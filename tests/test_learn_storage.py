@@ -17,9 +17,19 @@ def test_cleanup_previews_owned_outputs_and_preserves_receipt_and_source(tmp_pat
     result.mkdir(parents=True)
     (result / "large.log").write_bytes(b"output")
     manager._write({"job_id": "job-a", "state": "failed", "result": {"result_path": str(result)}})
-    assert cleanup_results(workspace, manager, ["job-a"])["bytes"] == 6
+    plan = cleanup_results(workspace, manager, ["job-a"])
+    assert plan["bytes"] == 6
     assert result.exists()
-    cleanup_results(workspace, manager, ["job-a"], dry_run=False)
+    with pytest.raises(LearningError):
+        cleanup_results(workspace, manager, ["job-a"], dry_run=False)
+    (result / "extra").write_bytes(b"added")
+    with pytest.raises(LearningError) as err:
+        cleanup_results(workspace, manager, ["job-a"], dry_run=False, fingerprint=plan["fingerprint"])
+    assert err.value.status == 409
+    stamp = cleanup_results(workspace, manager, ["job-a"])["fingerprint"]
+    cleanup_results(workspace, manager, ["job-a"], dry_run=False, fingerprint=stamp)
+    with pytest.raises(LearningError):
+        cleanup_results(workspace, manager, ["job-a"], dry_run=False, fingerprint=stamp)
     assert not result.exists()
     assert manager.get("job-a")["artifacts_removed_at"]
     assert source.read_bytes() == before
