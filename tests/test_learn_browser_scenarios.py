@@ -385,3 +385,42 @@ def test_multi_error_links_and_reset(tmp_path):
         page.locator("#btn-reset-progress").click()
         expect(page.locator("#welcome")).to_be_visible(timeout=15000)
         assert not w.load_progress()["quiz_history"]
+
+
+def test_analyze_metrics_show_selected_pair_and_explain_zero_tie(tmp_path):
+    import json
+
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    uid = "st_05_analyze"
+    project = workspace.create_project(uid, "operator")
+    attempt = workspace.load_progress()["active_attempts"]["operator:" + uid]
+    index = {"imgsz_64": "runs/learn_demo/b", "imgsz_96": "runs/learn_demo/a"}
+    (project / "analytics").mkdir(exist_ok=True)
+    (project / "analytics/comparison_runs.json").write_text(json.dumps(index))
+    for name, loss in (("a", "4.19018"), ("b", "4.88839"), ("old", "1.12345")):
+        folder = project / "runs/learn_demo" / name / "train-ultralytics"
+        folder.mkdir(parents=True)
+        (folder / "results.csv").write_text(
+            "epoch,time,metrics/precision(B),metrics/recall(B),metrics/mAP50(B),metrics/mAP50-95(B),val/box_loss\n"
+            f"1,3.19264,0,0,0,0,{loss}\n"
+        )
+    result = service.jobs._snapshot_artifacts("pair", project, uid)
+    service.jobs._write(dict(job_id="pair", kind="run", state="passed", phase="practice", track="operator",
+                             created_at=100, unit_id=uid, attempt_id=attempt, log="OK", project_path=str(project),
+                             result={"result_path": result}, unit_version=workspace.get_unit(uid)["version"],
+                             metrics_comparison={"status": "unavailable", "reason": "Нет метрик в завершённом задании."}))
+    with serve(service) as server, browser_page() as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        page.locator("#tab-metrics").click()
+        summary = page.locator("#metric-summary")
+        expect(summary.locator("th")).to_have_text(["Метрика", "imgsz=64", "imgsz=96"])
+        expect(summary.locator("tr").filter(has_text="Потери").locator("td")).to_have_text(
+            ["Потери рамок на val", "4.888", "4.190"])
+        expect(summary).to_contain_text("Можно выбрать любой")
+        expect(summary).not_to_contain_text("Нет метрик")
+        expect(summary.locator("td.best, .metric-card, .metric-chart")).to_have_count(0)
+        expect(summary).to_contain_text("0 в поле metric_value")
+        page.locator("#tab-metrics").evaluate("el => el.scrollIntoView({block: 'center'})")
+        _capture(page, "analyze-zero")
