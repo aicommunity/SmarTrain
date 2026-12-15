@@ -129,6 +129,9 @@ export function quizAnswers(list) {
 }
 
 export function renderQuizDiagnostics(list, items, review) {
+  const draft = readDraft(list.dataset.draftKey);
+  if (!review && items.length && items.every(item => draft[item.question_id] === item.selected))
+    localStorage.removeItem(list.dataset.draftKey);
   const byId = new Map(items.map(item => [item.question_id, item]));
   for (const field of list.querySelectorAll("fieldset")) {
     const item = byId.get(field.dataset.question);
@@ -136,7 +139,16 @@ export function renderQuizDiagnostics(list, items, review) {
   }
 }
 
+function readDraft(key) {
+  try { return JSON.parse(localStorage.getItem(key)) || {}; }
+  catch { return {}; }
+}
+
 function renderQuestions(list, unit, data, result, changed) {
+  const key = contextKey(unit);
+  list.dataset.draftKey = key;
+  const draft = readDraft(key);
+  let dirty = false;
   const prior = new Map((result?.diagnostics || []).map(item => [item.question_id, item.selected]));
   renderQuizStimuli(list, data.questions, data.stimuli);
   data.questions.forEach((question, index) => {
@@ -149,11 +161,13 @@ function renderQuestions(list, unit, data, result, changed) {
       input.type = "radio";
       input.name = (unit.self_check ? "self-" : "") + question.id;
       input.value = option.id;
-      input.checked = prior.get(question.id) === option.id;
+      input.checked = (draft[question.id] ?? prior.get(question.id)) === option.id;
+      if (input.checked && prior.get(question.id) !== option.id) dirty = true;
       label.append(input, make("span", "", option.text));
       field.append(label);
     });
     field.onchange = () => {
+      localStorage.setItem(key, JSON.stringify(quizAnswers(list)));
       field.classList.remove("is-missing");
       field.querySelector(".quiz-feedback")?.remove();
       const missing = list.querySelectorAll(".is-missing").length;
@@ -161,6 +175,7 @@ function renderQuestions(list, unit, data, result, changed) {
     };
     list.append(field);
   });
+  return dirty;
 }
 
 export function renderQuiz(list, unit) {
@@ -169,12 +184,13 @@ export function renderQuiz(list, unit) {
   if (list.hidden) return;
   const result = unit.quiz_history?.[unit.phase];
   list.append(make("p", "quiz-progress", "Все " + unit.quiz_questions.length + " вопросов"));
-  renderQuestions(list, unit, {questions: unit.quiz_questions, stimuli: unit.quiz_stimuli}, result,
+  const dirty = renderQuestions(list, unit, {questions: unit.quiz_questions, stimuli: unit.quiz_stimuli}, result,
     (text, missing) => showQuizNotice(list, text, missing ? "incomplete" : "running"));
   if (result) {
     renderQuizDiagnostics(list, result.diagnostics);
-    renderQuizOutcome(list, result, {sameAttempt: true, hasTransfer: unit.has_transfer});
+    if (!dirty) renderQuizOutcome(list, result, {sameAttempt: true, hasTransfer: unit.has_transfer});
   }
+  if (dirty) showQuizNotice(list, "Ответ изменён. Проверьте ещё раз.", "running");
 }
 
 export function createSelfCheck({ api, getState }) {
@@ -199,8 +215,9 @@ export function createSelfCheck({ api, getState }) {
     const data = unit.self_check;
     $("self-check").hidden = !data;
     if (!data) return;
-    renderQuestions(list, unit, data, data.last, notice);
+    const dirty = renderQuestions(list, unit, data, data.last, notice);
     if (data.last) showScore(data.last, unit);
+    if (dirty) notice("Ответ изменён. Проверьте ещё раз.");
   }
   async function submit() {
     const { unit, id, track, loading } = getState();
@@ -220,6 +237,8 @@ export function createSelfCheck({ api, getState }) {
     try {
       const result = await api("/api/self-check", {method:"POST", body:JSON.stringify({id, track, answers})});
       if (request !== generation || getState().id !== id) return;
+      if (JSON.stringify(readDraft(contextKey(unit))) === JSON.stringify(answers))
+        localStorage.removeItem(contextKey(unit));
       unit.self_check.last = result;
       showScore(result, unit);
     } catch (error) { if (request === generation) notice(error.message); }
