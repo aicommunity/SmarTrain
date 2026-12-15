@@ -243,7 +243,7 @@ export function createResultFiles({ token, api }) {
     for (const src of images.splice(0)) URL.revokeObjectURL(src);
     if (dialog.open) dialog.close();
     close();
-    $("file-tools").replaceChildren();
+    for (const id of ["file-tools", "file-list", "file-preview", "image-list", "metric-summary", "metric-preview"]) $(id).replaceChildren();
     $("metric-summary").dataset.jobId = "";
     return generation;
   }

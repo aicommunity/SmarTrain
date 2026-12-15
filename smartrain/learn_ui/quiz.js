@@ -86,6 +86,10 @@ function feedback(fieldset, item, review) {
   fieldset.append(node);
 }
 
+export function remainingText(n) {
+  return "Осталось ответить на " + n + " " + (n === 1 ? "вопрос." : n < 5 ? "вопроса." : "вопросов.");
+}
+
 function score(result) {
   const items = result.diagnostics;
   const count = items.filter(item => item.correct).length;
@@ -171,7 +175,7 @@ function renderQuestions(list, unit, data, result, changed) {
       field.classList.remove("is-missing");
       field.querySelector(".quiz-feedback")?.remove();
       const missing = list.querySelectorAll(".is-missing").length;
-      changed(missing ? "Осталось: " + missing + "." : "Ответ изменён. Проверьте ещё раз.", missing);
+      changed(missing ? remainingText(missing) : "Ответ изменён. Проверьте ещё раз.", missing);
     };
     list.append(field);
   });
@@ -227,7 +231,7 @@ export function createSelfCheck({ api, getState }) {
     const missing = fields.filter(field => !answers[field.dataset.question]);
     for (const field of fields) field.classList.toggle("is-missing", missing.includes(field));
     if (missing.length) {
-      notice("Ответьте на все вопросы. Осталось: " + missing.length + ".");
+      notice(remainingText(missing.length));
       missing[0].querySelector("input").focus();
       return;
     }

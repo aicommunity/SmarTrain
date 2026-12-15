@@ -7,7 +7,7 @@ import { $, make } from "./dom.js";
 import { createServiceLink } from "./service.js";
 import { initTheme } from "./theme.js";
 import { categoryNames, nextUnitAfter, renderSkills, renderUnitList, renderWelcomeBlocks, routeProgress } from "./catalog.js";
-import { createSelfCheck, quizAnswers, renderQuiz, renderQuizDiagnostics, renderQuizOutcome, showQuizNotice as showQuizNoticeIn } from "./quiz.js";
+import { createSelfCheck, remainingText, quizAnswers, renderQuiz, renderQuizDiagnostics, renderQuizOutcome, showQuizNotice as showQuizNoticeIn } from "./quiz.js";
 import { phaseLabel, renderAttempts as renderAttemptsList, renderModelStatus as renderModelStatusBox, renderRunPreview } from "./assignment.js";
 import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobContextText, jobMetaText, jobStateLabel, jobSummary, renderDemoReport, renderDiagnosis, renderProgress, showResultTab } from "./results.js";
 
@@ -296,6 +296,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
     const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
     if (expectedUnitSequence !== null && expectedUnitSequence !== loadSequence) return;
+    resultFiles.releaseImages();
     activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
     if (isRunning(job.state)) localStorage.setItem("smartrain-learn-active-job", job.job_id);
     else localStorage.removeItem("smartrain-learn-active-job");
@@ -462,7 +463,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       const missing = questions.filter((fieldset) => !fieldset.querySelector("input:checked"));
       if (missing.length) {
         questions.forEach((fieldset) => fieldset.classList.toggle("is-missing", missing.includes(fieldset)));
-        showQuizNotice(`Ответьте на все вопросы. Осталось: ${missing.length}.`, "incomplete");
+        showQuizNotice(remainingText(missing.length), "incomplete");
         missing[0].querySelector("input")?.focus();
         return;
       }
@@ -478,6 +479,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       if (kind === "demo") body.demo_id = demoId;
       if (kind === "prepare") body.model_name = modelName;
       const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+      resultFiles.releaseImages();
       activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
       localStorage.setItem("smartrain-learn-active-job", activeJob);
       $("job-diagnosis").hidden = true; $("metric-summary").replaceChildren();
@@ -627,7 +629,6 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   // ------------------------------------------------------------------ results, metrics (U18, U19)
   async function refreshResultFiles(jobId, job = null) {
     const ticket = resultFiles.releaseImages();
-    clearResultPanels();
     const empty = "Для этого задания нет числовых метрик.";
     $("metric-preview").textContent = empty;
     try {
@@ -668,7 +669,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   // ------------------------------------------------------------------ start
   bindStoragePanel({ api, onRemoved: async ids => {
     if (ids.includes(activeJob)) {
-      resultFiles.releaseImages(); clearResultPanels();
+      resultFiles.releaseImages();
       $("file-preview").textContent = $("metric-preview").textContent = "Файлы результата удалены.";
       setJobSummary("Файлы результата удалены.");
     }
