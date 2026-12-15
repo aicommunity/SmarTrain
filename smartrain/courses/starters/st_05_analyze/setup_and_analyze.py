@@ -15,6 +15,8 @@ from smartrain.services.learn.execution_profile import configure_learn_execution
 from smartrain.services.learn.training_inputs import matches_run, prepare_dataset, remember_run
 
 IMAGE_SIZES = (64, 96)
+# При 12 кадрах один большой батч завершит эпоху на первом шаге разогрева с нулевым lr.
+CPU_BATCH = 2
 
 
 def run_st(root: Path, argv: list[str]) -> None:
@@ -76,6 +78,7 @@ def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int
         except (TypeError, ValueError):
             continue
         if (args_data.get("imgsz") != size or args_epochs != expected_epochs
+                or (device == "cpu" and args_data.get("batch") != CPU_BATCH)
                 or str(args_data.get("device") if args_data.get("device") is not None else "").casefold() != device.casefold()
                 or not isinstance(summary, dict) or summary.get("imgsz") != size
                 or summary_epochs != expected_epochs):
@@ -115,6 +118,7 @@ for image_size in IMAGE_SIZES:
     print(f"ANALYZE_PREPARE_RUN=imgsz_{image_size} profile={execution['id']} train_images={execution['train_images']} device={device} epochs={expected_epochs}", flush=True)
     run_st(root, [
         "train", "--data", "learn_demo", "--model", "yolo11n.pt",
+        *(["--batch", str(CPU_BATCH)] if device == "cpu" else []),
         "--img-size", str(image_size), "--epochs", str(expected_epochs), "--device", device, "-y",
     ])
     runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device, dataset_id, previous)
