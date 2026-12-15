@@ -167,6 +167,7 @@ class LearningService:
         return {
             "job_id": job.get("job_id"), "kind": job.get("kind"), "state": job.get("state"),
             "phase": job.get("phase"), "created_at": job.get("created_at"),
+            "artifacts_removed_at": job.get("artifacts_removed_at"),
             "finished_at": job.get("finished_at"), "detail": job.get("detail"),
             "ok": result.get("ok"), "stale": result.get("stale", False), "current": current,
         }
@@ -636,8 +637,8 @@ class LearningService:
                     elif path == "/api/stop":
                         self._json(200, service.jobs.cancel_active())
                     elif path == "/api/open":
-                        self._json(200, service.workspace.open_external_file(body.get("id", ""),
-                                                                              body.get("track"), body.get("path")))
+                        self._json(200, service.workspace.open_external_file(
+                            body.get("id", ""), body.get("track"), body.get("path"), body.get("attempt_id")))
                     else:
                         self._json(404, {"error": "not found"})
                 except LearningConflict as exc:

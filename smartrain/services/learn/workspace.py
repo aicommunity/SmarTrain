@@ -904,8 +904,15 @@ class LearningWorkspace:
         except OSError as exc:
             raise LearningError(f"Не удалось открыть папку {folder}. {exc}") from exc
 
-    def open_external_file(self, ident: str, track: str | None = None, rel: str | None = None) -> dict[str, Any]:
-        info = self.read_code(ident, track, rel)
+    def open_external_file(self, ident: str, track: str | None = None, rel: str | None = None,
+                           attempt_id: str | None = None) -> dict[str, Any]:
+        with self.lock:
+            if attempt_id is not None:
+                progress = self.load_progress()
+                key = f"{track or progress['track']}:{ident}"
+                if progress["active_attempts"].get(key) != attempt_id:
+                    raise LearningError("Текущая попытка изменилась. Обновите урок.", status=409)
+            info = self.read_code(ident, track, rel)
         if not info.get("editable"):
             raise LearningError("Для этого урока нет файла внешнего редактора")
         editor = "auto"

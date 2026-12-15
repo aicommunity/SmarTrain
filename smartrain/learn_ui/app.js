@@ -756,7 +756,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   });
   $("btn-open-editor").addEventListener("click", () => withActionLock(async () => {
     if (!await prepareAction()) return;
-    const result = await api("/api/open", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, path: currentPath }) });
+    const result = await api("/api/open", { method: "POST", body: JSON.stringify({
+      id: currentId, track: activeTrack, path: currentPath, attempt_id: currentUnit.attempts.find(a => a.active)?.id,
+    }) });
     setExternalStatus(`Файл открыт в ${result.editor}: ${result.path}`, "success");
   }).catch((error) => { showError(error); setExternalStatus(error.message, "error"); }));
   $("btn-new-attempt").addEventListener("click", () => {
