@@ -426,3 +426,5 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 .cleanup-item{display:flex;align-items:center;gap:.8rem;border-bottom:1px solid var(--line);padding:.7rem 0}
 .cleanup-item small{display:block}
 .cleanup-item input{width:1.2rem;height:1.2rem;flex:none}
+
+.task-card>*,.assignment,.assignment code{min-width:0;white-space:normal;overflow-wrap:anywhere}

@@ -59,7 +59,7 @@ class LearningService:
         result = job.get("result") or {}
         if job.get("artifacts_removed_at"):
             raise LearningError("Файлы результата удалены.")
-        value = result.get("result_path") if result.get("kind") != "quiz" else None
+        value = result.get("result_path")
         if not value:
             raise LearningError("У задания нет файловых результатов")
         candidate = Path(value)
@@ -123,6 +123,13 @@ class LearningService:
         path = self._result_path(job_id, relative)
         suffix = path.suffix.lower()
         size = path.stat().st_size
+        job = self.jobs.get(job_id)
+        if (job.get("result") or {}).get("kind") == "quiz":
+            # Never stream raw legacy exercise reports containing the old answer keys.
+            if path.name != "learn-result.json" or size > 512 * 1024:
+                raise LearningError("Недоступный отчёт теста.")
+            data = public_payload(json.loads(path.read_text(encoding="utf-8")))
+            return {"path": relative, "size": size, "text": json.dumps(data, ensure_ascii=False), "truncated": False}
         if suffix in {".pt", ".onnx"}:
             info = {"path": relative, "size": size, "preview": False,
                     "message": "Бинарная модель. Для просмотра сведений загружать веса не требуется."}
