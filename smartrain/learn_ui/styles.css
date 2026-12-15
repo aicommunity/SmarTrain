@@ -418,3 +418,7 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 .artifact-list,.image-grid button,.file-tools{overflow-wrap:anywhere}
 .artifact-list li{align-items:center}
 .artifact-list button{flex-shrink:0}
+
+.artifact-list .file-group{display:block}
+.artifact-list summary{cursor:pointer;font-weight:600}
+.file-tools input,.file-tools select{min-width:0;padding:.6rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:.5rem}

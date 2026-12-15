@@ -320,7 +320,44 @@ export function createResultFiles({ token, api }) {
     open.onclick = () => reveal(data, null, status);
     $("file-tools").append(open, status);
     const list = $("file-list"); list.replaceChildren();
-    for (const file of files) list.append(rowFor(file));
+    if (!files.length) {
+      list.append(make("li", "muted", "У этого запуска нет сохранённых файлов."));
+      return;
+    }
+    const search = make("input"), filter = make("select"), count = make("span", "muted");
+    search.type = "search"; search.placeholder = "Имя файла или путь";
+    search.setAttribute("aria-label", "Поиск по пути"); filter.setAttribute("aria-label", "Тип файла");
+    for (const [value, label] of Object.entries({"":"Все типы", file:"Документы и другие", table:"Таблицы", image:"Изображения", model:"Модели"})) {
+      filter.add(new Option(label, value));
+    }
+    count.role = "status";
+    $("file-tools").append(search, filter, count);
+    const key = /(^|\/)(args\.yaml|results\.csv|training_metadata\.json|learn-result\.json|comparison_runs\.json|runs_summary\.csv|[^/]+\.(pt|onnx))$|predict[^/]*\/.*\.(jpg|jpeg|webp|png)$/i;
+    function draw() {
+      list.replaceChildren();
+      const query = search.value.toLowerCase().trim();
+      const matches = files.filter(f => (!filter.value || filter.value === f.kind) && f.path.toLowerCase().includes(query));
+      count.textContent = "Найдено " + matches.length + " из " + files.length + (data.truncated ? ". Список ограничен первыми 2000 файлами." : "");
+      const groups = new Map();
+      for (const f of matches) {
+        const name = key.test(f.path) ? "Основные результаты" : f.path.split("/").slice(0,-1).join("/") || "Корень результата";
+        if (!groups.has(name)) groups.set(name, []);
+        groups.get(name).push(f);
+      }
+      const rank = ([name, group]) => name === "Основные результаты" ? 0 : group.some(f => f.declared) ? 1 : 2;
+      for (const [name, group] of [...groups].sort((a,b) => rank(a) - rank(b))) {
+        const section = make("li", "file-group"), details = make("details"), rows = make("ul", "artifact-list");
+        details.open = Boolean(query) || group.length <= 8 || name === "Основные результаты";
+        const render = () => {
+          if (details.open && !rows.childElementCount) rows.append(...group.map(rowFor));
+        };
+        details.append(make("summary", "", name + " · " + group.length), rows);
+        details.ontoggle = render; render();
+        section.append(details); list.append(section);
+      }
+    }
+    search.oninput = filter.onchange = draw;
+    draw();
     function rowFor(file) {
       const item = make("li"), button = make("button", "secondary", file.kind === "model" ? "Сведения о модели" : "Просмотр");
       button.onclick = () => view(data, file);

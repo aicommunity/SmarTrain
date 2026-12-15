@@ -124,8 +124,19 @@ class LearningService:
         suffix = path.suffix.lower()
         size = path.stat().st_size
         if suffix in {".pt", ".onnx"}:
-            return {"path": relative, "size": size, "preview": False,
+            info = {"path": relative, "size": size, "preview": False,
                     "message": "Бинарная модель. Для просмотра сведений загружать веса не требуется."}
+            report = (self.jobs.get(job_id).get("result") or {}).get("exercise_report")
+            if report:
+                try:
+                    record = self._result_path(job_id, report)
+                    if record.stat().st_size <= 4 * 1024 * 1024:
+                        items = json.loads(record.read_text(encoding="utf-8"))["artifacts"]
+                        name = path.relative_to(record.parent).as_posix()
+                        info["sha256"] = next((a["sha256"] for a in items if a["path"] == name), None)
+                except (LearningError, ValueError, OSError, KeyError, TypeError):
+                    pass  # Older results may lack a readable hash manifest.
+            return info
         if suffix in {".png", ".jpg", ".jpeg", ".webp"}:
             if size > 15 * 1024 * 1024:
                 raise LearningError("Изображение слишком велико для предпросмотра (лимит 15 МиБ)")
