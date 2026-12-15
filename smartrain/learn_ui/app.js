@@ -7,7 +7,7 @@ import { $, make } from "./dom.js";
 import { createServiceLink } from "./service.js";
 import { initTheme } from "./theme.js";
 import { categoryNames, nextUnitAfter, renderSkills, renderUnitList, renderWelcomeBlocks, routeProgress } from "./catalog.js";
-import { bindQuizAnswers, createSelfCheck, quizAnswers, renderQuiz, renderQuizDiagnostics, renderQuizOutcome, showQuizNotice as showQuizNoticeIn } from "./quiz.js";
+import { createSelfCheck, quizAnswers, renderQuiz, renderQuizDiagnostics, renderQuizOutcome, showQuizNotice as showQuizNoticeIn } from "./quiz.js";
 import { phaseLabel, renderAttempts as renderAttemptsList, renderModelStatus as renderModelStatusBox, renderRunPreview } from "./assignment.js";
 import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobContextText, jobMetaText, jobStateLabel, jobSummary, renderDemoReport, renderDiagnosis, renderProgress, showResultTab } from "./results.js";
 
@@ -88,7 +88,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("btn-save").disabled = busy || !codeMeta.editable || !isDirty();
     ["btn-run", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
     ["btn-new-attempt", "btn-open-folder", "btn-open-editor"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden || !currentUnit || currentUnit.interaction === "quiz"; });
-    $("btn-self-check").disabled = unitLoading;
+    $("btn-self-check").disabled = unitLoading || selfCheck.busy();
+    quizEl.querySelectorAll("fieldset").forEach(field => { field.disabled = busy; });
     $("btn-hint").disabled = busy || $("btn-hint").hidden || !currentUnit || currentUnit.hints_revealed >= currentUnit.hints_total;
     document.querySelectorAll("[data-demo-action]").forEach((button) => {
       button.disabled = busy || button.dataset.ready !== "true";
@@ -298,7 +299,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
     if (isRunning(job.state)) localStorage.setItem("smartrain-learn-active-job", job.job_id);
     else localStorage.removeItem("smartrain-learn-active-job");
-    renderJob(job); showResultTab("output");
+    renderJob(job, true); showResultTab("output");
     if (isRunning(job.state)) pollJob(job.job_id);
     else if (!((job.result || {}).kind === "quiz")) await refreshResultFiles(job.job_id, job);
   }
@@ -462,7 +463,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       if (missing.length) {
         questions.forEach((fieldset) => fieldset.classList.toggle("is-missing", missing.includes(fieldset)));
         showQuizNotice(`Ответьте на все вопросы. Осталось: ${missing.length}.`, "incomplete");
-        missing[0].querySelector("input")?.focus({ preventScroll: true });
+        missing[0].querySelector("input")?.focus();
         return;
       }
       questions.forEach((fieldset) => fieldset.classList.remove("is-missing"));
@@ -500,7 +501,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
   }
 
-  function renderJob(job) {
+  function renderJob(job, restoring = false) {
     const previousState = activeJobState;
     if ($("job-technical").dataset.jobId !== job.job_id) $("job-technical").open = false;
     $("job-technical").dataset.jobId = job.job_id || "";
@@ -526,10 +527,12 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     setJobSummary(summary.text, summary.state);
     renderDiagnosis(job, { isQuiz: quizUnit, commonErrorsLink: hasLessonHeading("Типичные ошибки") ? () => scrollToLessonHeading("Типичные ошибки") : null });
     if (result.kind === "demo" && result.report) renderDemoReport(result.report);
-    if (isQuiz) {
+    if (isQuiz && sameAttempt && !restoring) {
       if (isRunning(job.state) && !quizEl.querySelector(".quiz-outcome.running")) {
         showQuizNotice(`Проверяем ответы на ${currentUnit && currentUnit.quiz_questions ? currentUnit.quiz_questions.length : "все"} вопросов…`, "running");
-      } else if (job.result && Array.isArray(job.result.diagnostics)) {
+      } else if (job.result?.editorial_version === currentUnit.quiz_editorial_version &&
+                 Array.isArray(job.result.diagnostics) &&
+                 job.result.diagnostics.every(item => quizAnswers(quizEl)[item.question_id] === item.selected)) {
         renderQuizDiagnostics(quizEl, job.result.diagnostics);
         const attemptId = currentUnit && (currentUnit.attempts || []).find((item) => item.active)?.id;
         renderQuizOutcome(quizEl, job.result, { sameAttempt: job.result.attempt_id === attemptId, hasTransfer: Boolean(currentUnit && currentUnit.has_transfer) });
@@ -562,7 +565,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (pollTimer) clearTimeout(pollTimer);
     async function poll() {
       try {
-        const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`); renderJob(job);
+        const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
+        if (jobId !== activeJob) return;
+        renderJob(job);
         if (isRunning(job.state)) { pollTimer = setTimeout(poll, 400); return; }
         pollTimer = null; localStorage.removeItem("smartrain-learn-active-job");
         const result = job.result || {};
@@ -707,7 +712,6 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
 
   $("btn-save").addEventListener("click", () => withActionLock(() => saveCode()).catch(showError));
-  bindQuizAnswers(quizEl);
   $("btn-run").addEventListener("click", () => startJob("run").catch(showError));
   $("btn-check").addEventListener("click", () => startJob("check").catch(showError));
   $("btn-check-quiz").addEventListener("click", () => startJob("check").catch(showError));
