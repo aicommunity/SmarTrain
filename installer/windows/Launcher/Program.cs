@@ -217,6 +217,7 @@ namespace SmarTrain.Setup
                 menu.Items.Add("Открыть папку Learn", null, (s, e) => OpenFolder());
                 menu.Items.Add("Остановить задание", null, (s, e) => Post("/api/stop"));
                 menu.Items.Add("Открыть журнал", null, (s, e) => OpenLog());
+                menu.Items.Add("Сбросить прогресс курса…", null, (s, e) => ResetProgress());
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add("Завершить", null, (s, e) => Shutdown());
                 string iconPath = Path.Combine(rec.ProgramDir, "smartrain.ico");
@@ -265,7 +266,18 @@ namespace SmarTrain.Setup
                 }
             }
 
-            void Post(string path)
+            void ResetProgress()
+            {
+                if (MessageBox.Show("Сбросить зачёты, ответы и подсказки во всех профилях курса?\n\n" + workspace
+                    + "\n\nПроекты, попытки, результаты и модели сохранятся. Будет создана резервная копия прогресса.",
+                    Title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                if (Post("/api/progress/reset", "{\"confirm\":true}"))
+                    MessageBox.Show("Прогресс сброшен. Резервная копия находится в папке .smartrain-learn внутри Learn.", Title);
+                else
+                    MessageBox.Show("Не удалось подтвердить сброс. Проверьте прогресс и дождитесь завершения активного задания.", Title);
+            }
+
+            bool Post(string path, string json = "{}")
             {
                 try
                 {
@@ -273,11 +285,11 @@ namespace SmarTrain.Setup
                     request.Method = "POST"; request.ContentType = "application/json"; request.Timeout = 3000;
                     request.Headers["X-ST-Token"] = token;
                     request.Headers["Origin"] = new Uri(url).GetLeftPart(UriPartial.Authority);
-                    byte[] body = Encoding.UTF8.GetBytes("{}"); request.ContentLength = body.Length;
+                    byte[] body = Encoding.UTF8.GetBytes(json); request.ContentLength = body.Length;
                     using (var stream = request.GetRequestStream()) stream.Write(body, 0, body.Length);
-                    using (var response = (System.Net.HttpWebResponse)request.GetResponse()) { }
+                    using (var response = (System.Net.HttpWebResponse)request.GetResponse()) { return (int)response.StatusCode < 300; }
                 }
-                catch (Exception e) { File.AppendAllText(logPath, DateTime.Now.ToString("s") + " " + e.Message + Environment.NewLine, Encoding.UTF8); }
+                catch (Exception e) { File.AppendAllText(logPath, DateTime.Now.ToString("s") + " " + e.Message + Environment.NewLine, Encoding.UTF8); return false; }
             }
 
             void Shutdown()

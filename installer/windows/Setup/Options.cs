@@ -41,6 +41,8 @@ namespace SmarTrain.Setup
         public bool Desktop;
         public bool DesktopMain;
         public bool DesktopLearn;
+        public bool ResetProgress;
+        public string ResetRoot;
         public bool DesktopMainSpecified;
         public bool DesktopLearnSpecified;
         public bool VsCode = true;
@@ -90,6 +92,8 @@ namespace SmarTrain.Setup
                     case "/desktop": o.Desktop = value != "0"; o.DesktopMain = o.Desktop; o.DesktopLearn = o.Desktop;
                         o.DesktopMainSpecified = o.DesktopLearnSpecified = true; break;
                     case "/desktop-main": o.DesktopMain = value != "0"; o.DesktopMainSpecified = true; break;
+                    case "/reset-root": o.ResetRoot = value; break;
+                    case "/reset-progress": o.ResetProgress = value == "1"; break;
                     case "/desktop-learn": o.DesktopLearn = value != "0"; o.DesktopLearnSpecified = true; break;
                     case "/vscode": o.VsCode = value != "0"; break;
                     case "/mirror": o.Mirror = value; break;
@@ -125,6 +129,8 @@ namespace SmarTrain.Setup
             if (!string.IsNullOrEmpty(LearnDir)) sb.Add("/learn=" + LearnDir);
             if (AllUsers) sb.Add("/allusers");
             sb.Add("/desktop-main=" + (DesktopMain ? "1" : "0"));
+            if (ResetProgress) sb.Add("/reset-progress=1");
+            if (ResetProgress && !string.IsNullOrEmpty(ResetRoot)) sb.Add("/reset-root=" + ResetRoot);
             sb.Add("/desktop-learn=" + (DesktopLearn ? "1" : "0"));
             if (!string.IsNullOrEmpty(Source)) sb.Add("/source=" + Source);
             if (!string.IsNullOrEmpty(Mirror)) sb.Add("/mirror=" + Mirror);

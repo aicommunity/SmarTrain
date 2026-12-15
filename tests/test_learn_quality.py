@@ -116,3 +116,25 @@ def test_reset_preserves_projects_attempts_and_backup(tmp_path):
     assert not fresh.status()["mastered"] and not fresh.load_progress()["quiz_history"]
     assert fresh.unit_view(uid)["quiz_context"] != view["quiz_context"]
     assert source.read_text() == "learner" and fresh.load_progress()["attempts"] == old["attempts"]
+
+
+def test_installer_reset_respects_service_lock_and_empty_roots(tmp_path):
+    import subprocess
+    import sys
+
+    from smartrain.services.learn.reset import reset_after_install
+    from smartrain.services.learn.state_lock import StateLock
+
+    root = tmp_path / "Learn тест"
+    reset_after_install(root)
+    assert not root.exists()
+    w = LearningWorkspace(root)
+    w.reveal_hint("st_01_workspace", "operator")
+    command = [sys.executable, "-m", "smartrain.services.learn.reset", "--root", str(root), "--confirm"]
+    with StateLock(w.state_dir / "service.lock", timeout=0):
+        busy = subprocess.run(command, capture_output=True, timeout=30)
+        assert busy.returncode and b"TimeoutError" in busy.stderr
+    assert w.load_progress()["hints_used"]
+    subprocess.run(command, check=True, timeout=30)
+    assert not w.load_progress()["hints_used"]
+    assert len(list(w.state_dir.glob("progress-before-reset-*.json"))) == 1

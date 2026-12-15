@@ -104,6 +104,8 @@ namespace SmarTrain.Setup
                 WorkspaceDir = Options.WorkspaceDir ?? (sameExisting ? Report.Existing.WorkspacePath : null),
                 LearnDir = Options.LearnDir ?? (sameExisting ? Report.Existing.LearnPath : null),
                 DesktopMain = Options.DesktopMainSpecified ? Options.DesktopMain : sameExisting && Report.Existing.DesktopMain,
+                ResetProgress = Options.ResetProgress,
+                ResetRoot = Options.ResetRoot,
                 DesktopLearn = Options.DesktopLearnSpecified ? Options.DesktopLearn : sameExisting && Report.Existing.DesktopLearn,
                 ComputeProfile = Options.Compute == "auto" ? (sameExisting ? Report.Existing.ComputeProfile : Report.RecommendedCompute) : Options.Compute,
                 ArpKeyName = Options.ArpKeyName,
