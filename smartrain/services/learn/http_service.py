@@ -57,15 +57,16 @@ class LearningService:
     def _job_root(self, job_id: str) -> Path:
         job = self.jobs.get(job_id)
         result = job.get("result") or {}
-        value = result.get("result_path") or job.get("project_path")
+        if job.get("artifacts_removed_at"):
+            raise LearningError("Файлы результата удалены.")
+        value = result.get("result_path") if result.get("kind") != "quiz" else None
         if not value:
             raise LearningError("У задания нет файловых результатов")
         candidate = Path(value)
         if has_link_component(self.workspace.root, candidate):
             raise LearningError("Папка результата содержит символическую ссылку или junction")
         root = candidate.resolve()
-        allowed_roots = [self.workspace.state_dir / "results", self.workspace.root / "work"]
-        if not any(root == parent.resolve() or parent.resolve() in root.parents for parent in allowed_roots):
+        if (self.workspace.state_dir / "results").resolve() not in root.parents:
             raise LearningError("Папка результата находится вне рабочего пространства")
         if not root.is_dir():
             raise LearningError("Папка результата больше недоступна")
@@ -73,6 +74,8 @@ class LearningService:
 
     def _result_files(self, job_id: str) -> dict[str, Any]:
         root = self._job_root(job_id)
+        job = self.jobs.get(job_id)
+        patterns = self.workspace.project_manifest(job["unit_id"]).get("artifact_patterns", [])
         entries: list[dict[str, Any]] = []
         for current, dirs, names in os.walk(root, followlinks=False):
             base = Path(current)
@@ -89,14 +92,15 @@ class LearningService:
                 suffix = path.suffix.lower()
                 kind = "image" if suffix in {".png", ".jpg", ".jpeg", ".webp"} else (
                     "table" if suffix == ".csv" else "model" if suffix in {".pt", ".onnx"} else "file")
-                entries.append({"path": rel, "size": path.stat().st_size, "kind": kind})
+                entries.append({"path": rel, "size": path.stat().st_size, "kind": kind,
+                                "declared": any(Path(rel).match(pattern) for pattern in patterns)})
             if len(entries) >= 2000:
                 break
-        return {"job_id": job_id, "unit_id": self.jobs.get(job_id).get("unit_id"),
-                "track": self.jobs.get(job_id).get("track"), "files": entries,
+        return {"job_id": job_id, "unit_id": job["unit_id"], "root": str(root),
+                "track": job["track"], "attempt_id": job.get("attempt_id"), "files": entries,
                 "truncated": len(entries) >= 2000}
 
-    def _result_file(self, job_id: str, relative: str):
+    def _result_path(self, job_id: str, relative: str) -> Path:
         from smartrain.services.learn.workspace import _safe_relative
 
         root = self._job_root(job_id)
@@ -111,11 +115,17 @@ class LearningService:
             cursor = cursor / part
             if is_link_or_junction(cursor):
                 raise LearningError("Символические ссылки и junction в результатах запрещены")
+        if path.name.casefold() == "job.json":
+            raise LearningError("Служебная запись задания недоступна")
+        return path
+
+    def _result_file(self, job_id: str, relative: str):
+        path = self._result_path(job_id, relative)
         suffix = path.suffix.lower()
         size = path.stat().st_size
         if suffix in {".pt", ".onnx"}:
             return {"path": relative, "size": size, "preview": False,
-                    "message": "Бинарная модель. Её можно открыть или скачать из папки проекта."}
+                    "message": "Бинарная модель. Для просмотра сведений загружать веса не требуется."}
         if suffix in {".png", ".jpg", ".jpeg", ".webp"}:
             if size > 15 * 1024 * 1024:
                 raise LearningError("Изображение слишком велико для предпросмотра (лимит 15 МиБ)")
@@ -524,13 +534,17 @@ class LearningService:
                         self._json(200, service.workspace.update_starter(
                             body.get("id", ""), body.get("track") or service.workspace.load_progress()["track"],
                             body.get("sha256", "")))
-                    elif path == "/api/results/open":
+                    elif path in {"/api/results/open", "/api/results/reveal"}:
                         job_id = str(body.get("job_id", ""))
                         job = service.jobs.get(job_id)
                         if (job["unit_id"] != body.get("id") or job["track"] != body.get("track")
                                 or job.get("attempt_id") != body.get("attempt_id")):
                             raise LearningError("Результат не относится к выбранной попытке")
-                        self._json(200, service.workspace.open_folder(service._job_root(job_id)))
+                        selected = None
+                        if path.endswith("/reveal"):
+                            selected = service._result_path(job_id, str(body.get("path", "")))
+                        folder = selected.parent if selected else service._job_root(job_id)
+                        self._json(200, service.workspace.open_folder(folder, selected))
                     elif path == "/api/project/open":
                         self._json(200, service.workspace.open_project_folder(
                             body.get("id", ""), body.get("track"), body.get("attempt_id")))
