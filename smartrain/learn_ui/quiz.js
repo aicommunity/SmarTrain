@@ -1,6 +1,24 @@
 // Lesson quizzes and the self-check card (E5: split out of app.js).
 import { $, make } from "./dom.js";
 
+export function contextKey(unit) {
+  const version = unit.self_check?.editorial_version ?? unit.quiz_editorial_version;
+  return `learn-answers-${unit.quiz_context}-${version}`;
+}
+
+// Reproducible Fisher–Yates permutation. Option IDs stay unchanged for grading.
+export function orderedOptions(unit, question) {
+  let seed = 2166136261;
+  for (const ch of contextKey(unit) + question.id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+  const items = [...question.options];
+  for (let i = items.length - 1; i > 0; i--) {
+    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+    const j = Math.floor((seed >>> 0) * (i + 1) / 4294967296);
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+  return items;
+}
+
 export function renderQuizStimuli(target, questions, stimuli) {
   const referenced = new Set((questions || []).map((question) => question.stimulus_id).filter(Boolean));
   (stimuli || []).forEach((stimulus) => {
@@ -86,7 +104,7 @@ export function renderQuiz(quizEl, unit) {
     const fieldset = make("fieldset", "quiz-question");
     fieldset.append(make("legend", "", `${start + index}. ${question.prompt}`));
     const saved = prior.get(question.id);
-    (question.options || []).forEach((option) => {
+    orderedOptions(unit, question).forEach((option) => {
       const label = make("label", "quiz-option");
       const input = make("input"); input.type = "radio"; input.name = question.id; input.value = option.id;
       input.checked = Boolean(saved && saved.selected === option.id);
@@ -163,7 +181,7 @@ export function createSelfCheck({ api, getState, onError }) {
       const fieldset = make("fieldset", "quiz-question");
       fieldset.append(make("legend", "", `${index + 1}. ${question.prompt}`));
       const saved = prior.get(question.id);
-      (question.options || []).forEach((option) => {
+      orderedOptions(unit, question).forEach((option) => {
         const label = make("label", "quiz-option");
         const input = make("input"); input.type = "radio"; input.name = `self-${question.id}`; input.value = option.id;
         input.checked = Boolean(saved && saved.selected === option.id);

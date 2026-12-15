@@ -548,6 +548,10 @@ class LearningWorkspace:
             "default_file": manifest.get("default_file", ""),
             "first_step": manifest.get("first_step", ""),
             "result_location": manifest.get("result_location", ""),
+            "quiz_context": hashlib.sha256(
+                f"{self.root}|{key}|{active_attempt_id}|{unit.get('version', 1)}|{task_id}".encode()
+            ).hexdigest(),
+            "quiz_editorial_version": check.get("editorial_version", 1),
             "quiz_questions": quiz_questions,
             "quiz_stimuli": quiz_stimuli,
             "quiz_question_start": quiz_question_start,
@@ -678,7 +682,8 @@ class LearningWorkspace:
         last = ((self.load_progress().get("self_checks") or {}).get(key) or {})
         if last.get("unit_version") != unit.get("version", 1):
             last = {}
-        return {"questions": self._public_questions(check),
+        return {"editorial_version": check.get("editorial_version", 1),
+                "questions": self._public_questions(check),
                 "stimuli": self._public_stimuli(check), "last": last or None}
 
     def self_check(self, ident: str, track: str | None, answers: dict[str, Any] | None) -> dict[str, Any]:
