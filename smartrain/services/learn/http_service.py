@@ -176,6 +176,8 @@ class LearningService:
         if not job or job.get("state") != "passed":
             return False
         result = job.get("result") or {}
+        if job.get("created_at", 0) < self.workspace.load_progress().get("reset_at", 0):
+            return False
         if result.get("stale"):
             return False
         unit = self.workspace.get_unit(unit_id)
@@ -183,6 +185,8 @@ class LearningService:
             return False
         task_id = str(result.get("task_id") or job.get("task_id") or "")
         check = self.workspace.checks.get(task_id) or {}
+        if check.get("kind") == "quiz" and result.get("editorial_version", 1) != check.get("editorial_version", 1):
+            return False
         if result.get("check_version", check.get("version", 1)) != check.get("version", 1):
             return False
         try:
@@ -205,6 +209,8 @@ class LearningService:
             latest = self.jobs.latest(unit_id=unit_id, track=track, attempt_id=attempt_id)
             successful = self.jobs.latest(kind="check", state="passed", unit_id=unit_id,
                                           track=track, attempt_id=attempt_id)
+            if (successful or {}).get("created_at", 0) < progress.get("reset_at", 0):
+                successful = None
             success_current = self._check_is_current(successful, unit_id, track, str(attempt_id))
             attempts.append({
                 "id": attempt_id, "number": index, "created_at": attempt.get("created_at"),
@@ -294,6 +300,12 @@ class LearningService:
         successful = self.jobs.latest(
             kind="check", state="passed", unit_id=unit_id, track=track, attempt_id=attempt_id,
         )
+        cutoff = self.workspace.load_progress().get("reset_at", 0)
+        if (view["latest_job"] or {}).get("created_at", 0) < cutoff or (
+                view["interaction"] == "quiz" and view["needs_recheck"] and not view["quiz_history"]):
+            view["latest_job"] = None
+        if (successful or {}).get("created_at", 0) < cutoff:
+            successful = None
         view["latest_successful_check"] = self._job_brief(
             successful, current=self._check_is_current(successful, unit_id, track, str(attempt_id)),
         )
@@ -521,6 +533,12 @@ class LearningService:
                 path = urlsplit(self.path).path
                 try:
                     body = self._read_json()
+                    if path == "/api/progress/reset":
+                        if body.get("confirm") is not True:
+                            raise LearningError("Подтвердите сброс прогресса.")
+                        with service.jobs._lock:
+                            self._json(200, service.workspace.reset_progress())
+                        return
                     if path == "/api/storage/cleanup":
                         from smartrain.services.learn.storage import cleanup_results
                         self._json(200, cleanup_results(service.workspace, service.jobs, body.get("job_ids"),
