@@ -424,3 +424,54 @@ def test_analyze_metrics_show_selected_pair_and_explain_zero_tie(tmp_path):
         expect(summary).to_contain_text("0 в поле metric_value")
         page.locator("#tab-metrics").evaluate("el => el.scrollIntoView({block: 'center'})")
         _capture(page, "analyze-zero")
+
+
+def test_storage_long_list_keeps_actions_in_view(tmp_path):
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    uid = "st_05_analyze"
+    project = workspace.create_project(uid, "operator")
+    with serve(service) as server, browser_page({"width": 960, "height": 640}) as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        dialog = page.locator("#storage-dialog")
+        page.locator("#btn-storage").click()
+        expect(dialog).to_contain_text("Сохранённых результатов с файлами пока нет")
+        _capture(page, "storage-empty")
+        page.keyboard.press("Escape")
+        for i in range(52):
+            jid = f"result-{i}"
+            root = workspace.state_dir / "results" / jid / "p"
+            root.mkdir(parents=True)
+            (root / "args.yaml").write_text("imgsz: 64")
+            service.jobs._write(dict(job_id=jid, kind="run", state="passed", phase="practice", track="operator",
+                                     created_at=100+i, unit_id=uid, log="OK", project_path=str(project),
+                                     result={"result_path": str(root)}, unit_version=workspace.get_unit(uid)["version"]))
+            if i == 0:
+                progress = workspace.load_progress()
+                progress["verified_files"]["operator:" + uid] = {"result_id": jid}
+                workspace.save_progress(progress)
+                page.locator("#btn-storage").click()
+                expect(dialog).to_contain_text("Все результаты на этой странице защищены")
+                expect(dialog.locator("input")).to_be_disabled()
+                expect(dialog).to_contain_text("Подтверждает освоение урока")
+                page.keyboard.press("Escape")
+        page.locator("#btn-storage").click()
+        boxes = dialog.locator("input")
+        expect(boxes).to_have_count(50)
+        boxes.last.check()
+        preview = dialog.get_by_text("Проверить, что будет удалено")
+        expect(preview).to_be_enabled()
+        _capture(page, "storage-list")
+        for width, height in [(960, 640), (390, 720)]:
+            page.set_viewport_size({"width": width, "height": height})
+            boxes.last.scroll_into_view_if_needed()
+            expect(preview).to_be_in_viewport(timeout=1000)
+            expect(page.locator("#storage-close")).to_be_in_viewport()
+        dialog.get_by_text("Следующие 50").click()
+        expect(boxes).to_have_count(2)
+        boxes.first.check()
+        preview.click()
+        expect(dialog.get_by_text("Удалить 2 результата")).to_be_in_viewport()
+        dialog.get_by_text("Назад").click()
+        expect(boxes.first).to_be_checked()

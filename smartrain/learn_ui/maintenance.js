@@ -21,19 +21,36 @@ export function bindStoragePanel({ api, onRemoved }) {
   async function execute(handler) {
     if (pending) return;
     pending = true; target.inert = true;
-    notice.textContent = "";
-    try { await handler(++epoch); }
-    catch (error) { notice.textContent = error.message; }
-    finally { target.inert = false; pending = false; }
+    const ticket = ++epoch;
+    notice.textContent = "Подождите…";
+    try {
+      await handler(ticket);
+      if (ticket === epoch && notice.textContent === "Подождите…") notice.textContent = "";
+    } catch (error) {
+      if (ticket === epoch) notice.textContent = error.message;
+    } finally {
+      if (ticket === epoch) { target.inert = false; pending = false; }
+    }
   }
   const clean = (ids, fingerprint) => api("/api/storage/cleanup", {method:"POST",
     body: JSON.stringify({job_ids:ids, dry_run:!fingerprint, fingerprint})});
   async function load(offset, ticket) {
     const info = await api("/api/storage?offset=" + offset);
     if (ticket !== epoch) return;
-    target.replaceChildren(make("p", "", "Результаты · " + formatSize(info.results_bytes) +
+    const list = make("div", "storage-list");
+    target.replaceChildren(list);
+    list.append(make("p", "", "Результаты · " + formatSize(info.results_bytes) +
       "　 Кэш моделей · " + formatSize(info.models_bytes) + "　 Доступно для очистки · " + formatSize(info.available_bytes)),
-      make("p", "muted", "Выберите до 50 результатов, которые больше не нужны. " + preserved));
+      make("p", "muted", preserved));
+    if (!info.total) {
+      list.append(make("p", "", "Сохранённых результатов с файлами пока нет."));
+      return;
+    }
+    if (!info.jobs.some(job => !job.protected_reason)) {
+      list.append(make("p", "", "Все результаты на этой странице защищены. Причина указана под каждым названием."));
+    } else {
+      list.append(make("p", "", "Отметьте ненужные результаты (до 50). Перед удалением вы увидите список папок."));
+    }
     const total = make("strong"), actions = make("div", "file-tools"), preview = action("Проверить, что будет удалено", async id => {
       const ids = [...selected.keys()];
       const plan = await clean(ids);
@@ -46,12 +63,20 @@ export function bindStoragePanel({ api, onRemoved }) {
         if (seq !== epoch) return;
         selected.clear();
         notice.textContent = "Удалено " + quantity(result.files.length) + ". Освобождено " + formatSize(result.bytes) + ".";
-        for (const item of result.files) notice.append(make("div", "", "Удалено · " + item.title + " · " + item.path));
+
+        if (result.files.length) {
+          const details = make("details");
+          details.append(make("summary", "", "Удалённые папки"));
+          for (const item of result.files) details.append(make("div", "", item.title + " · " + item.path));
+          notice.append(details);
+        }
         for (const item of result.remaining) notice.append(make("div", "error", "Осталось · " + item.path + " · " + item.error));
         await load(0, seq);
       }, "danger");
-      target.replaceChildren(make("h3", "", "Будет освобождено " + formatSize(plan.bytes)), make("p", "", preserved));
-      for (const item of plan.files) target.append(make("p", "", item.title + " · " + formatSize(item.bytes) + " · " + item.path));
+      const review = make("div", "storage-list");
+      target.replaceChildren(review);
+      review.append(make("h3", "", "Будет освобождено " + formatSize(plan.bytes)), make("p", "", preserved));
+      for (const item of plan.files) review.append(make("p", "", item.title + " · " + formatSize(item.bytes) + " · " + item.path));
       const buttons = make("div", "file-tools");
       buttons.append(back, apply); target.append(buttons);
       dialog.scrollTop = 0;
@@ -78,17 +103,16 @@ export function bindStoragePanel({ api, onRemoved }) {
       caption.append(make("small", "muted", ["Попытка " + (job.attempt_id?.split("-").pop() || 1),
         kinds[job.kind] || "Задание", new Date(job.created_at * 1000).toLocaleString("ru-RU"),
         JOB_STATE_NAMES[job.state], formatSize(job.bytes), job.protected_reason].filter(Boolean).join(" · ")));
-      label.append(checkbox, caption); target.append(label);
+      label.append(checkbox, caption); list.append(label);
     }
-    if (!info.total) target.append(make("p", "muted", "Сохранённых результатов с файлами пока нет."));
     const nav = make("div", "file-tools");
     if (offset > 0) nav.append(action("Предыдущие 50", seq => load(offset-50, seq)));
     if (offset + 50 < info.total) nav.append(action("Следующие 50", seq => load(offset+50, seq)));
-    target.append(nav);
+    list.append(nav);
     update(); dialog.scrollTop = 0;
   }
   $("storage-close").onclick = () => dialog.close();
-  dialog.onclose = () => { epoch++; };
+  dialog.onclose = () => { if (!dialog.open) { epoch++; pending = false; target.inert = false; } };
   $("btn-storage").onclick = () => {
     selected.clear(); target.replaceChildren(); dialog.showModal();
     execute(id => load(0, id));
