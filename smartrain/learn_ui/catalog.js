@@ -10,7 +10,8 @@ export const categoryAbout = {
   project: "Мини-пайплайн от данных до README, который может проверить другой человек.",
 };
 
-export function recommendedUnit(units) { return units.find((unit) => !unit.mastered) || null; }
+const masteredNow = unit => unit.mastered && !unit.needs_recheck;
+export function recommendedUnit(units) { return units.find(unit => !masteredNow(unit)) || null; }
 
 export function routeProgress(progress, track) {
   return (progress.tracks && progress.tracks[track]) || (track === progress.track ? progress : {});
@@ -30,7 +31,7 @@ export function unitState(unit, mastered, completed) {
 }
 
 export function renderUnitList(target, units, { currentId, route, onOpen }) {
-  const mastered = new Set(route.mastered || []), completed = new Set(route.completed || []);
+  const mastered = new Set(units.filter(masteredNow).map(unit => unit.id)), completed = new Set(route.completed || []);
   $("progress-count").textContent = `${mastered.size} / ${units.length} освоено`;
   $("progress-fill").style.width = `${units.length ? Math.round(100 * mastered.size / units.length) : 0}%`;
   const recommended = recommendedUnit(units);
@@ -47,7 +48,7 @@ export function renderUnitList(target, units, { currentId, route, onOpen }) {
       const isRecommended = recommended && unit.id === recommended.id;
       if (isRecommended) button.classList.add("recommended");
       const state = unitState(unit, mastered, completed);
-      const status = { recheck: "Решение изменено после проверки", mastered: "Навык подтверждён", completed: "Практика пройдена", new: "" }[state];
+      const status = { recheck: "Нужна повторная проверка", mastered: "Навык подтверждён", completed: "Практика пройдена", new: "" }[state];
       const icon = make("span", `status-icon ${state}`, state === "mastered" ? "✓" : state === "recheck" ? "!" : "");
       icon.setAttribute("aria-hidden", "true");
       const meta = make("span", "meta", [unit.duration_minutes ? `≈ ${unit.duration_minutes} мин.` : "", status, isRecommended && state !== "mastered" ? "следующий шаг" : ""].filter(Boolean).join(" · "));
@@ -69,7 +70,7 @@ export function renderSkills(units, skillNames) {
   const list = $("skills-list"); list.replaceChildren();
   let done = 0;
   bySkill.forEach((group, skill) => {
-    const masteredCount = group.filter((unit) => unit.mastered).length;
+    const masteredCount = group.filter(masteredNow).length;
     if (masteredCount === group.length) done += 1;
     const li = make("li");
     li.append(make("span", "", skillNames[skill] || skill));
@@ -96,9 +97,8 @@ export function renderWelcomeBlocks(units) {
   });
 }
 
-// After a mastered lesson: the next unmastered one, else simply the next, else "all done".
 export function nextUnitAfter(units, currentId) {
-  const index = units.findIndex((unit) => unit.id === currentId);
-  if (index < 0 || !units[index].mastered) return null;
-  return units.slice(index + 1).find((unit) => !unit.mastered) || units[index + 1] || { done: true };
+  const index = units.findIndex(unit => unit.id === currentId);
+  if (index < 0 || !masteredNow(units[index])) return null;
+  return recommendedUnit(units.slice(index + 1)) || recommendedUnit(units) || {done: true};
 }

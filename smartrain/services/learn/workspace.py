@@ -425,6 +425,8 @@ class LearningWorkspace:
             needs_recheck = has_history and (
                 not verification
                 or verification.get("unit_version") != unit.get("version", 1)
+                or verification.get("check_version", 1) != self.checks.get(
+                    str(verification.get("task_id") or ""), {}).get("version", 1)
                 or verification.get("input_fingerprint") != self._source_fingerprint(self.project_dir(unit["id"], track), unit)
                 or verification.get("attempt_id") != (data.get("active_attempts") or {}).get(key)
             )
@@ -445,7 +447,7 @@ class LearningWorkspace:
 
     def next_unit(self, track: str | None = None) -> dict[str, Any] | None:
         for unit in self.list_units(track):
-            if not unit["mastered"]:
+            if unit["needs_recheck"] or not unit["mastered"]:
                 return unit
         return None
 
@@ -1357,12 +1359,15 @@ class LearningWorkspace:
     def status(self) -> dict[str, Any]:
         data = self.load_progress()
         state = data["tracks"][data["track"]]
-        nxt = self.next_unit(data["track"])
+        units = self.list_units(data["track"])
+        current = [u for u in units if not u["needs_recheck"]]
+        nxt = next((u for u in units if u["needs_recheck"] or not u["mastered"]), None)
         return {
             "root": str(self.root),
             "track": data["track"],
-            "completed": len(state["completed"]),
-            "mastered": len(state["mastered"]),
+            "completed": sum(bool(u["completed"]) for u in current),
+            "mastered": sum(bool(u["mastered"]) for u in current),
+            "historical_mastered": len(state["mastered"]),
             "total": len([u for u in self.units.values() if data["track"] in u["tracks"]]),
             "current_unit": state.get("current_unit"),
             "next_unit": nxt,

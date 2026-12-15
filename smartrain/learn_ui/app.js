@@ -149,7 +149,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   function hideWelcome() { $("welcome").hidden = true; $("lesson").hidden = false; }
   function nextUnitButton(next) {
-    const button = make("button", "", `Следующий урок: ${next.title} →`); button.type = "button";
+    const button = make("button", "", `${next.needs_recheck ? "Подтвердить повторно" : "Следующий урок"}: ${next.title} →`); button.type = "button";
     button.addEventListener("click", () => navigateToUnit(next.id).catch(showError));
     return button;
   }
@@ -157,7 +157,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const box = $("next-unit"); if (!box) return null;
     const next = nextUnitAfter(catalogUnits, currentId); box.replaceChildren(); box.hidden = !next;
     if (!next) return null;
-    box.append(make("span", "", next.done ? "Навык подтверждён. Все уроки курса освоены." : "Навык подтверждён."));
+    if (next.done) box.append(make("span", "", "Все уроки курса освоены."));
     if (!next.done) box.append(nextUnitButton(next));
     return next;
   }
@@ -607,10 +607,6 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
           const jump = make("button", "secondary", "Открыть новый вариант"); jump.type = "button";
           jump.addEventListener("click", () => document.querySelector(".task-card").scrollIntoView({ block: "start", behavior: "smooth" }));
           $("job-summary").append(" ", jump);
-        }
-        if (job.kind === "check" && job.state === "passed" && job.unit_id === currentId && !isQuiz) {
-          const next = nextUnitAfter(catalogUnits, currentId);
-          if (next && !next.done) $("job-summary").append(" ", nextUnitButton(next));
         }
         if (!isQuiz && job.kind !== "prepare") await refreshResultFiles(jobId, job);
       } catch (error) {
