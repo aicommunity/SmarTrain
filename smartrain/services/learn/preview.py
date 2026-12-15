@@ -21,19 +21,24 @@ def text_preview(path: Path) -> dict:
     if path.suffix.casefold() != ".csv":
         return result
     records: list[list[str]] = []
-    reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+    stream = io.StringIO(text, newline="")
+    ends = [0]
+    reader = csv.reader(stream, strict=True)
     try:
         for row in reader:
             if len(records) == CSV_ROWS + 1:
                 result.update(truncated=True, truncation_reason="row_limit")
                 break
             records.append(row)
+            ends.append(stream.tell())
     except csv.Error:
         # A byte-limited preview can end inside a quoted field; never invent a partial record.
         result.update(truncated=True, truncation_reason="incomplete_csv_record")
     if result["truncation_reason"] == "byte_limit" and records and not text.endswith(("\n", "\r")):
         records.pop()
+        result["partial_record"] = True
     output = io.StringIO(newline="")
     csv.writer(output).writerows(records)
-    result.update(text=output.getvalue(), rows_shown=max(0, len(records) - 1))
+    result.update(text=output.getvalue(), records=records, raw_text=text[:ends[len(records)]],
+                  rows_shown=max(0, len(records) - 1))
     return result

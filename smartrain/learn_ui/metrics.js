@@ -17,17 +17,17 @@ export function parseCsvLine(line) {
 }
 
 export function parseCsv(text) {
-  const rows = String(text || "").split(/\r?\n/).filter((line) => line.trim()).map(parseCsvLine);
+  const rows = Array.isArray(text) ? text : String(text || "").split(/\r?\n/).filter((line) => line.trim()).map(parseCsvLine);
   if (rows.length < 2) return null;
   const header = rows[0].map((cell) => cell.trim());
   return {
     header,
-    rows: rows.slice(1).map((row) => Object.fromEntries(header.map((name, index) => [name, Number(row[index])]))),
+    rows: rows.slice(1).map((row) => Object.fromEntries(header.map((name, index) => [name, row[index]?.trim() ? Number(row[index]) : NaN]))),
   };
 }
 
 export function renderCsv(target, source, truncated, createNode) {
-  const rows = source.split(/\r?\n/).filter(Boolean).map(parseCsvLine);
+  const rows = Array.isArray(source) ? source : source.split(/\r?\n/).filter(Boolean).map(parseCsvLine);
   target.replaceChildren();
   const table = createNode("table", "metric-table");
   rows.forEach((row, rowIndex) => {
@@ -112,7 +112,7 @@ export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, s
       const text = await fetchResultText(jobId, file.path);
       if (!target.isConnected || target.dataset.jobId !== jobId) return;
       const parsed = text && parseCsv(text);
-      if (parsed && parsed.rows.length) runs.push({ path: file.path, name: file.path.split("/").slice(-2, -1)[0] || file.path, ...parsed });
+      if (parsed?.rows.some(row => METRICS.some(m => Number.isFinite(row[m.key])))) runs.push({ path: file.path, name: file.path.split("/").slice(-2, -1)[0] || file.path, ...parsed });
     }
     if (!runs.length) return;
     runs.forEach((run) => {
