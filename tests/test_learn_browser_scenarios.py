@@ -357,3 +357,31 @@ def test_finish_capstone_first_then_open_registry(tmp_path):
         page.locator("#file-list button").first.click()
         expect(page.locator("#artifact-content")).to_contain_text("image_size")
         _capture(page, "registry-metadata")
+
+
+def test_multi_error_links_and_reset(tmp_path):
+    w = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(w)
+    uid = "ml_01b_training"
+    with serve(service) as server, browser_page() as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        questions = w.checks[w.get_unit(uid)["task"]]["questions"]
+        for index, q in enumerate(questions):
+            answer = q["correct"]
+            if index in (0, 2, 4, 5):
+                answer = next(o["id"] for o in q["options"] if o["id"] != answer)
+            page.locator(f'input[name="{q["id"]}"][value="{answer}"]').check()
+        page.locator("#btn-check-quiz").click()
+        links = page.locator(".quiz-outcome button")
+        expect(links).to_have_count(4, timeout=30000)
+        assert links.all_text_contents() == ["1", "3", "5", "6"]
+        links.nth(1).click()
+        expect(page.locator("#quiz fieldset").nth(2).locator(":checked")).to_be_focused()
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        page.locator("#btn-reset-progress").click()
+        expect(links).to_have_count(4)
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.locator("#btn-reset-progress").click()
+        expect(page.locator("#welcome")).to_be_visible(timeout=15000)
+        assert not w.load_progress()["quiz_history"]

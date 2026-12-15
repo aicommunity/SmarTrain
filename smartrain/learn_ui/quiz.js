@@ -99,7 +99,7 @@ function score(result) {
 export function quizOutcomeText(result, { sameAttempt, hasTransfer }) {
   if (result.stale) return "Проверка устарела. Отправьте ответы ещё раз.";
   if (!sameAttempt) return "Результат сохранён в предыдущей попытке.";
-  if (!result.ok) return score(result) + " Исправьте ответ на вопрос " + (result.diagnostics.findIndex(i => !i.correct) + 1) + ".";
+  if (!result.ok) return score(result);
   if (result.phase === "practice" && hasTransfer) return "Практика пройдена.";
   return score(result) + " Урок освоен.";
 }
@@ -113,16 +113,27 @@ export function showQuizNotice(quizEl, message, state = "failed") {
 
 export function renderQuizOutcome(quizEl, result, context) {
   showQuizNotice(quizEl, quizOutcomeText(result, context), result.ok && !result.stale ? "passed" : "failed");
-  if (!result.ok) linkError(quizEl, quizEl.querySelector(".quiz-outcome"));
+  if (!result.ok) linkErrors(quizEl, quizEl.querySelector(".quiz-outcome"));
 }
 
-function linkError(list, target) {
-  const field = list.querySelector(".incorrect")?.closest("fieldset");
-  if (!field) return;
-  const jump = make("button", "link-button", "К вопросу");
-  jump.type = "button";
-  jump.onclick = () => field.querySelector(":checked")?.focus();
-  target.append(" ", jump);
+function linkErrors(list, target) {
+  const fields = [...list.querySelectorAll("fieldset")];
+  const errors = fields.filter(field => field.querySelector(".quiz-feedback.incorrect"));
+  if (!errors.length) return;
+  target.append(errors.length === 1 ? " Исправьте ответ на вопрос " : " Исправьте ответы на вопросы ");
+  errors.forEach((field, index) => {
+    const number = fields.indexOf(field) + 1;
+    const jump = make("button", "link-button", String(number));
+    jump.type = "button";
+    jump.setAttribute("aria-label", "Перейти к вопросу " + number);
+    jump.onclick = () => {
+      field.scrollIntoView({block: "center"});
+      field.querySelector(":checked")?.focus({preventScroll: true});
+    };
+    if (index) target.append(", ");
+    target.append(jump);
+  });
+  target.append(".");
 }
 
 export function quizAnswers(list) {
@@ -208,10 +219,9 @@ export function createSelfCheck({ api, getState }) {
     renderQuizDiagnostics(list, result.diagnostics, question_id => api("/api/self-check/review", {
       method: "POST", body: JSON.stringify({id: unit.id, track: unit.track, question_id, submission_id: result.submission_id}),
     }));
-    const first = result.diagnostics.findIndex(item => !item.correct);
-    notice(score(result) + (first < 0 ? "" : " Пересмотрите вопрос " + (first + 1) + "."));
+    notice(score(result));
     if (result.ok) target.classList.add("passed");
-    else linkError(list, target);
+    else linkErrors(list, target);
   }
   function render(unit) {
     generation++; pending = false;

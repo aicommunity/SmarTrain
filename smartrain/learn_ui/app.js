@@ -31,7 +31,14 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   let skillNames = {}, lastProgress = null, lastLogText = null;
 
   // ------------------------------------------------------------------ service link (U22)
-  const { api, service, heartbeat } = createServiceLink({ token });
+  const { api, service, heartbeat } = createServiceLink({ token, onReset: () => {
+    if (!isDirty()) window.location.reload();
+    else {
+      const status = $("reset-status");
+      status.textContent = "Прогресс сброшен. Сохраните изменения и обновите страницу.";
+      setExternalStatus(status.textContent);
+    }
+  }});
   const resultFiles = createResultFiles({ token, api });
   const selfCheck = createSelfCheck({
     api, onError: showError,
@@ -680,10 +687,25 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
   }});
 
+  $("btn-reset-progress").onclick = async () => {
+    const status = $("reset-status");
+    if (isJobBusy() || unitLoading) { status.textContent = "Дождитесь завершения задания."; return; }
+    if (!window.confirm("Сбросить прогресс всего курса? Зачёты, ответы и подсказки будут сброшены во всех профилях. Проекты, попытки, результаты и модели сохранятся. Будет создана резервная копия прогресса.")) return;
+    $("btn-reset-progress").disabled = true;
+    try {
+      if (currentUnit && !await prepareAction()) return;
+      await api("/api/progress/reset", {method:"POST", body:JSON.stringify({confirm:true})});
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      window.location.reload();
+    } catch (error) { status.textContent = error.message; }
+    finally { $("btn-reset-progress").disabled = false; }
+  };
+
   async function initialize() {
     const progress = await api("/api/progress"); activeTrack = progress.track || "operator";
     skillNames = progress.skill_names || {};
     const status = await api("/api/status"); service.instance = status.instance_id || "";
+    service.resetAt = status.reset_at || 0;
     service.reference = status.reference || null;
     $("service-id").textContent = `${status.instance_id} · ${status.ui_version}`;
     const pathWarning = status.paths && !status.paths.ok ? status.paths.message : "";
