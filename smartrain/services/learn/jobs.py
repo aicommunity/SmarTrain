@@ -131,6 +131,8 @@ class JobManager:
         unit = self.workspace.get_unit(unit_id)
         if track not in unit["tracks"]:
             raise LearningError(f"Урок {unit_id} отсутствует в маршруте {track}")
+        if kind == "check" and unit["project"]["interaction"] == "quiz":
+            self.workspace.require_answers(self.workspace.checks[unit["task"]], answers)
         if kind == "experiment" and unit_id != "ult_02_train":
             raise LearningError("CPU-эксперимент доступен в уроке обучения")
         if kind == "prepare" and model_name not in (unit.get("requires_models") or []):

@@ -402,3 +402,29 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 }
 
 .storage-panel { grid-column: 1 / -1; padding: 1rem; background: var(--surface, #fff); color: var(--text, #172b32); }
+
+.learn-dialog{box-sizing:border-box;width:min(90vw,70rem);max-height:90dvh;overflow:auto;overscroll-behavior:contain;color:var(--ink);background:var(--panel);padding:clamp(.8rem,2vw,1.6rem);border:1px solid var(--line);border-radius:1rem;overflow-wrap:anywhere}
+.learn-dialog::backdrop{background:#0d191db0}
+.learn-dialog>header,.file-tools{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:.6rem 0}
+.learn-dialog>header{justify-content:space-between}
+.learn-dialog h2{margin:0;min-width:0;font-size:1.15rem}
+.learn-dialog button,.file-tools>*{max-width:100%}
+.preview-scroll{overflow:auto;max-height:60dvh;margin-top:.7rem;background:var(--panel-soft)}
+.preview-scroll td,.preview-scroll th{white-space:pre;vertical-align:top}
+.source-lines{font: .9rem/1.6 Consolas,monospace;white-space:pre-wrap;padding-left:5em;tab-size:4}
+.source-lines li::marker{color:var(--muted)}
+.preview-image{display:block;max-width:100%;margin:auto}
+.preview-image.actual{max-width:none}
+.artifact-list,.image-grid button,.file-tools{overflow-wrap:anywhere}
+.artifact-list li{align-items:center}
+.artifact-list button{flex-shrink:0}
+
+.artifact-list .file-group{display:block}
+.artifact-list summary{cursor:pointer;font-weight:600}
+.file-tools input,.file-tools select{min-width:0;padding:.6rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:.5rem}
+
+.cleanup-item{display:flex;align-items:center;gap:.8rem;border-bottom:1px solid var(--line);padding:.7rem 0}
+.cleanup-item small{display:block}
+.cleanup-item input{width:1.2rem;height:1.2rem;flex:none}
+
+.task-card>*,.assignment,.assignment code{min-width:0;white-space:normal;overflow-wrap:anywhere}

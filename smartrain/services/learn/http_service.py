@@ -27,6 +27,23 @@ from smartrain.services.learn.state_lock import StateLock
 from smartrain.services.learn.workspace import LearningConflict, LearningError, LearningWorkspace
 
 
+def public_payload(data: Any) -> Any:
+    """Strip legacy solution keys from nested quiz receipts without rewriting history."""
+    if isinstance(data, list):
+        return [public_payload(item) for item in data]
+    if not isinstance(data, dict):
+        return data
+    if "question_id" in data and "correct" in data:
+        safe = {k: data[k] for k in ("question_id", "prompt", "selected", "selected_text", "correct", "message")
+                if k in data}
+        if data["correct"] is True:
+            safe["explanation"] = data.get("explanation", "")
+        elif data["correct"] is False:
+            safe["hint"] = data.get("hint") or "Вернитесь к примеру в уроке."
+        return safe
+    return {key: public_payload(value) for key, value in data.items()}
+
+
 class LearningService:
     def __init__(self, workspace: LearningWorkspace) -> None:
         self.workspace = workspace
@@ -40,15 +57,16 @@ class LearningService:
     def _job_root(self, job_id: str) -> Path:
         job = self.jobs.get(job_id)
         result = job.get("result") or {}
-        value = result.get("result_path") or job.get("project_path")
+        if job.get("artifacts_removed_at"):
+            raise LearningError("Файлы результата удалены.")
+        value = result.get("result_path")
         if not value:
             raise LearningError("У задания нет файловых результатов")
         candidate = Path(value)
         if has_link_component(self.workspace.root, candidate):
             raise LearningError("Папка результата содержит символическую ссылку или junction")
         root = candidate.resolve()
-        allowed_roots = [self.workspace.state_dir / "results", self.workspace.root / "work"]
-        if not any(root == parent.resolve() or parent.resolve() in root.parents for parent in allowed_roots):
+        if (self.workspace.state_dir / "results").resolve() not in root.parents:
             raise LearningError("Папка результата находится вне рабочего пространства")
         if not root.is_dir():
             raise LearningError("Папка результата больше недоступна")
@@ -56,6 +74,8 @@ class LearningService:
 
     def _result_files(self, job_id: str) -> dict[str, Any]:
         root = self._job_root(job_id)
+        job = self.jobs.get(job_id)
+        patterns = self.workspace.project_manifest(job["unit_id"]).get("artifact_patterns", [])
         entries: list[dict[str, Any]] = []
         for current, dirs, names in os.walk(root, followlinks=False):
             base = Path(current)
@@ -72,14 +92,15 @@ class LearningService:
                 suffix = path.suffix.lower()
                 kind = "image" if suffix in {".png", ".jpg", ".jpeg", ".webp"} else (
                     "table" if suffix == ".csv" else "model" if suffix in {".pt", ".onnx"} else "file")
-                entries.append({"path": rel, "size": path.stat().st_size, "kind": kind})
+                entries.append({"path": rel, "size": path.stat().st_size, "kind": kind,
+                                "declared": any(Path(rel).match(pattern) for pattern in patterns)})
             if len(entries) >= 2000:
                 break
-        return {"job_id": job_id, "unit_id": self.jobs.get(job_id).get("unit_id"),
-                "track": self.jobs.get(job_id).get("track"), "files": entries,
+        return {"job_id": job_id, "unit_id": job["unit_id"], "root": str(root),
+                "track": job["track"], "attempt_id": job.get("attempt_id"), "files": entries,
                 "truncated": len(entries) >= 2000}
 
-    def _result_file(self, job_id: str, relative: str):
+    def _result_path(self, job_id: str, relative: str) -> Path:
         from smartrain.services.learn.workspace import _safe_relative
 
         root = self._job_root(job_id)
@@ -94,11 +115,35 @@ class LearningService:
             cursor = cursor / part
             if is_link_or_junction(cursor):
                 raise LearningError("Символические ссылки и junction в результатах запрещены")
+        if path.name.casefold() == "job.json":
+            raise LearningError("Служебная запись задания недоступна")
+        return path
+
+    def _result_file(self, job_id: str, relative: str):
+        path = self._result_path(job_id, relative)
         suffix = path.suffix.lower()
         size = path.stat().st_size
+        job = self.jobs.get(job_id)
+        if (job.get("result") or {}).get("kind") == "quiz":
+            # Never stream raw legacy exercise reports containing the old answer keys.
+            if path.name != "learn-result.json" or size > 512 * 1024:
+                raise LearningError("Недоступный отчёт теста.")
+            data = public_payload(json.loads(path.read_text(encoding="utf-8")))
+            return {"path": relative, "size": size, "text": json.dumps(data, ensure_ascii=False), "truncated": False}
         if suffix in {".pt", ".onnx"}:
-            return {"path": relative, "size": size, "preview": False,
-                    "message": "Бинарная модель. Её можно открыть или скачать из папки проекта."}
+            info = {"path": relative, "size": size, "preview": False,
+                    "message": "Бинарная модель. Для просмотра сведений загружать веса не требуется."}
+            report = (self.jobs.get(job_id).get("result") or {}).get("exercise_report")
+            if report:
+                try:
+                    record = self._result_path(job_id, report)
+                    if record.stat().st_size <= 4 * 1024 * 1024:
+                        items = json.loads(record.read_text(encoding="utf-8"))["artifacts"]
+                        name = path.relative_to(record.parent).as_posix()
+                        info["sha256"] = next((a["sha256"] for a in items if a["path"] == name), None)
+                except (LearningError, ValueError, OSError, KeyError, TypeError):
+                    pass  # Older results may lack a readable hash manifest.
+            return info
         if suffix in {".png", ".jpg", ".jpeg", ".webp"}:
             if size > 15 * 1024 * 1024:
                 raise LearningError("Изображение слишком велико для предпросмотра (лимит 15 МиБ)")
@@ -122,6 +167,7 @@ class LearningService:
         return {
             "job_id": job.get("job_id"), "kind": job.get("kind"), "state": job.get("state"),
             "phase": job.get("phase"), "created_at": job.get("created_at"),
+            "artifacts_removed_at": job.get("artifacts_removed_at"),
             "finished_at": job.get("finished_at"), "detail": job.get("detail"),
             "ok": result.get("ok"), "stale": result.get("stale", False), "current": current,
         }
@@ -305,7 +351,7 @@ class LearningService:
                 self.wfile.write(raw)
 
             def _json(self, status: int, data: dict[str, Any]) -> None:
-                self._send(status, "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False))
+                self._send(status, "application/json; charset=utf-8", json.dumps(public_payload(data), ensure_ascii=False))
 
             def _read_json(self) -> dict[str, Any]:
                 try:
@@ -407,7 +453,7 @@ class LearningService:
                         self._json(200, service.jobs.get(job_id))
                     elif path == "/api/storage":
                         from smartrain.services.learn.storage import storage_status
-                        self._json(200, storage_status(service.workspace, service.jobs))
+                        self._json(200, storage_status(service.workspace, service.jobs, query.get("offset", [0])[0]))
                     elif path == "/api/jobs":
                         try:
                             limit = max(1, min(50, int(query.get("limit", [50])[0])))
@@ -478,7 +524,8 @@ class LearningService:
                     if path == "/api/storage/cleanup":
                         from smartrain.services.learn.storage import cleanup_results
                         self._json(200, cleanup_results(service.workspace, service.jobs, body.get("job_ids"),
-                                                        dry_run=body.get("dry_run") is not False))
+                                                        dry_run=body.get("dry_run") is not False,
+                                                        fingerprint=body.get("fingerprint")))
                         return
                     if path == "/api/session/shutdown":
                         self._json(202, {"status": "shutting_down", "instance_id": service.instance_id})
@@ -507,15 +554,20 @@ class LearningService:
                         self._json(200, service.workspace.update_starter(
                             body.get("id", ""), body.get("track") or service.workspace.load_progress()["track"],
                             body.get("sha256", "")))
-                    elif path == "/api/results/open":
+                    elif path in {"/api/results/open", "/api/results/reveal"}:
                         job_id = str(body.get("job_id", ""))
                         job = service.jobs.get(job_id)
                         if (job["unit_id"] != body.get("id") or job["track"] != body.get("track")
                                 or job.get("attempt_id") != body.get("attempt_id")):
                             raise LearningError("Результат не относится к выбранной попытке")
-                        self._json(200, service.workspace.open_folder(service._job_root(job_id)))
+                        selected = None
+                        if path.endswith("/reveal"):
+                            selected = service._result_path(job_id, str(body.get("path", "")))
+                        folder = selected.parent if selected else service._job_root(job_id)
+                        self._json(200, service.workspace.open_folder(folder, selected))
                     elif path == "/api/project/open":
-                        self._json(200, service.workspace.open_project_folder(body.get("id", ""), body.get("track")))
+                        self._json(200, service.workspace.open_project_folder(
+                            body.get("id", ""), body.get("track"), body.get("attempt_id")))
                     elif path == "/api/new-attempt":
                         self._json(200, service.jobs.new_attempt(body.get("id", ""), body.get("track"),
                                                                       body.get("path"), body.get("content")))
@@ -567,6 +619,10 @@ class LearningService:
                             "attempt_id": job.get("attempt_id"), "phase": job.get("phase"),
                         }
                         self._json(200, result)
+                    elif path == "/api/self-check/review":
+                        self._json(200, service.workspace.review_self_check(
+                            body.get("id", ""), body.get("track", ""), body.get("question_id", ""),
+                            body.get("submission_id", "")))
                     elif path == "/api/self-check":
                         self._json(200, service.workspace.self_check(body.get("id", ""), body.get("track"),
                                                                      body.get("answers")))
@@ -581,8 +637,8 @@ class LearningService:
                     elif path == "/api/stop":
                         self._json(200, service.jobs.cancel_active())
                     elif path == "/api/open":
-                        self._json(200, service.workspace.open_external_file(body.get("id", ""),
-                                                                              body.get("track"), body.get("path")))
+                        self._json(200, service.workspace.open_external_file(
+                            body.get("id", ""), body.get("track"), body.get("path"), body.get("attempt_id")))
                     else:
                         self._json(404, {"error": "not found"})
                 except LearningConflict as exc:

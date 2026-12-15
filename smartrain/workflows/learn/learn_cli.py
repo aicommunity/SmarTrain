@@ -160,7 +160,9 @@ def main(argv: list[str] | None = None) -> None:
             else:
                 for unit in units:
                     flags = []
-                    if unit["mastered"]:
+                    if unit["needs_recheck"]:
+                        flags.append("needs_recheck")
+                    elif unit["mastered"]:
                         flags.append("mastered")
                     elif unit["completed"]:
                         flags.append("completed")

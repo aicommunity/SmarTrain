@@ -25,3 +25,21 @@ SmarTrain — workspace-first CLI для YOLO. Нужен офлайн-курс:
 - Тяжёлые train-checks помечены `learn_slow` / `learn_gpu`.
 - Курс обязан проходиться полностью на CPU; GPU — best-effort suite.
 - Переключение маршрутов меняет lesson view и сохраняет несохранённый код в исходном маршруте до смены состояния.
+
+## Learn API 0.0.11
+
+В локальном сеансе клиент передаёт `X-ST-Token`. Проверки Host и Origin действуют для всех
+изменений. `POST /api/jobs` принимает обязательный тест целиком. `POST /api/self-check`
+сохраняет ответы отдельно от прогресса. При ошибке диагностика содержит `hint`.
+`POST /api/self-check/review` принимает `id`, `track`, `submission_id` и `question_id`.
+Разбор доступен для ошибки последней самопроверки этой версии и попытки.
+
+`POST /api/project/open` сверяет ожидаемый `attempt_id`. `POST /api/results/open`
+принимает `id`, `track`, `attempt_id`, `job_id`. Для `POST /api/results/reveal` добавьте
+относительный `path` из `GET /api/results/{job_id}/files`. Для CSV запрос `file?path=…`
+возвращает `records` с заголовком и до 200 записей в пределах 512 КиБ.
+
+`GET /api/storage?offset=0` возвращает до 50 результатов. `POST /api/storage/cleanup` с
+`job_ids` и `dry_run=true` выдаёт `fingerprint`. Для удаления передайте тот же набор ID,
+отпечаток и `dry_run=false`. При конфликте 409 сформируйте новый план. Поля `files` и
+`remaining` показывают фактический итог операции.

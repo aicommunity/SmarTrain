@@ -77,6 +77,7 @@ export function renderAttempts(unit, { onView, onActivate }) {
     row.append(make("strong", "", `${attempt.number || index + 1}. ${when}${attempt.active ? " — текущая" : ""}`));
     row.append(make("p", "attempt-status", attemptStatus(attempt)));
     const actions = make("div", "attempt-actions");
+    if (attempt.latest_job?.artifacts_removed_at) row.append(make("span", "muted", "Файлы результата удалены."));
     if (attempt.latest_job && attempt.latest_job.job_id) {
       const view = make("button", "secondary", "Посмотреть результат"); view.type = "button";
       view.dataset.attemptView = attempt.latest_job.job_id;

@@ -1,6 +1,24 @@
 // Lesson quizzes and the self-check card (E5: split out of app.js).
 import { $, make } from "./dom.js";
 
+export function contextKey(unit) {
+  const version = unit.self_check?.editorial_version ?? unit.quiz_editorial_version;
+  return `learn-answers-${unit.quiz_context}-${version}`;
+}
+
+// Reproducible Fisher–Yates permutation. Option IDs stay unchanged for grading.
+export function orderedOptions(unit, question) {
+  let seed = 2166136261;
+  for (const ch of contextKey(unit) + question.id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+  const items = [...question.options];
+  for (let i = items.length - 1; i > 0; i--) {
+    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+    const j = Math.floor((seed >>> 0) * (i + 1) / 4294967296);
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+  return items;
+}
+
 export function renderQuizStimuli(target, questions, stimuli) {
   const referenced = new Set((questions || []).map((question) => question.stimulus_id).filter(Boolean));
   (stimuli || []).forEach((stimulus) => {
@@ -37,195 +55,203 @@ export function renderQuizStimuli(target, questions, stimuli) {
 }
 
 export function quizFeedbackText(item) {
-  const answer = item.selected_text ? ` Ваш ответ: ${item.selected_text}.` : " Ответ не выбран.";
-  const why = !item.correct && item.selected_why ? ` Почему нет: ${item.selected_why}` : "";
-  const expected = item.expected_text ? ` Правильный ответ: ${item.expected_text}.` : "";
-  return `${item.message || "Проверьте ответ."}${answer}${why}${expected} ${item.explanation || ""}`;
+  if (item.correct === null) return "Ответ не выбран.";
+  if (!item.correct) return item.hint || "Вернитесь к примеру в уроке.";
+  const norm = (text) => String(text || "").trim().replace(/[.!?]+$/, "").toLowerCase();
+  const extra = norm(item.explanation) !== norm(item.selected_text) ? item.explanation : "";
+  return extra ? "Верно. " + extra : "Верно.";
 }
 
-export function appendQuizFeedback(fieldset, item) {
-  const state = item.correct === null ? "missing" : item.correct ? "correct" : "incorrect";
-  fieldset.append(make("p", `quiz-feedback ${state}`, quizFeedbackText(item)));
-}
-
-export function renderQuiz(quizEl, unit) {
-  quizEl.replaceChildren(); quizEl.hidden = unit.interaction !== "quiz";
-  if (unit.interaction !== "quiz") return;
-  const history = unit.quiz_history || {};
-  if (unit.phase === "transfer" && history.practice) {
-    const details = make("details", "quiz-history");
-    details.append(make("summary", "", `Практика пройдена · ${(history.practice.diagnostics || []).length} вопроса · показать ответы`));
-    const list = make("ol");
-    (history.practice.diagnostics || []).forEach((item, index) => {
-      const row = make("li", item.correct ? "quiz-history-correct" : "quiz-history-wrong");
-      row.append(make("strong", "", `${index + 1}. ${item.prompt}`), make("p", "", `Ваш ответ: ${item.selected_text || "нет ответа"}`),
-        make("p", "", `Правильный ответ: ${item.expected_text}`), make("p", "", item.explanation || ""));
-      list.append(row);
-    });
-    details.append(list); quizEl.append(details);
+function feedback(fieldset, item, review) {
+  fieldset.querySelector(".quiz-feedback")?.remove();
+  const node = make("div", "quiz-feedback " + (item.correct ? "correct" : "incorrect"), quizFeedbackText(item));
+  if (item.correct === false && review) {
+    const button = make("button", "link-button", "Показать разбор");
+    button.type = "button";
+    const details = make("div");
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        const data = await review(item.question_id);
+        if (!node.isConnected) return;
+        details.replaceChildren(make("p", "", data.reason), make("strong", "", data.answer), make("p", "", data.explanation));
+        button.remove();
+      } catch (error) {
+        details.textContent = error.message;
+        button.disabled = false;
+      }
+    };
+    node.append(" ", button, details);
   }
-  const phaseResult = history[unit.phase];
-  if (phaseResult) {
-    const banner = make("div", `quiz-outcome ${phaseResult.ok ? "passed" : "failed"}`);
-    banner.setAttribute("role", "status");
-    const answerCount = (phaseResult.diagnostics || []).length;
-    banner.textContent = phaseResult.ok
-      ? (unit.phase === "practice" && unit.has_transfer
-        ? "Практика пройдена. Подтвердите навык на новом варианте задания."
-        : `Навык подтверждён. Ответы на ${answerCount} вопросов и пояснения сохранены ниже.`)
-      : "Ответы проверены. Изучите пояснения и попробуйте ещё раз.";
-    quizEl.append(banner);
-  }
-  const start = Number(unit.quiz_question_start || 1), total = Number(unit.quiz_question_total || (unit.quiz_questions || []).length);
-  const progress = make("p", "quiz-progress"); progress.id = "quiz-progress";
-  progress.textContent = total === 1 ? `Вопрос ${start} из ${total}` : `Все ${total} вопросов`;
-  quizEl.append(progress);
-  renderQuizStimuli(quizEl, unit.quiz_questions || [], unit.quiz_stimuli || []);
-  const prior = new Map((phaseResult && phaseResult.diagnostics || []).map((item) => [item.question_id, item]));
-  (unit.quiz_questions || []).forEach((question, index) => {
-    const fieldset = make("fieldset", "quiz-question");
-    fieldset.append(make("legend", "", `${start + index}. ${question.prompt}`));
-    const saved = prior.get(question.id);
-    (question.options || []).forEach((option) => {
-      const label = make("label", "quiz-option");
-      const input = make("input"); input.type = "radio"; input.name = question.id; input.value = option.id;
-      input.checked = Boolean(saved && saved.selected === option.id);
-      label.append(input, make("span", "", option.text)); fieldset.append(label);
-    });
-    if (saved) appendQuizFeedback(fieldset, saved);
-    quizEl.append(fieldset);
-  });
+  fieldset.append(node);
 }
 
-export function showQuizNotice(quizEl, message, state = "failed") {
-  const old = quizEl.querySelector(".quiz-outcome"); if (old) old.remove();
-  const banner = make("div", `quiz-outcome ${state}`, message);
-  banner.setAttribute("role", "status"); quizEl.prepend(banner);
+export function remainingText(n) {
+  return "Осталось ответить на " + n + " " + (n === 1 ? "вопрос." : n < 5 ? "вопроса." : "вопросов.");
 }
 
-export function renderQuizDiagnostics(quizEl, items) {
-  items.forEach((item) => {
-    if (item.question_id) {
-      const question = quizEl.querySelector(`input[name="${CSS.escape(item.question_id)}"]`)?.closest("fieldset");
-      if (question && !question.querySelector(".quiz-feedback")) appendQuizFeedback(question, item);
-    }
-  });
+function score(result) {
+  const items = result.diagnostics;
+  const count = items.filter(item => item.correct).length;
+  return count + " из " + items.length + " верно.";
 }
 
 export function quizOutcomeText(result, { sameAttempt, hasTransfer }) {
-  const passed = result.ok && !result.stale;
-  const answerCount = (result.diagnostics || []).length;
-  if (!passed) return result.stale ? "Проверка устарела. Отправьте ответы ещё раз." : "Проверка не пройдена. Исправьте ответы по пояснениям ниже.";
-  if (!sameAttempt) return "Квиз пройден в предыдущей попытке. Результат не засчитывает текущую попытку.";
-  return result.phase === "practice" && hasTransfer
-    ? "Практика пройдена. Переходим к новому варианту задания."
-    : `Навык подтверждён. Ответы на ${answerCount} вопросов и пояснения сохранены.`;
+  if (result.stale) return "Проверка устарела. Отправьте ответы ещё раз.";
+  if (!sameAttempt) return "Результат сохранён в предыдущей попытке.";
+  if (!result.ok) return score(result) + " Исправьте ответ на вопрос " + (result.diagnostics.findIndex(i => !i.correct) + 1) + ".";
+  if (result.phase === "practice" && hasTransfer) return "Практика пройдена.";
+  return score(result) + " Урок освоен.";
+}
+
+export function showQuizNotice(quizEl, message, state = "failed") {
+  quizEl.querySelector(".quiz-outcome")?.remove();
+  const banner = make("div", "quiz-outcome " + state, message);
+  banner.setAttribute("role", "status");
+  quizEl.append(banner);
 }
 
 export function renderQuizOutcome(quizEl, result, context) {
-  const old = quizEl.querySelector(".quiz-outcome"); if (old) old.remove();
-  const banner = make("div", `quiz-outcome ${result.ok && !result.stale ? "passed" : "failed"}`, quizOutcomeText(result, context));
-  banner.setAttribute("role", "status");
-  quizEl.prepend(banner);
+  showQuizNotice(quizEl, quizOutcomeText(result, context), result.ok && !result.stale ? "passed" : "failed");
+  if (!result.ok) linkError(quizEl, quizEl.querySelector(".quiz-outcome"));
 }
 
-export function quizAnswers(quizEl) {
-  const answers = {};
-  quizEl.querySelectorAll("fieldset.quiz-question").forEach((fieldset) => {
-    const selected = fieldset.querySelector("input:checked");
-    if (selected) answers[selected.name] = selected.value;
+function linkError(list, target) {
+  const field = list.querySelector(".incorrect")?.closest("fieldset");
+  if (!field) return;
+  const jump = make("button", "link-button", "К вопросу");
+  jump.type = "button";
+  jump.onclick = () => field.querySelector(":checked")?.focus();
+  target.append(" ", jump);
+}
+
+export function quizAnswers(list) {
+  return Object.fromEntries([...list.querySelectorAll("fieldset")].flatMap(field => {
+    const selected = field.querySelector(":checked");
+    return selected ? [[field.dataset.question, selected.value]] : [];
+  }));
+}
+
+export function renderQuizDiagnostics(list, items, review) {
+  const draft = readDraft(list.dataset.draftKey);
+  if (!review && items.length && items.every(item => draft[item.question_id] === item.selected))
+    localStorage.removeItem(list.dataset.draftKey);
+  const byId = new Map(items.map(item => [item.question_id, item]));
+  for (const field of list.querySelectorAll("fieldset")) {
+    const item = byId.get(field.dataset.question);
+    if (item && field.querySelector(":checked")?.value === item.selected) feedback(field, item, review);
+  }
+}
+
+function readDraft(key) {
+  try { return JSON.parse(localStorage.getItem(key)) || {}; }
+  catch { return {}; }
+}
+
+function renderQuestions(list, unit, data, result, changed) {
+  const key = contextKey(unit);
+  list.dataset.draftKey = key;
+  const draft = readDraft(key);
+  let dirty = false;
+  const prior = new Map((result?.diagnostics || []).map(item => [item.question_id, item.selected]));
+  renderQuizStimuli(list, data.questions, data.stimuli);
+  data.questions.forEach((question, index) => {
+    const field = make("fieldset", "quiz-question");
+    field.dataset.question = question.id;
+    field.append(make("legend", "", (index + 1) + ". " + question.prompt));
+    orderedOptions(unit, question).forEach(option => {
+      const label = make("label", "quiz-option");
+      const input = make("input");
+      input.type = "radio";
+      input.name = (unit.self_check ? "self-" : "") + question.id;
+      input.value = option.id;
+      input.checked = (draft[question.id] ?? prior.get(question.id)) === option.id;
+      if (input.checked && prior.get(question.id) !== option.id) dirty = true;
+      label.append(input, make("span", "", option.text));
+      field.append(label);
+    });
+    field.onchange = () => {
+      localStorage.setItem(key, JSON.stringify(quizAnswers(list)));
+      field.classList.remove("is-missing");
+      field.querySelector(".quiz-feedback")?.remove();
+      const missing = list.querySelectorAll(".is-missing").length;
+      changed(missing ? remainingText(missing) : "Ответ изменён. Проверьте ещё раз.", missing);
+    };
+    list.append(field);
   });
-  return answers;
+  return dirty;
 }
 
-// Self-check before the practice: answers are scored by the server and do not change progress.
-export function createSelfCheck({ api, getState, onError }) {
-  const button = () => $("btn-self-check");
-  function showScore(result) {
-    const target = $("self-check-result");
-    target.className = `self-check-result ${result.ok ? "passed" : "partial"}`;
-    const unanswered = (result.diagnostics || []).filter((item) => item.correct === null).length;
-    target.textContent = unanswered
-      ? `Ответьте на все вопросы: осталось ${unanswered}.`
-      : result.ok
-        ? `Все ${result.total} ответов верны. Можно переходить к практике.`
-        : `Верно ${result.correct} из ${result.total}. Перечитайте пояснения и разделы урока, на которые они ссылаются.`;
+export function renderQuiz(list, unit) {
+  list.replaceChildren();
+  list.hidden = unit.interaction !== "quiz";
+  if (list.hidden) return;
+  const result = unit.quiz_history?.[unit.phase];
+  list.append(make("p", "quiz-progress", "Все " + unit.quiz_questions.length + " вопросов"));
+  const dirty = renderQuestions(list, unit, {questions: unit.quiz_questions, stimuli: unit.quiz_stimuli}, result,
+    (text, missing) => showQuizNotice(list, text, missing ? "incomplete" : "running"));
+  if (result) {
+    renderQuizDiagnostics(list, result.diagnostics);
+    if (!dirty) renderQuizOutcome(list, result, {sameAttempt: true, hasTransfer: unit.has_transfer});
+  }
+  if (dirty) showQuizNotice(list, "Ответ изменён. Проверьте ещё раз.", "running");
+}
+
+export function createSelfCheck({ api, getState }) {
+  const button = $("btn-self-check"), list = $("self-check-questions"), target = $("self-check-result");
+  let generation = 0, pending = false;
+  function notice(text) {
+    target.className = "self-check-result";
+    target.textContent = text;
+  }
+  function showScore(result, unit) {
+    renderQuizDiagnostics(list, result.diagnostics, question_id => api("/api/self-check/review", {
+      method: "POST", body: JSON.stringify({id: unit.id, track: unit.track, question_id, submission_id: result.submission_id}),
+    }));
+    const first = result.diagnostics.findIndex(item => !item.correct);
+    notice(score(result) + (first < 0 ? "" : " Пересмотрите вопрос " + (first + 1) + "."));
+    if (result.ok) target.classList.add("passed");
+    else linkError(list, target);
   }
   function render(unit) {
-    const box = $("self-check"), list = $("self-check-questions");
+    generation++; pending = false;
+    list.replaceChildren(); notice("");
     const data = unit.self_check;
-    box.hidden = !data || !(data.questions || []).length;
-    list.replaceChildren(); $("self-check-result").textContent = ""; $("self-check-result").className = "self-check-result";
-    if (box.hidden) return;
-    renderQuizStimuli(list, data.questions || [], data.stimuli || []);
-    const prior = new Map(((data.last && data.last.diagnostics) || []).map((item) => [item.question_id, item]));
-    data.questions.forEach((question, index) => {
-      const fieldset = make("fieldset", "quiz-question");
-      fieldset.append(make("legend", "", `${index + 1}. ${question.prompt}`));
-      const saved = prior.get(question.id);
-      (question.options || []).forEach((option) => {
-        const label = make("label", "quiz-option");
-        const input = make("input"); input.type = "radio"; input.name = `self-${question.id}`; input.value = option.id;
-        input.checked = Boolean(saved && saved.selected === option.id);
-        input.addEventListener("change", () => {
-          button().disabled = getState().loading;
-          fieldset.classList.remove("is-missing");
-          const missingCount = list.querySelectorAll("fieldset.is-missing").length;
-          if (missingCount) $("self-check-result").textContent = `Ответьте на все вопросы: осталось ${missingCount}.`;
-          else if ($("self-check-result").textContent.startsWith("Ответьте на все вопросы")) $("self-check-result").textContent = "";
-        });
-        label.append(input, make("span", "", option.text)); fieldset.append(label);
-      });
-      if (saved) appendQuizFeedback(fieldset, saved);
-      list.append(fieldset);
-    });
-    if (data.last) showScore(data.last);
-    button().disabled = getState().loading;
+    $("self-check").hidden = !data;
+    if (!data) return;
+    const dirty = renderQuestions(list, unit, data, data.last, notice);
+    if (data.last) showScore(data.last, unit);
+    if (dirty) notice("Ответ изменён. Проверьте ещё раз.");
   }
   async function submit() {
     const { unit, id, track, loading } = getState();
-    if (!unit || !unit.self_check || loading) return;
-    const answers = {};
-    unit.self_check.questions.forEach((question) => {
-      const checked = document.querySelector(`input[name="self-${CSS.escape(question.id)}"]:checked`);
-      if (checked) answers[question.id] = checked.value;
-    });
-    const missing = unit.self_check.questions.filter((question) => !answers[question.id]);
+    if (pending || !unit?.self_check || loading) return;
+    const answers = quizAnswers(list);
+    const fields = [...list.querySelectorAll("fieldset")];
+    const missing = fields.filter(field => !answers[field.dataset.question]);
+    for (const field of fields) field.classList.toggle("is-missing", missing.includes(field));
     if (missing.length) {
-      const fieldsets = Array.from($("self-check-questions").querySelectorAll("fieldset"));
-      fieldsets.forEach((fieldset) => fieldset.classList.toggle("is-missing", missing.some((item) =>
-        fieldset.querySelector(`input[name="self-${CSS.escape(item.id)}"]`))));
-      $("self-check-result").className = "self-check-result partial";
-      $("self-check-result").textContent = `Ответьте на все вопросы: осталось ${missing.length}.`;
-      fieldsets.find((fieldset) => fieldset.classList.contains("is-missing"))?.querySelector("input")?.focus({ preventScroll: true });
+      notice(remainingText(missing.length));
+      missing[0].querySelector("input").focus();
       return;
     }
-    button().disabled = true;
+    const request = generation;
+    pending = button.disabled = true;
+    fields.forEach(field => { field.disabled = true; });
     try {
-      const result = await api("/api/self-check", { method: "POST", body: JSON.stringify({ id, track, answers }) });
+      const result = await api("/api/self-check", {method:"POST", body:JSON.stringify({id, track, answers})});
+      if (request !== generation || getState().id !== id) return;
+      if (JSON.stringify(readDraft(contextKey(unit))) === JSON.stringify(answers))
+        localStorage.removeItem(contextKey(unit));
       unit.self_check.last = result;
-      $("self-check-questions").querySelectorAll(".quiz-feedback").forEach((node) => node.remove());
-      const byId = new Map(result.diagnostics.map((item) => [item.question_id, item]));
-      $("self-check-questions").querySelectorAll("fieldset").forEach((fieldset, index) => {
-        const item = byId.get(unit.self_check.questions[index].id); if (item) appendQuizFeedback(fieldset, item);
-      });
-      showScore(result);
-    } catch (error) { onError(error); }
-    finally { button().disabled = getState().loading; }
+      showScore(result, unit);
+    } catch (error) { if (request === generation) notice(error.message); }
+    finally {
+      if (request === generation) {
+        pending = false; button.disabled = getState().loading;
+        fields.forEach(field => { field.disabled = false; });
+      }
+    }
   }
-  return { render, submit };
-}
-
-// A new answer clears that question's old feedback and keeps the "answer all" notice in step.
-export function bindQuizAnswers(quizEl) {
-  quizEl.addEventListener("change", (event) => {
-    if (!event.target.matches('input[type="radio"]')) return;
-    const fieldset = event.target.closest("fieldset");
-    fieldset?.classList.remove("is-missing");
-    fieldset?.querySelector(".quiz-feedback")?.remove();
-    const missingCount = quizEl.querySelectorAll("fieldset.is-missing").length;
-    if (missingCount) showQuizNotice(quizEl, `Ответьте на все вопросы. Осталось: ${missingCount}.`, "incomplete");
-    else quizEl.querySelector(".quiz-outcome.incomplete")?.remove();
-    quizEl.querySelector(".quiz-outcome.failed")?.remove();
-  });
+  return {render, submit, busy: () => pending};
 }

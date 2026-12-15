@@ -7,7 +7,7 @@ import { $, make } from "./dom.js";
 import { createServiceLink } from "./service.js";
 import { initTheme } from "./theme.js";
 import { categoryNames, nextUnitAfter, renderSkills, renderUnitList, renderWelcomeBlocks, routeProgress } from "./catalog.js";
-import { bindQuizAnswers, createSelfCheck, quizAnswers, renderQuiz, renderQuizDiagnostics, renderQuizOutcome, showQuizNotice as showQuizNoticeIn } from "./quiz.js";
+import { createSelfCheck, remainingText, quizAnswers, renderQuiz, renderQuizDiagnostics, renderQuizOutcome, showQuizNotice as showQuizNoticeIn } from "./quiz.js";
 import { phaseLabel, renderAttempts as renderAttemptsList, renderModelStatus as renderModelStatusBox, renderRunPreview } from "./assignment.js";
 import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobContextText, jobMetaText, jobStateLabel, jobSummary, renderDemoReport, renderDiagnosis, renderProgress, showResultTab } from "./results.js";
 
@@ -32,7 +32,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
 
   // ------------------------------------------------------------------ service link (U22)
   const { api, service, heartbeat } = createServiceLink({ token });
-  const resultFiles = createResultFiles({ token, onError: showError });
+  const resultFiles = createResultFiles({ token, api });
   const selfCheck = createSelfCheck({
     api, onError: showError,
     getState: () => ({ unit: currentUnit, id: currentId, track: activeTrack, loading: unitLoading }),
@@ -88,7 +88,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("btn-save").disabled = busy || !codeMeta.editable || !isDirty();
     ["btn-run", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
     ["btn-new-attempt", "btn-open-folder", "btn-open-editor"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden || !currentUnit || currentUnit.interaction === "quiz"; });
-    $("btn-self-check").disabled = unitLoading;
+    $("btn-self-check").disabled = unitLoading || selfCheck.busy();
+    quizEl.querySelectorAll("fieldset").forEach(field => { field.disabled = busy; });
     $("btn-hint").disabled = busy || $("btn-hint").hidden || !currentUnit || currentUnit.hints_revealed >= currentUnit.hints_total;
     document.querySelectorAll("[data-demo-action]").forEach((button) => {
       button.disabled = busy || button.dataset.ready !== "true";
@@ -148,7 +149,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   function hideWelcome() { $("welcome").hidden = true; $("lesson").hidden = false; }
   function nextUnitButton(next) {
-    const button = make("button", "", `Следующий урок: ${next.title} →`); button.type = "button";
+    const button = make("button", "", `${next.needs_recheck ? "Подтвердить повторно" : "Следующий урок"}: ${next.title} →`); button.type = "button";
     button.addEventListener("click", () => navigateToUnit(next.id).catch(showError));
     return button;
   }
@@ -156,7 +157,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const box = $("next-unit"); if (!box) return null;
     const next = nextUnitAfter(catalogUnits, currentId); box.replaceChildren(); box.hidden = !next;
     if (!next) return null;
-    box.append(make("span", "", next.done ? "Навык подтверждён. Все уроки курса освоены." : "Навык подтверждён."));
+    if (next.done) box.append(make("span", "", "Все уроки курса освоены."));
     if (!next.done) box.append(nextUnitButton(next));
     return next;
   }
@@ -295,10 +296,11 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
     const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
     if (expectedUnitSequence !== null && expectedUnitSequence !== loadSequence) return;
+    resultFiles.releaseImages();
     activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
     if (isRunning(job.state)) localStorage.setItem("smartrain-learn-active-job", job.job_id);
     else localStorage.removeItem("smartrain-learn-active-job");
-    renderJob(job); showResultTab("output");
+    renderJob(job, true); showResultTab("output");
     if (isRunning(job.state)) pollJob(job.job_id);
     else if (!((job.result || {}).kind === "quiz")) await refreshResultFiles(job.job_id, job);
   }
@@ -382,7 +384,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     await restoreUnitLatestJob(unit);
     if (sequence !== loadSequence) return;
     // The message is set once, by the open that finished last: an action's own result wins over the default.
-    setFeedback(feedback || (unit.phase === "transfer" ? "Практика пройдена. Подтвердите навык на новом варианте." : "Начните с текущего задания."));
+    setFeedback(feedback || "");
     setExternalStatus("");
     if (!$("welcome").hidden) { updateActionAvailability(); return; }
     if (focusTask) {
@@ -461,20 +463,23 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       const missing = questions.filter((fieldset) => !fieldset.querySelector("input:checked"));
       if (missing.length) {
         questions.forEach((fieldset) => fieldset.classList.toggle("is-missing", missing.includes(fieldset)));
-        showQuizNotice(`Ответьте на все вопросы. Осталось: ${missing.length}.`, "incomplete");
-        missing[0].querySelector("input")?.focus({ preventScroll: true });
+        showQuizNotice(remainingText(missing.length), "incomplete");
+        missing[0].querySelector("input")?.focus();
         return;
       }
       questions.forEach((fieldset) => fieldset.classList.remove("is-missing"));
     }
     await withActionLock(async () => {
       if (!await prepareAction()) return;
-      setFeedback(kind === "prepare" ? "Готовим модель; загрузку можно остановить." : kind === "check" ? "Проверка запущена…" : kind === "demo" ? "Загружаем готовый checkpoint и читаем сведения…" : "Программа запускается…");
+      setFeedback("");
+      if (currentUnit.interaction === "quiz" && kind === "check") showQuizNotice("Проверяем ответы…", "running");
+      else setJobSummary(kind === "run" ? "Запускаем программу…" : "Подготовка…", "running");
       const body = { kind, id: currentId, track: activeTrack };
       if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(quizEl); }
       if (kind === "demo") body.demo_id = demoId;
       if (kind === "prepare") body.model_name = modelName;
       const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+      resultFiles.releaseImages();
       activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
       localStorage.setItem("smartrain-learn-active-job", activeJob);
       $("job-diagnosis").hidden = true; $("metric-summary").replaceChildren();
@@ -500,7 +505,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
   }
 
-  function renderJob(job) {
+  function renderJob(job, restoring = false) {
     const previousState = activeJobState;
     if ($("job-technical").dataset.jobId !== job.job_id) $("job-technical").open = false;
     $("job-technical").dataset.jobId = job.job_id || "";
@@ -524,12 +529,22 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const sameAttempt = job.unit_id === currentId && job.track === activeTrack && job.attempt_id === activeAttemptId;
     const summary = jobSummary(job, { sameAttempt, hasTransfer: currentUnit ? Boolean(currentUnit.has_transfer) : undefined });
     setJobSummary(summary.text, summary.state);
+    $("job-state").hidden = !isQuiz && (isRunning(job.state) || ["passed", "cancelled"].includes(job.state));
+    if (sameAttempt && job.kind === "run" && job.state === "passed" && !job.artifacts_removed_at &&
+        (!currentUnit.mastered || currentUnit.needs_recheck) && job.phase === currentUnit.phase) {
+      const check = make("button", "secondary", "Проверить задание");
+      check.type = "button";
+      check.onclick = () => $("btn-check").click();
+      $("job-summary").append(" ", check);
+    }
     renderDiagnosis(job, { isQuiz: quizUnit, commonErrorsLink: hasLessonHeading("Типичные ошибки") ? () => scrollToLessonHeading("Типичные ошибки") : null });
     if (result.kind === "demo" && result.report) renderDemoReport(result.report);
-    if (isQuiz) {
+    if (isQuiz && sameAttempt && !restoring) {
       if (isRunning(job.state) && !quizEl.querySelector(".quiz-outcome.running")) {
         showQuizNotice(`Проверяем ответы на ${currentUnit && currentUnit.quiz_questions ? currentUnit.quiz_questions.length : "все"} вопросов…`, "running");
-      } else if (job.result && Array.isArray(job.result.diagnostics)) {
+      } else if (job.result?.editorial_version === currentUnit.quiz_editorial_version &&
+                 Array.isArray(job.result.diagnostics) &&
+                 job.result.diagnostics.every(item => quizAnswers(quizEl)[item.question_id] === item.selected)) {
         renderQuizDiagnostics(quizEl, job.result.diagnostics);
         const attemptId = currentUnit && (currentUnit.attempts || []).find((item) => item.active)?.id;
         renderQuizOutcome(quizEl, job.result, { sameAttempt: job.result.attempt_id === attemptId, hasTransfer: Boolean(currentUnit && currentUnit.has_transfer) });
@@ -562,7 +577,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (pollTimer) clearTimeout(pollTimer);
     async function poll() {
       try {
-        const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`); renderJob(job);
+        const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
+        if (jobId !== activeJob) return;
+        renderJob(job);
         if (isRunning(job.state)) { pollTimer = setTimeout(poll, 400); return; }
         pollTimer = null; localStorage.removeItem("smartrain-learn-active-job");
         const result = job.result || {};
@@ -588,21 +605,17 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
           }
         }
         if (phaseChanged) {
-          setJobSummary("Практика пройдена. Новый вариант готов в карточке задания; после его проверки навык будет подтверждён.", "passed");
-          const jump = make("button", "secondary", "Показать новое задание"); jump.type = "button";
+          setJobSummary("Практика пройдена.", "passed");
+          const jump = make("button", "secondary", "Открыть новый вариант"); jump.type = "button";
           jump.addEventListener("click", () => document.querySelector(".task-card").scrollIntoView({ block: "start", behavior: "smooth" }));
-          $("job-summary").append(" Новое условие обновлено выше. ", jump);
-        }
-        if (job.kind === "check" && job.state === "passed" && job.unit_id === currentId && !isQuiz) {
-          const next = nextUnitAfter(catalogUnits, currentId);
-          if (next && !next.done) $("job-summary").append(" ", nextUnitButton(next));
+          $("job-summary").append(" ", jump);
         }
         if (!isQuiz && job.kind !== "prepare") await refreshResultFiles(jobId, job);
       } catch (error) {
         $("job-state").textContent = "Переподключение";
         const message = `Сервис недоступен: ${error.message}. Если сервис перезапускался, обновите вкладку.`;
         if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
-        else { setFeedback(message, true); setJobSummary(message, "failed"); }
+        else { setFeedback(""); setJobSummary(message, "failed"); }
     if (error.code === "dataset_profile_mismatch") {
       const button = make("button", "secondary", "Создать новую попытку под выбранное устройство"); button.type = "button";
       button.addEventListener("click", () => $("btn-new-attempt").click()); $("job-summary").append(button);
@@ -615,24 +628,18 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
 
   // ------------------------------------------------------------------ results, metrics (U18, U19)
   async function refreshResultFiles(jobId, job = null) {
+    const ticket = resultFiles.releaseImages();
+    const empty = "Для этого задания нет числовых метрик.";
+    $("metric-preview").textContent = empty;
     try {
-      const data = await api(`/api/results/${encodeURIComponent(jobId)}/files`);
-      if (job && job.unit_id !== currentId) return;
-      const priority = ["analytics/comparison_runs.json", "analytics/runs_summary.csv"];
-      const files = data.files || [];
-      files.sort((a, b) => Number(priority.includes(b.path)) - Number(priority.includes(a.path)));
-      resultFiles.renderList(files, jobId);
-      if (files.length && job?.attempt_id) {
-        const row = make("li"), open = make("button", "secondary", "Открыть папку результата");
-        open.type = "button";
-        open.addEventListener("click", () => api("/api/results/open", {method: "POST",
-          body: JSON.stringify({job_id: jobId, id: job.unit_id, track: job.track, attempt_id: job.attempt_id}),
-        }).catch(showError));
-        row.append(open); $("file-list").prepend(row);
-      }
+      const data = await api("/api/results/" + encodeURIComponent(jobId) + "/files");
+      if (!resultFiles.current(ticket) || data.unit_id !== currentId) return;
+      resultFiles.renderList(data);
       await metricsRenderer.renderSummary(data.files || [], jobId, job, $("metric-summary"));
-    } catch (_) {
-      $("file-list").replaceChildren(); $("image-list").replaceChildren(); $("metric-preview").textContent = "Для этого задания пока нет файловых результатов.";
+      if (resultFiles.current(ticket) && $("metric-summary").childElementCount) $("metric-preview").textContent = "";
+    } catch (error) {
+      if (resultFiles.current(ticket)) $("file-preview").textContent = job?.artifacts_removed_at ?
+        "Файлы результата удалены." : error.message;
     }
   }
   // ------------------------------------------------------------------ conflicts and errors
@@ -652,7 +659,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (error && error.offline) return;
     const message = error.message || String(error);
     if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
-    else { setFeedback(message, true); setJobSummary(message, "failed"); }
+    else { setFeedback(""); setJobSummary(message, "failed"); }
     if (error.code === "dataset_profile_mismatch") {
       const button = make("button", "secondary", "Создать новую попытку под выбранное устройство"); button.type = "button";
       button.addEventListener("click", () => $("btn-new-attempt").click()); $("job-summary").append(button);
@@ -660,7 +667,18 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
 
   // ------------------------------------------------------------------ start
-  bindStoragePanel({ api, onError: showError });
+  bindStoragePanel({ api, onRemoved: async ids => {
+    if (ids.includes(activeJob)) {
+      resultFiles.releaseImages();
+      $("file-preview").textContent = $("metric-preview").textContent = "Файлы результата удалены.";
+      setJobSummary("Файлы результата удалены.");
+    }
+    const previous = currentUnit;
+    if (previous) {
+      const unit = await api("/api/unit?id=" + encodeURIComponent(currentId) + "&track=" + encodeURIComponent(activeTrack));
+      if (previous === currentUnit) { currentUnit.attempts = unit.attempts; renderAttempts(currentUnit); }
+    }
+  }});
 
   async function initialize() {
     const progress = await api("/api/progress"); activeTrack = progress.track || "operator";
@@ -707,7 +725,6 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
 
   $("btn-save").addEventListener("click", () => withActionLock(() => saveCode()).catch(showError));
-  bindQuizAnswers(quizEl);
   $("btn-run").addEventListener("click", () => startJob("run").catch(showError));
   $("btn-check").addEventListener("click", () => startJob("check").catch(showError));
   $("btn-check-quiz").addEventListener("click", () => startJob("check").catch(showError));
@@ -725,10 +742,12 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }));
   $("btn-open-folder").addEventListener("click", () => withActionLock(async () => {
     if (!await prepareAction()) return;
-    const result = await api("/api/project/open", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) });
-    setExternalStatus(result.foreground === false
-      ? `Папка открыта, но Windows не вывел её поверх браузера. Переключитесь в Проводник через Alt+Tab. Путь: ${result.path}`
-      : `Папка урока открыта в Проводнике: ${result.path}`, result.foreground === false ? "" : "success");
+    const result = await api("/api/project/open", { method: "POST", body: JSON.stringify({
+      id: currentId, track: activeTrack, attempt_id: currentUnit.attempts.find(a => a.active)?.id,
+    }) });
+    setExternalStatus(!result.opened ? `Проверьте путь в Проводнике: ${result.path}`
+      : result.foreground === false ? `Переключитесь в Проводник через Alt+Tab. ${result.path}`
+      : `Папка урока: ${result.path}`);
   }).catch((error) => { showError(error); setExternalStatus(error.message, "error"); }));
   $("btn-copy-path").addEventListener("click", async () => {
     const full = $("project-path").dataset.full || "";
@@ -737,7 +756,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   });
   $("btn-open-editor").addEventListener("click", () => withActionLock(async () => {
     if (!await prepareAction()) return;
-    const result = await api("/api/open", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, path: currentPath }) });
+    const result = await api("/api/open", { method: "POST", body: JSON.stringify({
+      id: currentId, track: activeTrack, path: currentPath, attempt_id: currentUnit.attempts.find(a => a.active)?.id,
+    }) });
     setExternalStatus(`Файл открыт в ${result.editor}: ${result.path}`, "success");
   }).catch((error) => { showError(error); setExternalStatus(error.message, "error"); }));
   $("btn-new-attempt").addEventListener("click", () => {

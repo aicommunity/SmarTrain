@@ -1,38 +1,96 @@
 import { $, make } from "./dom.js";
-import { isRunning } from "./results.js";
+import { formatSize, JOB_STATE_NAMES } from "./results.js";
 
-export function bindStoragePanel({ api, onError }) {
-  const showError = onError;
-  async function showStorage() {
-    const info = await api("/api/storage");
-    const target = $("storage-content"); target.replaceChildren();
-    const mib = (bytes) => `${(bytes / 1048576).toFixed(1)} МиБ`;
-    target.append(make("p", "", `Результаты: ${mib(info.results_bytes)}. Модели: ${mib(info.models_bytes)}. Автоматическая очистка выключена.`));
-    const selected = [];
-    for (const job of info.jobs || []) {
-      if (isRunning(job.state) || !job.result?.result_path || job.artifacts_removed_at) continue;
-      const label = make("label"); const checkbox = make("input"); checkbox.type = "checkbox";
-      selected.push([checkbox, job.job_id]);
-      label.append(checkbox, ` ${job.unit_id} · ${job.state} · ${new Date(job.created_at * 1000).toLocaleString()}`);
-      target.append(label, make("br"));
-    }
-    const preview = make("button", "secondary", "Посмотреть план очистки");
-    preview.type = "button";
-    preview.addEventListener("click", async () => {
-      try {
-        const ids = selected.filter(([box]) => box.checked).map(([, id]) => id);
-        const plan = await api("/api/storage/cleanup", { method: "POST", body: JSON.stringify({ job_ids: ids, dry_run: true }) });
-        const message = make("p", "", `Будут удалены результаты ${plan.files.length} заданий (${mib(plan.bytes)}). Исходники и история сохранятся.`);
-        const apply = make("button", "danger", "Удалить перечисленные результаты"); apply.type = "button";
-        apply.addEventListener("click", async () => {
-          try { await api("/api/storage/cleanup", { method: "POST", body: JSON.stringify({ job_ids: ids, dry_run: false }) }); await showStorage(); }
-          catch (error) { showError(error); }
-        });
-        target.append(message, apply); preview.disabled = true;
-      } catch (error) { showError(error); }
-    });
-    target.append(preview);
+const kinds = {run:"Запуск", check:"Проверка", demo:"Демонстрация", experiment:"Эксперимент"};
+const preserved = "Учебные проекты, исходные файлы, история и достижения сохранятся.";
+function quantity(n) {
+  const end = n % 10, plural = n % 100 >= 11 && n % 100 <= 14;
+  return n + " " + (plural ? "результатов" : end === 1 ? "результат" : end >= 2 && end <= 4 ? "результата" : "результатов");
+}
+
+export function bindStoragePanel({ api, onRemoved }) {
+  const dialog = $("storage-dialog"), target = $("storage-content"), notice = $("storage-notice");
+  const selected = new Map();
+  let epoch = 0, pending = false;
+  function action(label, handler, className = "secondary") {
+    const button = make("button", className, label);
+    button.type = "button";
+    button.onclick = () => execute(handler);
+    return button;
   }
-  $("btn-storage").addEventListener("click", () => showStorage().catch(showError));
-
+  async function execute(handler) {
+    if (pending) return;
+    pending = true; target.inert = true;
+    notice.textContent = "";
+    try { await handler(++epoch); }
+    catch (error) { notice.textContent = error.message; }
+    finally { target.inert = false; pending = false; }
+  }
+  const clean = (ids, fingerprint) => api("/api/storage/cleanup", {method:"POST",
+    body: JSON.stringify({job_ids:ids, dry_run:!fingerprint, fingerprint})});
+  async function load(offset, ticket) {
+    const info = await api("/api/storage?offset=" + offset);
+    if (ticket !== epoch) return;
+    target.replaceChildren(make("p", "", "Результаты · " + formatSize(info.results_bytes) +
+      "　 Кэш моделей · " + formatSize(info.models_bytes) + "　 Доступно для очистки · " + formatSize(info.available_bytes)),
+      make("p", "muted", "Выберите до 50 результатов, которые больше не нужны. " + preserved));
+    const total = make("strong"), actions = make("div", "file-tools"), preview = action("Проверить, что будет удалено", async id => {
+      const ids = [...selected.keys()];
+      const plan = await clean(ids);
+      if (id !== epoch) return;
+      const back = action("Назад", seq => load(offset, seq));
+      const apply = action("Удалить " + quantity(plan.files.length), async seq => {
+        apply.disabled = true;
+        const result = await clean(ids, plan.fingerprint);
+        await onRemoved(result.files.map(item => item.job_id));
+        if (seq !== epoch) return;
+        selected.clear();
+        notice.textContent = "Удалено " + quantity(result.files.length) + ". Освобождено " + formatSize(result.bytes) + ".";
+        for (const item of result.files) notice.append(make("div", "", "Удалено · " + item.title + " · " + item.path));
+        for (const item of result.remaining) notice.append(make("div", "error", "Осталось · " + item.path + " · " + item.error));
+        await load(0, seq);
+      }, "danger");
+      target.replaceChildren(make("h3", "", "Будет освобождено " + formatSize(plan.bytes)), make("p", "", preserved));
+      for (const item of plan.files) target.append(make("p", "", item.title + " · " + formatSize(item.bytes) + " · " + item.path));
+      const buttons = make("div", "file-tools");
+      buttons.append(back, apply); target.append(buttons);
+      dialog.scrollTop = 0;
+    }, "");
+    total.role = "status";
+    const update = () => {
+      total.textContent = "Выбрано " + quantity(selected.size) + " · " + formatSize([...selected.values()].reduce((a,b) => a+b, 0));
+      preview.disabled = !selected.size;
+      for (const box of target.querySelectorAll("input:not([data-protected])")) box.disabled = !box.checked && selected.size >= 50;
+    };
+    actions.append(total, preview); target.append(actions);
+    for (const job of info.jobs) {
+      const label = make("label", "cleanup-item"), checkbox = make("input");
+      checkbox.type = "checkbox"; checkbox.checked = selected.has(job.job_id);
+      if (job.protected_reason) {
+        checkbox.disabled = true; checkbox.dataset.protected = ""; selected.delete(job.job_id); checkbox.checked = false;
+      }
+      checkbox.onchange = () => {
+        if (checkbox.checked) selected.set(job.job_id, job.bytes);
+        else selected.delete(job.job_id);
+        update();
+      };
+      const caption = make("span", "", job.title);
+      caption.append(make("small", "muted", ["Попытка " + (job.attempt_id?.split("-").pop() || 1),
+        kinds[job.kind] || "Задание", new Date(job.created_at * 1000).toLocaleString("ru-RU"),
+        JOB_STATE_NAMES[job.state], formatSize(job.bytes), job.protected_reason].filter(Boolean).join(" · ")));
+      label.append(checkbox, caption); target.append(label);
+    }
+    if (!info.total) target.append(make("p", "muted", "Сохранённых результатов с файлами пока нет."));
+    const nav = make("div", "file-tools");
+    if (offset > 0) nav.append(action("Предыдущие 50", seq => load(offset-50, seq)));
+    if (offset + 50 < info.total) nav.append(action("Следующие 50", seq => load(offset+50, seq)));
+    target.append(nav);
+    update(); dialog.scrollTop = 0;
+  }
+  $("storage-close").onclick = () => dialog.close();
+  dialog.onclose = () => { epoch++; };
+  $("btn-storage").onclick = () => {
+    selected.clear(); target.replaceChildren(); dialog.showModal();
+    execute(id => load(0, id));
+  };
 }

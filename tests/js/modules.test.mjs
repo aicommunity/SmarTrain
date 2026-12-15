@@ -36,7 +36,8 @@ test("next lesson skips mastered ones and reports the end of the course", () => 
   assert.equal(nextUnitAfter(units, "a").id, "c");
   assert.equal(nextUnitAfter(units, "c"), null, "an unmastered lesson offers no next step");
   assert.deepEqual(nextUnitAfter([{ id: "a", mastered: true }], "a"), { done: true });
-  assert.equal(nextUnitAfter([{ id: "a", mastered: true }, { id: "b", mastered: true }], "a").id, "b");
+  assert.ok(nextUnitAfter([{ id: "a", mastered: true }, { id: "b", mastered: true }], "a").done);
+  assert.equal(nextUnitAfter([{ id: "a" }, { id: "b", mastered: true }], "b").id, "a");
 });
 
 test("catalog helpers: route, state and Russian lesson counts", () => {
@@ -49,12 +50,13 @@ test("catalog helpers: route, state and Russian lesson counts", () => {
   assert.deepEqual([1, 3, 5].map(lessonCountText), ["1 урок", "3 урока", "5 уроков"]);
 });
 
-test("quiz feedback explains a wrong answer and names the right one", () => {
+test("quiz feedback hides the old solution on a wrong answer", () => {
   const text = quizFeedbackText({ correct: false, message: "Неверно.", selected_text: "A", selected_why: "A про другое.", expected_text: "B", explanation: "Потому что B." });
-  assert.equal(text, "Неверно. Ваш ответ: A. Почему нет: A про другое. Правильный ответ: B. Потому что B.");
+  assert.equal(text, "Вернитесь к примеру в уроке.");
+  assert.equal(quizFeedbackText({correct:true, selected_text:"А.", explanation:"А"}), "Верно.");
   assert.match(quizFeedbackText({ correct: null }), /Ответ не выбран\./);
   assert.equal(quizOutcomeText({ ok: true, phase: "practice", diagnostics: [] }, { sameAttempt: true, hasTransfer: true }),
-    "Практика пройдена. Переходим к новому варианту задания.");
+    "Практика пройдена.");
   assert.match(quizOutcomeText({ ok: true, diagnostics: [] }, { sameAttempt: false }), /предыдущей попытке/);
   assert.match(quizOutcomeText({ ok: true, stale: true }, { sameAttempt: true }), /устарела/);
 });
@@ -65,9 +67,9 @@ test("job state label and summary say what to do next", () => {
   assert.equal(jobStateLabel({ state: "timeout" }), "Превышено время");
   const practice = jobSummary({ state: "passed", kind: "check", phase: "practice", result: {} }, { sameAttempt: true, hasTransfer: true });
   assert.equal(practice.state, "passed");
-  assert.match(practice.text, /новое условие появится/);
+  assert.match(practice.text, /Практика пройдена/);
   assert.equal(jobSummary({ state: "passed", kind: "check", phase: "practice", result: {} }, { sameAttempt: true, hasTransfer: false }).text,
-    "Задание пройдено. Навык подтверждён.");
+    "Урок освоен.");
   assert.match(jobSummary({ state: "passed", kind: "check", phase: "transfer", result: {} }, { sameAttempt: false }).text, /Результат сохранён/);
   assert.deepEqual(jobSummary({ state: "failed", detail: "Нет файла" }, {}), { state: "failed", text: "Нет файла" });
   assert.equal(jobSummary({ state: "skipped" }, {}).state, "neutral");

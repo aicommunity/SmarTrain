@@ -40,7 +40,8 @@ def test_job_manager_passes_its_job_id_to_the_check_result(tmp_path, monkeypatch
 
     monkeypatch.setattr(workspace, "run_check", fake_run_check)
     manager = JobManager(workspace, RunSession(workspace.state_dir / "inspector.json"))
-    started = manager.start("check", unit["id"], "operator", task_id=unit["task_id"])
+    answers = {q["id"]: q["options"][0]["id"] for q in unit["quiz_questions"]}
+    started = manager.start("check", unit["id"], "operator", task_id=unit["task_id"], answers=answers)
 
     deadline = time.monotonic() + 2
     result = manager.get(started["job_id"])
@@ -67,7 +68,8 @@ def test_job_manager_streams_and_persists_check_output_while_running(tmp_path, m
 
     monkeypatch.setattr(workspace, "run_check", fake_run_check)
     manager = JobManager(workspace, RunSession(workspace.state_dir / "inspector.json"))
-    started = manager.start("check", unit["id"], "operator", task_id=unit["task_id"])
+    answers = {q["id"]: q["options"][0]["id"] for q in unit["quiz_questions"]}
+    started = manager.start("check", unit["id"], "operator", task_id=unit["task_id"], answers=answers)
 
     try:
         assert output_seen.wait(timeout=2)

@@ -123,7 +123,8 @@ def test_a_finished_job_is_journaled_with_its_wait_time(tmp_path, monkeypatch) -
 
     monkeypatch.setattr(workspace, "run_check", fake_run_check)
     manager = JobManager(workspace, RunSession(workspace.state_dir / "inspector.json"))
-    started = manager.start("check", unit["id"], "operator", task_id=unit["task_id"])
+    answers = {q["id"]: q["options"][0]["id"] for q in unit["quiz_questions"]}
+    started = manager.start("check", unit["id"], "operator", task_id=unit["task_id"], answers=answers)
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         rows = [row for row in workspace.activity_journal.export() if row["event"] == "job_finished"]

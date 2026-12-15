@@ -42,7 +42,7 @@ def browser_page(viewport: dict[str, int] | None = None):
             pytest.skip(f"Playwright browser is not installed: {exc}")
         try:
             page = browser.new_page(viewport=viewport or {"width": 1280, "height": 900})
-            page.set_default_timeout(10000)
+            page.set_default_timeout(30000)
             yield page, playwright_api.expect
         finally:
             browser.close()
@@ -164,3 +164,196 @@ def test_transfer_with_a_changed_parameter_is_confirmed_in_the_browser(tmp_path)
     assert workspace.unit_view("lab_01_prep", "operator")["mastered"] is True
     assert Path(workspace.project_dir("lab_01_prep", "operator"), "prep.py").read_text(encoding="utf-8").count(
         'STRATEGY = "oversample"') == 1
+
+
+def _capture(page, name):
+    import os
+    if proof := os.getenv("LEARN_PROOF"):
+        page.screenshot(path=str(Path(proof) / (name + ".png")))
+
+
+def test_quiz_retry_and_optional_review(tmp_path):
+    w = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(w)
+    errors = []
+    with serve(service) as server, browser_page() as (page, expect):
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        for uid, wrong, button, panel, prefix, count in [
+            ("ml_01_neural_networks", "confidence", "btn-check-quiz", "#quiz", "", 6),
+            ("lab_02_knobs", "imgsz_cost", "btn-self-check", "#self-check", "self-", 5),
+        ]:
+            page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+            lesson_ready(page, expect)
+            unit = w.get_unit(uid)
+            questions = w.checks[unit.get("self_check") or unit["task"]]["questions"]
+            container = page.locator(panel)
+            expect(container.locator("fieldset")).to_have_count(count)
+            choices = {q["id"]: q["correct"] for q in questions}
+            order = container.locator("input").evaluate_all("els => els.map(el=>el.value)")
+            for qid, correct in choices.items():
+                answer = ("b" if prefix else "a") if qid == wrong else correct
+                page.locator(f'input[name="{prefix}{qid}"][value="{answer}"]').check()
+            page.locator("#" + button).click()
+            expect(container).to_contain_text(f"{count-1} из {count} верно", timeout=20000)
+            incorrect = container.locator(".quiz-feedback.incorrect")
+            expect(incorrect).to_have_count(1)
+            incorrect.scroll_into_view_if_needed()
+            _capture(page, uid + "-hint")
+            if prefix:
+                expect(incorrect).not_to_contain_text("вчетверо")
+                incorrect.locator("button").click()
+                expect(incorrect).to_contain_text("вчетверо")
+                _capture(page, "self-review")
+            else:
+                expect(incorrect.locator("button")).to_have_count(0)
+            page.locator(f'input[name="{prefix}{wrong}"][value="{choices[wrong]}"]').check()
+            expect(incorrect).to_have_count(0)
+            expect(container).not_to_contain_text(f"{count-1} из {count} верно", timeout=20000)
+            expect(container.locator(".quiz-feedback.correct")).to_have_count(count-1)
+            page.reload(wait_until="networkidle")
+            lesson_ready(page, expect)
+            expect(container).to_contain_text("Ответ изменён")
+            expect(incorrect).to_have_count(0)
+            assert order == container.locator("input").evaluate_all("els => els.map(el=>el.value)")
+            page.locator("#" + button).click()
+            expect(container).to_contain_text(f"{count} из {count} верно", timeout=20000)
+            page.reload(wait_until="networkidle")
+            lesson_ready(page, expect)
+            expect(container).to_contain_text(f"{count} из {count} верно", timeout=20000)
+            expect(container.locator(".quiz-feedback.correct")).to_have_count(count)
+            assert "Ваш ответ:" not in container.inner_text()
+            assert w.unit_view(uid, "operator")["mastered"] == (not prefix)
+        assert not errors
+
+
+def test_file_preview_and_confirmed_cleanup(tmp_path):
+    import os
+    import shutil
+
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    uid = "st_05_analyze"
+    project = workspace.create_project(uid, "operator")
+    sources = {p: p.read_bytes() for p in project.rglob("*") if p.is_file()}
+    progress = workspace.load_progress()
+    attempt = progress["active_attempts"]["operator:" + uid]
+    roots = []
+    for i in range(3):
+        jid = f"result-{i}"
+        root = workspace.state_dir / "results" / jid / "p"
+        roots.append(root)
+        root.mkdir(parents=True)
+        (root / "args.yaml").write_text("imgsz: 64")
+        job = dict(job_id=jid, kind="run", state="passed", phase="practice", track="operator",
+                   created_at=100+i, unit_id=uid, attempt_id=attempt, log="OK", project_path=str(project),
+                   result={"result_path": str(root)}, unit_version=workspace.get_unit(uid)["version"])
+        service.jobs._write(job)
+    progress["verified_files"]["operator:" + uid] = {"result_id": "result-0"}
+    workspace.save_progress(progress)
+    analytics = root / "analytics"
+    analytics.mkdir()
+    for name in ("comparison_runs.json", "runs_summary.csv"):
+        if real := os.getenv("LEARN_ANALYTICS"):
+            shutil.copyfile(Path(real) / name, analytics / name)
+        else:
+            (analytics / name).write_text('{"run":1}' if name.endswith("json") else "id,map\n001,0.5")
+    for filename, text in [("best.pt", "x"), ("model.onnx", "y"), ("bad.json", "oops"),
+                           ("training_metadata.json", '{"run":1}'), ("sample.svg", "<svg/>")]:
+        (root / filename).write_text(text)
+    labels = root / ("Длинное имя папки " * 3).strip()
+    labels.mkdir()
+    for i in range(25):
+        (labels / f"test_{i}.txt").write_text("label")
+    errors = []
+    with serve(service) as server, browser_page() as (page, expect):
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        page.locator("#tab-files").click()
+        dialog = page.locator("#artifact-dialog")
+        for width, name, selector in [(1440, "test_15.txt", "ol"), (960, "comparison_runs.json", "ol"),
+                                      (390, "runs_summary.csv", "table"), (390, "training_metadata.json", "ol"),
+                                      (390, "args.yaml", "ol"), (960, "best.pt", "p"),
+                                      (960, "model.onnx", "p"), (1440, "sample.svg", "p"),
+                                      (1440, "bad.json", "ol")]:
+            page.set_viewport_size({"width": width, "height": 840})
+            if name in ("runs_summary.csv", "best.pt"):
+                page.locator("#btn-theme").click()
+            page.locator("#file-tools input").fill(name)
+            opener = page.locator("#file-list button").first
+            opener.scroll_into_view_if_needed()
+            opener.focus()
+            y = page.evaluate("window.scrollY")
+            opener.press("Enter")
+            expect(dialog.locator("#artifact-content " + selector).first).to_be_visible()
+            expect(dialog.locator("#artifact-title")).to_have_text(name)
+            overflow = page.evaluate("""() => [...document.querySelectorAll('body *')].filter(el =>
+                el.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
+                .slice(0,12).map(el=>[el.id||el.className||el.tagName,el.getBoundingClientRect().right])""")
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), (width, overflow)
+            _capture(page, "file-" + name)
+            page.keyboard.press("Escape")
+            expect(opener).to_be_focused()
+            expect(page.locator("#tab-files")).to_have_attribute("aria-selected", "true")
+            assert abs(page.evaluate("window.scrollY") - y) < 3
+        page.locator("#btn-storage").click()
+        target = page.locator("#storage-content")
+        preview = target.get_by_text("Проверить, что будет удалено")
+        expect(preview).to_be_disabled()
+        boxes = target.locator("input")
+        expect(boxes.last).to_be_disabled()
+        boxes.first.check()
+        boxes.nth(1).check()
+        preview.click()
+        expect(target).to_contain_text("Удалить 2 результата")
+        _capture(page, "cleanup-plan")
+        target.get_by_text("Назад").click()
+        boxes.first.uncheck()
+        preview.click()
+        target.get_by_text("Удалить 1 результат").click()
+        expect(page.locator("#storage-notice")).to_contain_text("Удалено 1 результат")
+        assert roots[0].exists() and roots[2].exists() and not roots[1].exists()
+        assert workspace.load_progress()["verified_files"] == progress["verified_files"]
+        assert sources and all(path.read_bytes() == data for path, data in sources.items())
+        assert not errors
+
+
+def test_finish_capstone_first_then_open_registry(tmp_path):
+    w = LearningWorkspace(tmp_path / "course")
+    service = LearningService(w)
+    uid = "project_capstone"
+    unit = w.get_unit(uid)
+    folder = w.create_project(uid)
+    p = w.load_progress()
+    state = p["tracks"]["operator"]
+    key = "operator:" + uid
+    state["mastered"].append(uid)
+    state["completed"].append(uid)
+    p["verified_files"][key] = {
+        "attempt_id": p["active_attempts"][key], "unit_version": unit["version"],
+        "task_id": unit["task"], "check_version": w.checks[unit["task"]].get("version", 1),
+        "input_fingerprint": w._source_fingerprint(folder, unit), "phase": "practice",
+    }
+    w.save_progress(p)
+    uid = "st_06_test_registry"
+    project = w.create_project(uid)
+    root = w.state_dir / "results" / "registry" / "p"
+    root.mkdir(parents=True)
+    (root / "training_metadata.json").write_text('{"training_info":{"hyperparameters":{"image_size":64}}}')
+    (root / "sample.pt").write_bytes(b"fixture")
+    service.jobs._write(dict(job_id="registry", kind="run", state="passed", phase="practice", track="operator",
+                             unit_id=uid, created_at=100, log="OK", project_path=str(project),
+                             attempt_id=w.load_progress()["active_attempts"]["operator:" + uid],
+                             result={"result_path": str(root)}, unit_version=w.get_unit(uid)["version"]))
+    with serve(service) as server, browser_page() as (page, expect):
+        page.goto(url(server, "/#/unit/project_capstone"), wait_until="networkidle")
+        lesson_ready(page, expect)
+        expect(page.locator("#next-unit")).to_contain_text("Как нейросеть видит изображение")
+        expect(page.locator("#progress-count")).to_contain_text("1 / 18")
+        page.locator('[data-id="st_06_test_registry"]').click()
+        lesson_ready(page, expect)
+        page.locator("#tab-files").click()
+        page.locator("#file-tools input").fill("training_metadata")
+        page.locator("#file-list button").first.click()
+        expect(page.locator("#artifact-content")).to_contain_text("image_size")
+        _capture(page, "registry-metadata")

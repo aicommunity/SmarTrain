@@ -18,7 +18,7 @@ profile and verifies each file by SHA-256.
   Learn data are stored under the current user's `Documents\SmarTrain` folder and remain after
   update or uninstall.
 
-The Full offline bundle is being prepared separately and is not included in release 0.0.10.
+The Full offline bundle is being prepared separately and is not included in release 0.0.11.
 
 For ONNX export from PyPI, run `python -m pip install "smartrain[learn-export]"`. Lite includes ONNX and the CPU runtime. The Learn server accepts local connections only. In existing analysis lessons, back up and update the starter with the offered button, then run once to prepare both experiments. Checks use that same pair.
 
@@ -305,3 +305,11 @@ tmux kill-session -t smartrain-train
 
 - [@palexab](https://github.com/palexab)
 - [@greisersem](https://github.com/greisersem)
+
+### Learning at your own pace
+
+Open any of the 18 lessons. The first four require six correct answers each. When you
+change an answer, Learn keeps the other choices and their feedback. Optional self-checks
+offer explanations on request and do not affect progress. In **Files**, preview the
+saved output or reveal its exact location. Use **Disk space and cleanup** to review
+selected results before deleting copies. Projects, achievements and model caches stay in place.

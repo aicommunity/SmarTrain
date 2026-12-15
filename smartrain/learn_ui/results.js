@@ -59,30 +59,22 @@ export function clearResultPanels() {
 export function jobSummary(job, { sameAttempt, hasTransfer }) {
   const result = job.result || {};
   if (isRunning(job.state)) {
-    return { state: "running", text: job.kind === "check" ? "Проверяем задание. Дождитесь результата ниже." : job.kind === "demo" ? "Читаем сведения о готовом checkpoint. Демонстрация не меняет прогресс урока." : "Программа запущена. Успешный запуск сам по себе ещё не подтверждает урок." };
+    const actions = { check: "Проверяем задание…", demo: "Читаем сведения о модели…",
+      prepare: "Загружаем модель…", experiment: "Проводим эксперимент…" };
+    return { state: "running", text: actions[job.kind] || "Программа выполняется…" };
   }
-  if (job.state === "passed" && result.stale) return { state: "failed", text: "Проверка завершилась для старой версии файлов. Сохраните изменения и проверьте задание повторно." };
-  if (job.state === "passed" && job.kind === "experiment") return { state: "passed", text: "Эксперимент завершён. Сравните метрики и изображения обеих моделей; рост качества не является условием прохождения." };
-  if (job.state === "passed" && job.kind === "prepare") return { state: "passed", text: "Модель подготовлена и проверена по SHA-256. Можно выполнять урок без скачивания весов." };
-  if (job.state === "passed" && job.kind === "run") return { state: "neutral", text: "Программа завершилась без ошибки. Чтобы подтвердить урок, нажмите «Проверить задание»." };
-  if (job.state === "passed" && job.kind === "demo") return { state: "passed", text: "Сведения о готовой модели показаны ниже и сохранены во вкладке «Файлы». Демонстрация не обучает модель и не меняет прогресс урока." };
+  if (job.state === "passed" && result.stale) return { state: "failed", text: "Файл изменён после проверки." };
+  if (job.state === "passed" && job.kind === "experiment") return { state: "passed", text: "Сравните метрики и изображения обеих моделей." };
+  if (job.state === "passed" && job.kind === "prepare") return { state: "passed", text: "Модель готова." };
+  if (job.state === "passed" && job.kind === "run") return { state: "neutral", text: "Запуск завершён." };
+  if (job.state === "passed" && job.kind === "demo") return { state: "passed", text: "Сведения о модели сохранены." };
   if (job.state === "passed" && job.kind === "check") {
-    let text;
-    if (result.kind === "quiz") {
-      text = sameAttempt
-        ? `Квиз по уроку «${job.unit_id || ""}» пройден. Ответы и пояснения сохранены в карточке вопросов.`
-        : `Квиз по уроку «${job.unit_id || ""}» пройден в другой попытке. Исторический результат сохранён.`;
-    } else if (job.phase === "practice" && sameAttempt && hasTransfer) {
-      text = "Практика пройдена. После проверки новое условие появится в карточке задания. Навык подтвердится после него.";
-    } else if (sameAttempt && (job.phase === "transfer" || hasTransfer === false)) {
-      text = "Задание пройдено. Навык подтверждён.";
-    } else {
-      text = `Проверка урока «${job.unit_id || ""}» пройдена. Результат сохранён для указанного урока и попытки.`;
-    }
+    const text = !sameAttempt ? "Результат сохранён для другой попытки."
+      : job.phase === "practice" && hasTransfer ? "Практика пройдена." : "Урок освоен.";
     return { state: "passed", text };
   }
   if (job.state === "skipped") return { state: "neutral", text: "Проверка пропущена и не засчитывается. Посмотрите причину в журнале." };
-  if (job.state === "cancelled") return { state: "failed", text: "Задание остановлено. Прогресс не изменён." };
+  if (job.state === "cancelled") return { state: "failed", text: "Выполнение остановлено." };
   return {
     state: "failed",
     text: job.detail || result.message || result.detail || (job.state === "failed" ? "Условие задания не выполнено. Подробности и диагностика — в журнале ниже." : `Задание завершилось со статусом «${JOB_STATE_NAMES[job.state] || job.state}». Подробности — в журнале.`),
@@ -195,57 +187,185 @@ export function showResultTab(name, { focus = false } = {}) {
 
 export function formatSize(size) { return size < 1024 ? `${size} Б` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} КиБ` : `${(size / 1024 / 1024).toFixed(1)} МиБ`; }
 
-// Result files of one job: the list, previews and image object URLs that must be released.
-export function createResultFiles({ token, onError }) {
-  let imageUrls = [];
-  const fileUrl = (jobId, relative) => `/api/results/${encodeURIComponent(jobId)}/file?path=${encodeURIComponent(relative)}`;
-  function releaseImages() { imageUrls.forEach((url) => URL.revokeObjectURL(url)); imageUrls = []; }
-  async function fetchText(jobId, relative) {
-    const response = await fetch(fileUrl(jobId, relative), { headers: { "X-ST-Token": token } });
+// File previews never execute content or change tabs.
+function textLines(source) {
+  const lines = make("ol", "source-lines");
+  for (const text of source.split(/\r\n?|\n/)) lines.append(make("li", "", text || " "));
+  return lines;
+}
+
+function renderContent(data, content, path) {
+  const reason = {row_limit: "Показаны первые 200 записей.", byte_limit: "Показаны первые 512 КиБ.",
+    incomplete_csv_record: "Последняя неполная запись пропущена."};
+  if (data.truncated) content.append(make("p", "muted", (reason[data.truncation_reason] || "") +
+    (data.partial_record ? " Последняя неполная запись пропущена." : "")));
+  if (data.text === undefined) {
+    content.append(make("p", "", data.message));
+    if (data.sha256) content.append(make("p", "", "SHA-256 · " + data.sha256));
+    return;
+  }
+  const box = make("div", "preview-scroll");
+  if (data.records) renderCsvTable(box, data.records, false, make);
+  else if (/\.json$/i.test(path)) {
+    try { box.append(textLines(JSON.stringify(JSON.parse(data.text), null, 2))); }
+    catch { content.append(make("p", "muted", "Не удалось отформатировать JSON. Показан исходный текст.")); }
+  }
+  if (box.childElementCount) {
+    const toggle = make("button", "secondary", "Исходный текст");
+    const formatted = box.firstElementChild;
+    toggle.onclick = () => {
+      const raw = formatted.isConnected;
+      box.replaceChildren(raw ? textLines(data.raw_text ?? data.text) : formatted);
+      toggle.textContent = raw ? (data.records ? "Таблица" : "Форматированный JSON") : "Исходный текст";
+    };
+    content.append(toggle);
+  } else box.append(textLines(data.text));
+  content.append(box);
+}
+
+export function createResultFiles({ token, api }) {
+  const dialog = $("artifact-dialog"), content = $("artifact-content"), notice = $("artifact-notice");
+  let controller, url, observer, gallery, generation = 0;
+  const images = [];
+  const fileUrl = (id, path) => "/api/results/" + encodeURIComponent(id) + "/file?path=" + encodeURIComponent(path);
+  const request = (id, path, signal) => fetch(fileUrl(id, path), { signal, headers: { "X-ST-Token": token } });
+  function close() {
+    controller?.abort();
+    if (url) URL.revokeObjectURL(url);
+    url = null;
+    content.replaceChildren();
+  }
+  dialog.onclose = () => { if (!dialog.open) close(); };
+  $("artifact-close").onclick = () => dialog.close();
+  function releaseImages() {
+    generation++;
+    observer?.disconnect(); gallery?.abort();
+    for (const src of images.splice(0)) URL.revokeObjectURL(src);
+    if (dialog.open) dialog.close();
+    close();
+    for (const id of ["file-tools", "file-list", "file-preview", "image-list", "metric-summary", "metric-preview"]) $(id).replaceChildren();
+    $("metric-summary").dataset.jobId = "";
+    return generation;
+  }
+  async function fetchText(id, path) {
+    const response = await request(id, path, gallery?.signal);
     if (!response.ok) return null;
-    const data = await response.json().catch(() => ({}));
-    return data.text === undefined ? null : data.text;
-  }
-  async function view(jobId, relative, kind) {
-    const response = await fetch(fileUrl(jobId, relative), { headers: { "X-ST-Token": token } });
-    const type = response.headers.get("Content-Type") || "";
-    if (!response.ok) { const error = await response.json().catch(() => ({})); throw new Error(error.error || "Не удалось прочитать файл"); }
-    if (type.startsWith("image/")) {
-      const blob = await response.blob(), url = URL.createObjectURL(blob); imageUrls.push(url);
-      const figure = make("figure"), img = make("img");
-      img.src = url; img.alt = relative; figure.append(img, make("figcaption", "", relative)); $("image-list").append(figure); return;
-    }
     const data = await response.json();
-    if (data.text !== undefined) {
-      if (kind === "table" || relative.toLowerCase().endsWith(".csv")) renderCsvTable($("metric-preview"), data.text, data.truncated, make);
-      else {
-        const pre = make("pre", "log", data.text + (data.truncated ? "\n…файл сокращён до 512 КиБ" : ""));
-        const target = /\.(json|ya?ml)$/i.test(relative) ? $("metric-preview") : $("file-preview"); target.replaceChildren(pre);
-        if (/confidence.*\.json$/i.test(relative) && /no_positive_recall/.test(data.text)) {
-          target.prepend(make("p", "status", "Рабочий порог не подтверждён: recall равен нулю. Значение fallback — запасное; проверьте данные и качество модели."));
-        }
+    return data.records ?? data.text ?? null;
+  }
+  async function reveal(data, path, target) {
+    const ticket = generation;
+    try {
+      const body = {id:data.unit_id, track:data.track, attempt_id:data.attempt_id, job_id:data.job_id, path};
+      const status = await api("/api/results/" + (path ? "reveal" : "open"), {method:"POST", body:JSON.stringify(body)});
+      if (ticket === generation) target.textContent = status.foreground ? status.path : "Запрос передан системе. Путь — " + status.path;
+    } catch (error) { if (ticket === generation) target.textContent = error.message; }
+  }
+  async function view(data, file) {
+    close();
+    controller = new AbortController();
+    const { signal } = controller, path = file.path, filename = path.split("/").pop();
+    const full = data.root + (data.root.includes("\\") ? "\\" + path.replaceAll("/", "\\") : "/" + path);
+    $("artifact-title").textContent = filename;
+    $("artifact-meta").textContent = [path, filename.includes(".") ? filename.split(".").pop().toUpperCase() : "Файл",
+      formatSize(file.size), data.unit_id, data.attempt_id, data.job_id].join(" · ");
+    $("artifact-copy").onclick = async () => {
+      try { await navigator.clipboard.writeText(full); notice.textContent = "Путь скопирован."; }
+      catch { notice.textContent = full; }
+    };
+    $("artifact-reveal").onclick = () => reveal(data, path, notice);
+    notice.textContent = ""; content.textContent = "Загружаем файл…";
+    dialog.showModal(); dialog.scrollTop = 0;
+    try {
+      const response = await request(data.job_id, path, signal);
+      const isImage = response.ok && response.headers.get("Content-Type")?.startsWith("image/");
+      const payload = isImage ? await response.blob() : await response.json();
+      if (signal.aborted) return;
+      if (!response.ok) throw new Error(payload.error || "Не удалось прочитать файл.");
+      content.replaceChildren();
+      if (isImage) {
+        const image = make("img", "preview-image");
+        image.src = url = URL.createObjectURL(payload); image.alt = filename;
+        const zoom = make("button", "secondary", "Исходный размер");
+        zoom.onclick = () => { zoom.textContent = image.classList.toggle("actual") ? "Уместить в окне" : "Исходный размер"; };
+        const frame = make("div", "preview-scroll"); frame.append(image); content.append(zoom, frame);
+      } else renderContent(payload, content, path);
+    } catch (error) { if (!signal.aborted) content.textContent = error.message; }
+  }
+
+  function renderList(data) {
+    gallery = new AbortController();
+    const {signal} = gallery, files = data.files || [];
+    const imagesPanel = $("image-list");
+    imagesPanel.replaceChildren();
+    observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const button = entry.target;
+        observer.unobserve(button);
+        request(data.job_id, button.title, signal).then(r => r.ok ? r.blob() : null).then(blob => {
+          if (signal.aborted || !blob || !blob.type.startsWith("image/")) return;
+          const img = make("img"); img.alt = ""; img.src = URL.createObjectURL(blob);
+          images.push(img.src); button.prepend(img);
+        }).catch(() => {}); // Full error is available on opening the dialog.
       }
-    } else {
-      const p = make("p", "", `${relative}: ${data.message || "предпросмотр недоступен"} (${formatSize(data.size || 0)})`);
-      const target = kind === "model" ? $("metric-preview") : $("file-preview"); target.replaceChildren(p);
+    });
+    for (const file of files.filter(item => item.kind === "image")) {
+      const button = make("button", "secondary", file.path);
+      button.title = file.path; button.onclick = () => view(data, file);
+      imagesPanel.append(button); observer.observe(button);
+    }
+    if (!imagesPanel.childElementCount) imagesPanel.textContent = "У этого запуска нет сохранённых изображений.";
+    const open = make("button", "secondary", "Открыть папку результата"), status = make("span", "muted");
+    open.onclick = () => reveal(data, null, status);
+    $("file-tools").append(open, status);
+    const list = $("file-list"); list.replaceChildren();
+    if (!files.length) {
+      list.append(make("li", "muted", "У этого запуска нет сохранённых файлов."));
+      return;
+    }
+    const search = make("input"), filter = make("select"), count = make("span", "muted");
+    search.type = "search"; search.placeholder = "Имя файла или путь";
+    search.setAttribute("aria-label", "Поиск по пути"); filter.setAttribute("aria-label", "Тип файла");
+    for (const [value, label] of Object.entries({"":"Все типы", file:"Документы и другие", table:"Таблицы", image:"Изображения", model:"Модели"})) {
+      filter.add(new Option(label, value));
+    }
+    count.role = "status";
+    $("file-tools").append(search, filter, count);
+    const key = /(^|\/)(args\.yaml|results\.csv|training_metadata\.json|learn-result\.json|comparison_runs\.json|runs_summary\.csv|[^/]+\.(pt|onnx))$|predict[^/]*\/.*\.(jpg|jpeg|webp|png)$/i;
+    function draw() {
+      list.replaceChildren();
+      const query = search.value.toLowerCase().trim();
+      const matches = files.filter(f => (!filter.value || filter.value === f.kind) && f.path.toLowerCase().includes(query));
+      count.textContent = "Найдено " + matches.length + " из " + files.length + (data.truncated ? ". Список ограничен первыми 2000 файлами." : "");
+      const groups = new Map();
+      for (const f of matches) {
+        const name = key.test(f.path) ? "Основные результаты" : f.path.split("/").slice(0,-1).join("/") || "Корень результата";
+        if (!groups.has(name)) groups.set(name, []);
+        groups.get(name).push(f);
+      }
+      const rank = ([name, group]) => name === "Основные результаты" ? 0 : group.some(f => f.declared) ? 1 : 2;
+      for (const [name, group] of [...groups].sort((a,b) => rank(a) - rank(b))) {
+        const section = make("li", "file-group"), details = make("details"), rows = make("ul", "artifact-list");
+        details.open = Boolean(query) || group.length <= 8 || name === "Основные результаты";
+        const render = () => {
+          if (details.open && !rows.childElementCount) rows.append(...group.map(rowFor));
+        };
+        details.append(make("summary", "", name + " · " + group.length), rows);
+        details.ontoggle = render; render();
+        section.append(details); list.append(section);
+      }
+    }
+    search.oninput = filter.onchange = draw;
+    draw();
+    function rowFor(file) {
+      const item = make("li"), button = make("button", "secondary", file.kind === "model" ? "Сведения о модели" : "Просмотр");
+      button.onclick = () => view(data, file);
+      item.append(make("span", "", file.path + " · " + formatSize(file.size)), button);
+      return item;
     }
   }
-  function renderList(files, jobId) {
-    const list = $("file-list"), images = $("image-list"); list.replaceChildren(); images.replaceChildren(); $("file-preview").replaceChildren();
-    releaseImages();
-    const metrics = files.filter((item) => item.kind === "table" || /\.(json|ya?ml)$/i.test(item.path));
-    files.forEach((file) => {
-      const li = make("li"); li.append(make("span", "", `${file.path} · ${formatSize(file.size)}`));
-      const button = make("button", "secondary", file.kind === "model" ? "Сведения" : "Открыть"); button.type = "button";
-      button.addEventListener("click", () => {
-        const tab = file.kind === "image" ? "images" : metrics.includes(file) ? "metrics" : "files";
-        showResultTab(tab); view(jobId, file.path, file.kind).catch(onError);
-      }); li.append(button); list.append(li);
-    });
-    if (!files.length) list.append(make("li", "", "Файлы появятся после запуска или проверки."));
-    $("metric-preview").textContent = metrics.length ? "Выберите таблицу или файл метрик во вкладке «Файлы»." : "Метрики появятся после запуска соответствующего урока.";
-  }
-  return { fetchText, view, renderList, releaseImages };
+  return {fetchText, renderList, releaseImages, current: ticket => generation === ticket};
 }
 
 // Result tabs: a full tablist with arrow keys (U24).

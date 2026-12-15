@@ -425,6 +425,8 @@ class LearningWorkspace:
             needs_recheck = has_history and (
                 not verification
                 or verification.get("unit_version") != unit.get("version", 1)
+                or verification.get("check_version", 1) != self.checks.get(
+                    str(verification.get("task_id") or ""), {}).get("version", 1)
                 or verification.get("input_fingerprint") != self._source_fingerprint(self.project_dir(unit["id"], track), unit)
                 or verification.get("attempt_id") != (data.get("active_attempts") or {}).get(key)
             )
@@ -445,7 +447,7 @@ class LearningWorkspace:
 
     def next_unit(self, track: str | None = None) -> dict[str, Any] | None:
         for unit in self.list_units(track):
-            if not unit["mastered"]:
+            if unit["needs_recheck"] or not unit["mastered"]:
                 return unit
         return None
 
@@ -513,6 +515,9 @@ class LearningWorkspace:
                         and entry.get("attempt_id") == active_attempt_id
                         and entry.get("unit_version") == unit.get("version", 1)
                         and entry.get("check_version", 1) == history_check.get("version", 1)):
+                    if entry.get("editorial_version", 1) != history_check.get("editorial_version", 1):
+                        # Older wrong choices may now have different wording. Keep the achievement.
+                        continue
                     quiz_history[history_phase] = entry
             quiz_questions = [
                 {"id": q.get("id"), "prompt": q.get("prompt"),
@@ -548,6 +553,10 @@ class LearningWorkspace:
             "default_file": manifest.get("default_file", ""),
             "first_step": manifest.get("first_step", ""),
             "result_location": manifest.get("result_location", ""),
+            "quiz_context": hashlib.sha256(
+                f"{self.root}|{key}|{active_attempt_id}|{unit.get('version', 1)}|{task_id}".encode()
+            ).hexdigest(),
+            "quiz_editorial_version": check.get("editorial_version", 1),
             "quiz_questions": quiz_questions,
             "quiz_stimuli": quiz_stimuli,
             "quiz_question_start": quiz_question_start,
@@ -671,14 +680,43 @@ class LearningWorkspace:
         glossary = load_glossary()
         return {ref: glossary[ref] for ref in dict.fromkeys(glossary_refs(markdown)) if ref in glossary}
 
+    @staticmethod
+    def require_answers(check: dict[str, Any], answers: dict[str, Any] | None) -> None:
+        if check.get("kind") != "quiz":
+            return
+        if not isinstance(answers, dict) or any(
+            answers.get(q["id"]) not in [o["id"] for o in q["options"]] for q in check["questions"]
+        ):
+            raise LearningError("Ответьте на все вопросы.", code="quiz_incomplete")
+
+    def review_self_check(self, ident: str, track: str, question_id: str, submission_id: str) -> dict:
+        unit = self.get_unit(ident)
+        with self.lock:
+            view = self._self_check_view(unit, f"{track}:{ident}")
+            last = (view or {}).get("last") or {}
+            if not submission_id or submission_id != last.get("submission_id"):
+                raise LearningError("Обновите самопроверку.", status=409, code="review_stale")
+            answer = next((a for a in last["diagnostics"] if a["question_id"] == question_id), None)
+            if not answer or answer["correct"] is not False:
+                raise LearningError("Разбор доступен для ошибочного ответа самопроверки.")
+            check = self.checks[unit["self_check"]]
+            question = next(q for q in check["questions"] if q["id"] == question_id)
+            options = {o["id"]: o for o in question["options"]}
+            return {"answer": options[question["correct"]]["text"], "explanation": question["explanation"],
+                    "reason": options[answer["selected"]]["why"]}
+
     def _self_check_view(self, unit: dict[str, Any], key: str) -> dict[str, Any] | None:
         check = self.checks.get(str(unit.get("self_check") or ""))
         if not check or check.get("kind") != "quiz":
             return None
         last = ((self.load_progress().get("self_checks") or {}).get(key) or {})
-        if last.get("unit_version") != unit.get("version", 1):
+        if (last.get("unit_version") != unit.get("version", 1)
+                or last.get("editorial_version", 1) != check.get("editorial_version", 1)
+                or last.get("check_version", 1) != check.get("version", 1)
+                or last.get("attempt_id") != self.load_progress().get("active_attempts", {}).get(key)):
             last = {}
-        return {"questions": self._public_questions(check),
+        return {"editorial_version": check.get("editorial_version", 1),
+                "questions": self._public_questions(check),
                 "stimuli": self._public_stimuli(check), "last": last or None}
 
     def self_check(self, ident: str, track: str | None, answers: dict[str, Any] | None) -> dict[str, Any]:
@@ -687,6 +725,7 @@ class LearningWorkspace:
         check = self.checks.get(str(unit.get("self_check") or ""))
         if not check or check.get("kind") != "quiz":
             raise LearningError(f"у урока {ident} нет вопросов для самопроверки")
+        self.require_answers(check, answers)
         ok, diagnostics = _evaluate_quiz(check, answers)
         correct = sum(bool(item["correct"]) for item in diagnostics)
         with self.lock:
@@ -695,6 +734,10 @@ class LearningWorkspace:
             if track not in TRACKS:
                 raise LearningError("track must be operator or engineer")
             entry = {
+                "submission_id": uuid.uuid4().hex,
+                "editorial_version": check.get("editorial_version", 1),
+                "check_version": check.get("version", 1),
+                "attempt_id": data.get("active_attempts", {}).get(f"{track}:{ident}"),
                 "unit_version": unit.get("version", 1), "ok": ok, "correct": correct,
                 "total": len(diagnostics), "diagnostics": diagnostics,
                 "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -832,89 +875,44 @@ class LearningWorkspace:
             self.save_code(ident, course_resource(f"{starter}/{name}"), expected, track, name)
             return {"backup": backup, "updated": name}
 
-    def open_project_folder(self, ident: str, track: str | None = None) -> dict[str, Any]:
-        return self.open_folder(self.create_project(ident, track))
+    def open_project_folder(self, ident: str, track: str | None = None,
+                            attempt_id: str | None = None) -> dict[str, Any]:
+        unit = self.get_unit(ident)
+        with self.lock:
+            data = self.load_progress()
+            track = track or data["track"]
+            key = f"{track}:{ident}"
+            active = data["active_attempts"].get(key)
+            if track not in unit["tracks"] or not active or (attempt_id is not None and active != attempt_id):
+                raise LearningError("Текущая попытка изменилась. Обновите урок.", status=409)
+            record = next((a for a in data["attempts"][key] if a["id"] == active), None)
+            if not record or has_link_component(self.root, self.root / record["path"]):
+                raise LearningError("Папка попытки недоступна.")
+            folder = self.project_dir(ident, track, active)
+            base = self.root / "work" / track / ident
+            if folder != base and (base / "attempts") not in folder.parents:
+                raise LearningError("Папка не относится к уроку.")
+        return self.open_folder(folder)
 
-    def open_folder(self, folder: Path) -> dict[str, Any]:
-        if os.name == "nt":
-            try:
-                explorer = Path(os.environ.get("WINDIR", "C:\\Windows")) / "explorer.exe"
-                process = subprocess.Popen([str(explorer), "/n", str(folder)],
-                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except OSError as exc:
-                raise LearningError(f"Не удалось открыть папку проекта: {exc}") from exc
-            foreground = self._focus_explorer_window(folder, process.pid)
-        else:
-            if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or sys.platform == "darwin"):
-                raise LearningError("Нет графического сеанса для файлового менеджера; продолжайте работу в браузерном редакторе.")
-            opener = "open" if sys.platform == "darwin" else "xdg-open"
-            try:
-                subprocess.Popen([opener, str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except OSError as exc:
-                raise LearningError(f"Не удалось открыть папку проекта: {exc}") from exc
-            foreground = True
-        return {"path": str(folder), "opened": True, "foreground": foreground}
+    def open_folder(self, folder: Path, selected: Path | None = None) -> dict[str, Any]:
+        from smartrain.services.learn.file_manager import show
 
-    @staticmethod
-    def _focus_explorer_window(folder: Path, process_id: int) -> bool:
-        """Ask Windows to foreground the Explorer window opened for this project."""
-        if sys.platform != "win32":
-            return True
+        if has_link_component(self.root, selected or folder) or self.root not in folder.resolve().parents:
+            raise LearningError("Папка недоступна.")
         try:
-            import ctypes
-            from ctypes import wintypes
+            return show(folder, selected)
+        except OSError as exc:
+            raise LearningError(f"Не удалось открыть папку {folder}. {exc}") from exc
 
-            user32 = ctypes.WinDLL("user32", use_last_error=True)
-            enum_callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-            user32.EnumWindows.argtypes = [enum_callback, wintypes.LPARAM]
-            user32.EnumWindows.restype = wintypes.BOOL
-            user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-            user32.GetWindowThreadProcessId.restype = wintypes.DWORD
-            user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
-            user32.GetWindowTextLengthW.restype = ctypes.c_int
-            user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-            user32.GetWindowTextW.restype = ctypes.c_int
-            user32.IsWindowVisible.argtypes = [wintypes.HWND]
-            user32.IsWindowVisible.restype = wintypes.BOOL
-            user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-            user32.ShowWindow.restype = wintypes.BOOL
-            user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-            user32.SetForegroundWindow.restype = wintypes.BOOL
-            user32.GetForegroundWindow.restype = wintypes.HWND
-            matches: list[int] = []
-
-            def collect(hwnd: int, _lparam: int) -> bool:
-                owner = wintypes.DWORD()
-                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-                title_length = user32.GetWindowTextLengthW(hwnd)
-                title = ctypes.create_unicode_buffer(title_length + 1)
-                user32.GetWindowTextW(hwnd, title, len(title))
-                if user32.IsWindowVisible(hwnd) and (
-                    owner.value == process_id or folder.name.casefold() in title.value.casefold()
-                ):
-                    matches.append(hwnd)
-                return True
-
-            callback = enum_callback(collect)
-            deadline = time.monotonic() + 2.0
-            while time.monotonic() < deadline:
-                matches.clear()
-                user32.EnumWindows(callback, 0)
-                if matches:
-                    hwnd = matches[0]
-                    # Restore a minimized Explorer window before asking Windows to
-                    # bring it forward. Foreground activation can still be denied
-                    # by Windows' foreground-lock policy.
-                    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-                    user32.SetForegroundWindow(hwnd)
-                    return user32.GetForegroundWindow() == hwnd
-                time.sleep(0.1)
-        except (AttributeError, OSError, ValueError):
-            return False
-        return False
-
-    def open_external_file(self, ident: str, track: str | None = None, rel: str | None = None) -> dict[str, Any]:
-        info = self.read_code(ident, track, rel)
+    def open_external_file(self, ident: str, track: str | None = None, rel: str | None = None,
+                           attempt_id: str | None = None) -> dict[str, Any]:
+        with self.lock:
+            if attempt_id is not None:
+                progress = self.load_progress()
+                key = f"{track or progress['track']}:{ident}"
+                if progress["active_attempts"].get(key) != attempt_id:
+                    raise LearningError("Текущая попытка изменилась. Обновите урок.", status=409)
+            info = self.read_code(ident, track, rel)
         if not info.get("editable"):
             raise LearningError("Для этого урока нет файла внешнего редактора")
         editor = "auto"
@@ -1138,6 +1136,7 @@ class LearningWorkspace:
         task_id = task_id or expected_task
         if not task_id:
             raise LearningError("unit has no task")
+        self.require_answers(self.checks.get(task_id, {}), answers)
         if task_id != expected_task:
             raise LearningError("Проверка не соответствует этапу урока")
         if attempt_id is None:
@@ -1171,6 +1170,8 @@ class LearningWorkspace:
                        "unit_version": unit.get("version", 1),
                        "stale": stale, "input_fingerprint": before,
                        "result_path": result.get("workdir") or str(result_dir)})
+        if result.get("kind") == "quiz":
+            result["editorial_version"] = self.checks[task_id].get("editorial_version", 1)
         if stale:
             result["ok"] = False
             result["detail"] = "Исходники изменились во время проверки. Результат сохранён для старой версии; повторите проверку."
@@ -1202,6 +1203,7 @@ class LearningWorkspace:
                 history_key = f"{track}:{ident}"
                 data.setdefault("quiz_history", {}).setdefault(history_key, {})[phase] = {
                     "task_id": task_id,
+                    "editorial_version": self.checks.get(task_id, {}).get("editorial_version", 1),
                     "check_version": result.get("check_version", self.checks.get(task_id, {}).get("version", 1)),
                     "unit_version": unit.get("version", 1),
                     "attempt_id": attempt_id,
@@ -1213,6 +1215,7 @@ class LearningWorkspace:
                 key = f"{track}:{ident}"
                 data.setdefault("verified_files", {})[key] = {
                     "task_id": task_id,
+                    "editorial_version": self.checks.get(task_id, {}).get("editorial_version", 1),
                     "check_version": result.get("check_version", self.checks.get(task_id, {}).get("version", 1)),
                     "unit_version": unit.get("version", 1),
                     "input_fingerprint": before,
@@ -1311,12 +1314,15 @@ class LearningWorkspace:
     def status(self) -> dict[str, Any]:
         data = self.load_progress()
         state = data["tracks"][data["track"]]
-        nxt = self.next_unit(data["track"])
+        units = self.list_units(data["track"])
+        current = [u for u in units if not u["needs_recheck"]]
+        nxt = next((u for u in units if u["needs_recheck"] or not u["mastered"]), None)
         return {
             "root": str(self.root),
             "track": data["track"],
-            "completed": len(state["completed"]),
-            "mastered": len(state["mastered"]),
+            "completed": sum(bool(u["completed"]) for u in current),
+            "mastered": sum(bool(u["mastered"]) for u in current),
+            "historical_mastered": len(state["mastered"]),
             "total": len([u for u in self.units.values() if data["track"] in u["tracks"]]),
             "current_unit": state.get("current_unit"),
             "next_unit": nxt,
