@@ -27,6 +27,23 @@ from smartrain.services.learn.state_lock import StateLock
 from smartrain.services.learn.workspace import LearningConflict, LearningError, LearningWorkspace
 
 
+def public_payload(data: Any) -> Any:
+    """Strip legacy solution keys from nested quiz receipts without rewriting history."""
+    if isinstance(data, list):
+        return [public_payload(item) for item in data]
+    if not isinstance(data, dict):
+        return data
+    if "question_id" in data and "correct" in data:
+        safe = {k: data[k] for k in ("question_id", "prompt", "selected", "selected_text", "correct", "message")
+                if k in data}
+        if data["correct"] is True:
+            safe["explanation"] = data.get("explanation", "")
+        elif data["correct"] is False:
+            safe["hint"] = data.get("hint") or "Вернитесь к примеру в уроке."
+        return safe
+    return {key: public_payload(value) for key, value in data.items()}
+
+
 class LearningService:
     def __init__(self, workspace: LearningWorkspace) -> None:
         self.workspace = workspace
@@ -305,7 +322,7 @@ class LearningService:
                 self.wfile.write(raw)
 
             def _json(self, status: int, data: dict[str, Any]) -> None:
-                self._send(status, "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False))
+                self._send(status, "application/json; charset=utf-8", json.dumps(public_payload(data), ensure_ascii=False))
 
             def _read_json(self) -> dict[str, Any]:
                 try:
@@ -567,6 +584,10 @@ class LearningService:
                             "attempt_id": job.get("attempt_id"), "phase": job.get("phase"),
                         }
                         self._json(200, result)
+                    elif path == "/api/self-check/review":
+                        self._json(200, service.workspace.review_self_check(
+                            body.get("id", ""), body.get("track", ""), body.get("question_id", ""),
+                            body.get("submission_id", "")))
                     elif path == "/api/self-check":
                         self._json(200, service.workspace.self_check(body.get("id", ""), body.get("track"),
                                                                      body.get("answers")))

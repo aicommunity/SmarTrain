@@ -962,22 +962,22 @@ def _evaluate_quiz(check: dict[str, Any], answers: dict[str, Any] | None) -> tup
         question_id = question["id"]
         selected = submitted.get(question_id)
         options = {item["id"]: item.get("text", "") for item in question.get("options") or []}
-        reasons = {item["id"]: item.get("why", "") for item in question.get("options") or []}
+        hints = {item["id"]: item.get("hint", "") for item in question.get("options") or []}
         valid_selected = selected if isinstance(selected, str) else None
         unanswered = valid_selected not in options
         correct = None if unanswered else selected == question.get("correct")
         diagnostic = {
             "question_id": question_id, "prompt": question.get("prompt", ""),
             "selected": selected, "selected_text": options.get(valid_selected, ""),
-            "explanation": "" if unanswered else question.get("explanation", ""), "correct": correct,
-            "selected_why": reasons.get(valid_selected, "") if valid_selected else "",
+            "correct": correct,
             "message": "Ответьте на этот вопрос." if unanswered else (
                 "Верно." if correct else "Ответ неверный."
             ),
         }
-        # Do not expose the expected answer when this question was left blank.
-        if not unanswered:
-            diagnostic["expected_text"] = options.get(question.get("correct"), "")
+        if correct:
+            diagnostic["explanation"] = question.get("explanation", "")
+        elif not unanswered:
+            diagnostic["hint"] = hints.get(valid_selected) or "Вернитесь к примеру в уроке."
         diagnostics.append(diagnostic)
     return all(item["correct"] for item in diagnostics), diagnostics
 

@@ -513,6 +513,9 @@ class LearningWorkspace:
                         and entry.get("attempt_id") == active_attempt_id
                         and entry.get("unit_version") == unit.get("version", 1)
                         and entry.get("check_version", 1) == history_check.get("version", 1)):
+                    if entry.get("editorial_version", 1) != history_check.get("editorial_version", 1):
+                        # Older wrong choices may now have different wording. Keep the achievement.
+                        continue
                     quiz_history[history_phase] = entry
             quiz_questions = [
                 {"id": q.get("id"), "prompt": q.get("prompt"),
@@ -675,12 +678,40 @@ class LearningWorkspace:
         glossary = load_glossary()
         return {ref: glossary[ref] for ref in dict.fromkeys(glossary_refs(markdown)) if ref in glossary}
 
+    @staticmethod
+    def require_answers(check: dict[str, Any], answers: dict[str, Any] | None) -> None:
+        if check.get("kind") != "quiz":
+            return
+        if not isinstance(answers, dict) or any(
+            answers.get(q["id"]) not in [o["id"] for o in q["options"]] for q in check["questions"]
+        ):
+            raise LearningError("Ответьте на все вопросы.", code="quiz_incomplete")
+
+    def review_self_check(self, ident: str, track: str, question_id: str, submission_id: str) -> dict:
+        unit = self.get_unit(ident)
+        with self.lock:
+            view = self._self_check_view(unit, f"{track}:{ident}")
+            last = (view or {}).get("last") or {}
+            if not submission_id or submission_id != last.get("submission_id"):
+                raise LearningError("Обновите самопроверку.", status=409, code="review_stale")
+            answer = next((a for a in last["diagnostics"] if a["question_id"] == question_id), None)
+            if not answer or answer["correct"] is not False:
+                raise LearningError("Разбор доступен для ошибочного ответа самопроверки.")
+            check = self.checks[unit["self_check"]]
+            question = next(q for q in check["questions"] if q["id"] == question_id)
+            options = {o["id"]: o for o in question["options"]}
+            return {"answer": options[question["correct"]]["text"], "explanation": question["explanation"],
+                    "reason": options[answer["selected"]]["why"]}
+
     def _self_check_view(self, unit: dict[str, Any], key: str) -> dict[str, Any] | None:
         check = self.checks.get(str(unit.get("self_check") or ""))
         if not check or check.get("kind") != "quiz":
             return None
         last = ((self.load_progress().get("self_checks") or {}).get(key) or {})
-        if last.get("unit_version") != unit.get("version", 1):
+        if (last.get("unit_version") != unit.get("version", 1)
+                or last.get("editorial_version", 1) != check.get("editorial_version", 1)
+                or last.get("check_version", 1) != check.get("version", 1)
+                or last.get("attempt_id") != self.load_progress().get("active_attempts", {}).get(key)):
             last = {}
         return {"editorial_version": check.get("editorial_version", 1),
                 "questions": self._public_questions(check),
@@ -692,6 +723,7 @@ class LearningWorkspace:
         check = self.checks.get(str(unit.get("self_check") or ""))
         if not check or check.get("kind") != "quiz":
             raise LearningError(f"у урока {ident} нет вопросов для самопроверки")
+        self.require_answers(check, answers)
         ok, diagnostics = _evaluate_quiz(check, answers)
         correct = sum(bool(item["correct"]) for item in diagnostics)
         with self.lock:
@@ -700,6 +732,10 @@ class LearningWorkspace:
             if track not in TRACKS:
                 raise LearningError("track must be operator or engineer")
             entry = {
+                "submission_id": uuid.uuid4().hex,
+                "editorial_version": check.get("editorial_version", 1),
+                "check_version": check.get("version", 1),
+                "attempt_id": data.get("active_attempts", {}).get(f"{track}:{ident}"),
                 "unit_version": unit.get("version", 1), "ok": ok, "correct": correct,
                 "total": len(diagnostics), "diagnostics": diagnostics,
                 "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -1143,6 +1179,7 @@ class LearningWorkspace:
         task_id = task_id or expected_task
         if not task_id:
             raise LearningError("unit has no task")
+        self.require_answers(self.checks.get(task_id, {}), answers)
         if task_id != expected_task:
             raise LearningError("Проверка не соответствует этапу урока")
         if attempt_id is None:
@@ -1176,6 +1213,8 @@ class LearningWorkspace:
                        "unit_version": unit.get("version", 1),
                        "stale": stale, "input_fingerprint": before,
                        "result_path": result.get("workdir") or str(result_dir)})
+        if result.get("kind") == "quiz":
+            result["editorial_version"] = self.checks[task_id].get("editorial_version", 1)
         if stale:
             result["ok"] = False
             result["detail"] = "Исходники изменились во время проверки. Результат сохранён для старой версии; повторите проверку."
@@ -1207,6 +1246,7 @@ class LearningWorkspace:
                 history_key = f"{track}:{ident}"
                 data.setdefault("quiz_history", {}).setdefault(history_key, {})[phase] = {
                     "task_id": task_id,
+                    "editorial_version": self.checks.get(task_id, {}).get("editorial_version", 1),
                     "check_version": result.get("check_version", self.checks.get(task_id, {}).get("version", 1)),
                     "unit_version": unit.get("version", 1),
                     "attempt_id": attempt_id,
@@ -1218,6 +1258,7 @@ class LearningWorkspace:
                 key = f"{track}:{ident}"
                 data.setdefault("verified_files", {})[key] = {
                     "task_id": task_id,
+                    "editorial_version": self.checks.get(task_id, {}).get("editorial_version", 1),
                     "check_version": result.get("check_version", self.checks.get(task_id, {}).get("version", 1)),
                     "unit_version": unit.get("version", 1),
                     "input_fingerprint": before,
