@@ -428,3 +428,16 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 .cleanup-item input{width:1.2rem;height:1.2rem;flex:none}
 
 .task-card>*,.assignment,.assignment code{min-width:0;white-space:normal;overflow-wrap:anywhere}
+
+/* Keep both the close button and selection actions available on long pages. */
+#storage-dialog[open]{display:flex;flex-direction:column;width:min(94vw,48rem);padding:1rem}
+#storage-dialog>header{flex-wrap:nowrap;flex:none;margin:0 0 .5rem}
+#storage-notice:not(:empty){overflow:auto;max-height:18dvh;padding:.4rem 0}
+#storage-content{display:flex;flex-direction:column;min-height:0}
+.storage-list{min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:.5rem}
+.storage-list p{margin:.5rem 0}
+#storage-content>.file-tools{flex:none;justify-content:space-between;border-top:1px solid var(--line);padding-top:.75rem;margin:.5rem 0 0}
+@media(max-height:460px){
+  #storage-dialog[open]{padding:.5rem;max-height:98dvh}
+  #storage-content>.file-tools{padding-top:.25rem;margin-top:.25rem;gap:.25rem}
+}

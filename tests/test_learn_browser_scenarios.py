@@ -357,3 +357,121 @@ def test_finish_capstone_first_then_open_registry(tmp_path):
         page.locator("#file-list button").first.click()
         expect(page.locator("#artifact-content")).to_contain_text("image_size")
         _capture(page, "registry-metadata")
+
+
+def test_multi_error_links_and_reset(tmp_path):
+    w = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(w)
+    uid = "ml_01b_training"
+    with serve(service) as server, browser_page() as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        questions = w.checks[w.get_unit(uid)["task"]]["questions"]
+        for index, q in enumerate(questions):
+            answer = q["correct"]
+            if index in (0, 2, 4, 5):
+                answer = next(o["id"] for o in q["options"] if o["id"] != answer)
+            page.locator(f'input[name="{q["id"]}"][value="{answer}"]').check()
+        page.locator("#btn-check-quiz").click()
+        links = page.locator(".quiz-outcome button")
+        expect(links).to_have_count(4, timeout=30000)
+        assert links.all_text_contents() == ["1", "3", "5", "6"]
+        links.nth(1).click()
+        expect(page.locator("#quiz fieldset").nth(2).locator(":checked")).to_be_focused()
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        page.locator("#btn-reset-progress").click()
+        expect(links).to_have_count(4)
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.locator("#btn-reset-progress").click()
+        expect(page.locator("#welcome")).to_be_visible(timeout=15000)
+        assert not w.load_progress()["quiz_history"]
+
+
+def test_analyze_metrics_show_selected_pair_and_explain_zero_tie(tmp_path):
+    import json
+
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    uid = "st_05_analyze"
+    project = workspace.create_project(uid, "operator")
+    attempt = workspace.load_progress()["active_attempts"]["operator:" + uid]
+    index = {"imgsz_64": "runs/learn_demo/b", "imgsz_96": "runs/learn_demo/a"}
+    (project / "analytics").mkdir(exist_ok=True)
+    (project / "analytics/comparison_runs.json").write_text(json.dumps(index))
+    for name, loss in (("a", "4.19018"), ("b", "4.88839"), ("old", "1.12345")):
+        folder = project / "runs/learn_demo" / name / "train-ultralytics"
+        folder.mkdir(parents=True)
+        (folder / "results.csv").write_text(
+            "epoch,time,metrics/precision(B),metrics/recall(B),metrics/mAP50(B),metrics/mAP50-95(B),val/box_loss\n"
+            f"1,3.19264,0,0,0,0,{loss}\n"
+        )
+    result = service.jobs._snapshot_artifacts("pair", project, uid)
+    service.jobs._write(dict(job_id="pair", kind="run", state="passed", phase="practice", track="operator",
+                             created_at=100, unit_id=uid, attempt_id=attempt, log="OK", project_path=str(project),
+                             result={"result_path": result}, unit_version=workspace.get_unit(uid)["version"],
+                             metrics_comparison={"status": "unavailable", "reason": "Нет метрик в завершённом задании."}))
+    with serve(service) as server, browser_page() as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        page.locator("#tab-metrics").click()
+        summary = page.locator("#metric-summary")
+        expect(summary.locator("th")).to_have_text(["Метрика", "imgsz=64", "imgsz=96"])
+        expect(summary.locator("tr").filter(has_text="Потери").locator("td")).to_have_text(
+            ["Потери рамок на val", "4.888", "4.190"])
+        expect(summary).to_contain_text("Можно выбрать любой")
+        expect(summary).not_to_contain_text("Нет метрик")
+        expect(summary.locator("td.best, .metric-card, .metric-chart")).to_have_count(0)
+        expect(summary).to_contain_text("0 в поле metric_value")
+        page.locator("#tab-metrics").evaluate("el => el.scrollIntoView({block: 'center'})")
+        _capture(page, "analyze-zero")
+
+
+def test_storage_long_list_keeps_actions_in_view(tmp_path):
+    workspace = LearningWorkspace(tmp_path / "learn")
+    service = LearningService(workspace)
+    uid = "st_05_analyze"
+    project = workspace.create_project(uid, "operator")
+    with serve(service) as server, browser_page({"width": 960, "height": 640}) as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        dialog = page.locator("#storage-dialog")
+        page.locator("#btn-storage").click()
+        expect(dialog).to_contain_text("Сохранённых результатов с файлами пока нет")
+        _capture(page, "storage-empty")
+        page.keyboard.press("Escape")
+        for i in range(52):
+            jid = f"result-{i}"
+            root = workspace.state_dir / "results" / jid / "p"
+            root.mkdir(parents=True)
+            (root / "args.yaml").write_text("imgsz: 64")
+            service.jobs._write(dict(job_id=jid, kind="run", state="passed", phase="practice", track="operator",
+                                     created_at=100+i, unit_id=uid, log="OK", project_path=str(project),
+                                     result={"result_path": str(root)}, unit_version=workspace.get_unit(uid)["version"]))
+            if i == 0:
+                progress = workspace.load_progress()
+                progress["verified_files"]["operator:" + uid] = {"result_id": jid}
+                workspace.save_progress(progress)
+                page.locator("#btn-storage").click()
+                expect(dialog).to_contain_text("Все результаты на этой странице защищены")
+                expect(dialog.locator("input")).to_be_disabled()
+                expect(dialog).to_contain_text("Подтверждает освоение урока")
+                page.keyboard.press("Escape")
+        page.locator("#btn-storage").click()
+        boxes = dialog.locator("input")
+        expect(boxes).to_have_count(50)
+        boxes.last.check()
+        preview = dialog.get_by_text("Проверить, что будет удалено")
+        expect(preview).to_be_enabled()
+        _capture(page, "storage-list")
+        for width, height in [(960, 640), (390, 720)]:
+            page.set_viewport_size({"width": width, "height": height})
+            boxes.last.scroll_into_view_if_needed()
+            expect(preview).to_be_in_viewport(timeout=1000)
+            expect(page.locator("#storage-close")).to_be_in_viewport()
+        dialog.get_by_text("Следующие 50").click()
+        expect(boxes).to_have_count(2)
+        boxes.first.check()
+        preview.click()
+        expect(dialog.get_by_text("Удалить 2 результата")).to_be_in_viewport()
+        dialog.get_by_text("Назад").click()
+        expect(boxes.first).to_be_checked()

@@ -38,6 +38,9 @@ namespace SmarTrain.Setup
         public bool AllUsers;
         public bool DesktopMain;
         public bool DesktopLearn;
+        public bool ResetProgress;
+        public string ResetRoot;
+        public string ResetMessage;
         public string VsCode;
         public string ArpKeyName = InstallRecord.DefaultArpKeyName;
         public string StartMenuOverride;
@@ -305,7 +308,22 @@ namespace SmarTrain.Setup
                         catch (Exception e) { log.Write("Не удалось удалить прежнюю пустую папку меню «Пуск»: " + e.Message); }
                 }
                 catch (Exception e) { log.Write("Новый runtime активен; старую версию пока не удалось очистить: " + e.Message); }
-                Step(100, "Установка завершена; пользовательские Workspace и Learn сохранены");
+                if (plan.ResetProgress)
+                {
+                    // After commit only. A reset failure must not roll back a working installation.
+                    plan.ResetMessage = "Сброс не подтверждён. Закройте Learn и проверьте прогресс в браузере.";
+                    try
+                    {
+                        if (!string.IsNullOrEmpty(plan.ResetRoot) && !SameDirectory(plan.ResetRoot, record.LearnDir))
+                            throw new InvalidOperationException("Папка Learn изменилась. Сброс отменён.");
+                        int reset = Proc.Run(python, new[] { "-I", "-X", "utf8", "-m", "smartrain.services.learn.reset",
+                            "--root", record.LearnDir, "--confirm" }, runtime, log.Write, 60000, python);
+                        if (reset == 0) plan.ResetMessage = "Курс готов к прохождению с начала. Учебные проекты сохранены.";
+                    }
+                    catch (Exception e) { log.Write("Ошибка сброса прогресса Learn. " + e.Message); }
+                    log.Write(plan.ResetMessage);
+                }
+                Step(100, plan.ResetMessage ?? "Установка завершена. Пользовательские данные сохранены.");
                 return record;
             }
             catch

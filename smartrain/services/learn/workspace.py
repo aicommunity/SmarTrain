@@ -186,11 +186,54 @@ class LearningWorkspace:
         if self.progress_path.exists():
             # A damaged progress file is a recoverable error, not permission to erase history.
             try:
-                load_progress(self.progress_path)
+                data = load_progress(self.progress_path)
+                self._invalidate_updated_quizzes(data)
             except ProgressError as exc:
                 raise LearningError(str(exc)) from exc
             return
         save_progress(self.progress_path, default_progress("operator"), backup=False)
+
+    def _invalidate_updated_quizzes(self, data: dict) -> None:
+        """Keep old receipts as history, but remove credit for superseded mandatory tests."""
+        changed = False
+        for track, state in data["tracks"].items():
+            invalid = set()
+            for uid in set(state["completed"] + state["mastered"]):
+                unit = self.units.get(uid)
+                if not unit or unit["project"]["interaction"] != "quiz":
+                    continue
+                key = f"{track}:{uid}"
+                check = self.checks[unit["task"]]
+                receipt = data["verified_files"].get(key, {})
+                if receipt and (receipt.get("editorial_version", 1) != check.get("editorial_version", 1)
+                                or receipt.get("check_version", 1) != check.get("version", 1)
+                                or receipt.get("unit_version") != unit.get("version", 1)):
+                    invalid.add(uid)
+                    data.setdefault("superseded_quizzes", {})[key] = data["verified_files"].pop(key)
+                    data["quiz_history"].pop(key, None)
+            if invalid:
+                changed = True
+                for field, skills in (("completed", "practiced_skills"), ("mastered", "mastered_skills")):
+                    state[field] = [uid for uid in state[field] if uid not in invalid]
+                    retained = {s for uid in state[field] for s in self.units.get(uid, {}).get("skills", [])}
+                    lost = {s for uid in invalid for s in self.units[uid].get("skills", [])} - retained
+                    state[skills] = [s for s in state[skills] if s not in lost]
+        if changed:
+            self.save_progress(data)
+
+    def reset_progress(self) -> dict:
+        from smartrain.services.learn.jobs import WorkspaceJobLease
+
+        with WorkspaceJobLease(self, "reset"), self.lock:
+            old = self.load_progress()
+            fresh = default_progress(old["track"])
+            for name in ("projects", "attempts", "active_attempts", "activity_enabled", "last_device"):
+                fresh[name] = old.get(name, fresh[name])
+            fresh["reset_at"] = time.time()
+            backup = self.state_dir / ("progress-before-reset-" + uuid.uuid4().hex + ".json")
+            save_progress(backup, old, backup=False)
+            self.save_progress(fresh)
+            return {"backup": str(backup), "reset_at": fresh["reset_at"]}
 
     def load_progress(self) -> dict[str, Any]:
         try:
@@ -422,7 +465,7 @@ class LearningWorkspace:
             key = f"{track}:{unit['id']}"
             verification = verified.get(key) or {}
             has_history = unit["id"] in completed or unit["id"] in mastered
-            needs_recheck = has_history and (
+            needs_recheck = key in data.get("superseded_quizzes", {}) or has_history and (
                 not verification
                 or verification.get("unit_version") != unit.get("version", 1)
                 or verification.get("check_version", 1) != self.checks.get(
@@ -470,7 +513,7 @@ class LearningWorkspace:
         verified_check = self.checks.get(str(verification.get("task_id") or ""), {})
         check_version_current = verification.get("check_version", 1) == verified_check.get("version", 1)
         has_history = ident in state["completed"] or ident in state["mastered"]
-        needs_recheck = has_history and (
+        needs_recheck = key in data.get("superseded_quizzes", {}) or has_history and (
             not verification
             or verification.get("unit_version") != unit.get("version", 1)
             or not check_version_current
@@ -554,7 +597,7 @@ class LearningWorkspace:
             "first_step": manifest.get("first_step", ""),
             "result_location": manifest.get("result_location", ""),
             "quiz_context": hashlib.sha256(
-                f"{self.root}|{key}|{active_attempt_id}|{unit.get('version', 1)}|{task_id}".encode()
+                f"{self.root}|{key}|{active_attempt_id}|{unit.get('version', 1)}|{task_id}|{data.get('reset_at', 0)}".encode()
             ).hexdigest(),
             "quiz_editorial_version": check.get("editorial_version", 1),
             "quiz_questions": quiz_questions,
@@ -1213,6 +1256,7 @@ class LearningWorkspace:
                 }
             if result.get("status") == STATUS_OK and not stale:
                 key = f"{track}:{ident}"
+                data.get("superseded_quizzes", {}).pop(key, None)
                 data.setdefault("verified_files", {})[key] = {
                     "task_id": task_id,
                     "editorial_version": self.checks.get(task_id, {}).get("editorial_version", 1),
@@ -1327,6 +1371,7 @@ class LearningWorkspace:
             "current_unit": state.get("current_unit"),
             "next_unit": nxt,
             "last_device": data.get("last_device"),
+            "reset_at": data.get("reset_at", 0),
             "paths": self.path_budget(),
             "reference": reference_summary(),
         }

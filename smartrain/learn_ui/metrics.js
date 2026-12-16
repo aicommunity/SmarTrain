@@ -62,7 +62,8 @@ function lineChart(title, rows, series) {
   const values = series.flatMap((item) => rows.map((row) => row[item.key])).filter(Number.isFinite);
   if (!values.length) return null;
   let low = Math.min(...values), high = Math.max(...values);
-  if (high - low < 1e-9) { low -= 0.5 * (Math.abs(low) || 1); high += 0.5 * (Math.abs(high) || 1); }
+  if (series.every(item => item.key.startsWith("metrics/"))) { low = 0; high = 1; }
+  else if (high - low < 1e-9) { low -= 0.5 * (Math.abs(low) || 1); high += 0.5 * (Math.abs(high) || 1); }
   const minX = Math.min(...xs), maxX = Math.max(...xs);
   const sx = (x) => left + (maxX === minX ? (width - left - right) / 2 : (x - minX) / (maxX - minX) * (width - left - right));
   const sy = (y) => top + (1 - (y - low) / (high - low)) * (height - top - bottom);
@@ -83,6 +84,11 @@ function lineChart(title, rows, series) {
   return svg;
 }
 
+export function metricValue(value) {
+  if (!Number.isFinite(value)) return "—";
+  return value !== 0 && Math.abs(value) < 0.001 ? value.toPrecision(3) : value.toFixed(3);
+}
+
 const NEAR_ZERO = 0.05;
 const REFERENCE_KEYS = { "metrics/mAP50(B)": "map50", "metrics/mAP50-95(B)": "map50_95" };
 
@@ -92,7 +98,7 @@ export function metricNotes(metricKey, value, reference, epochs) {
   const notes = [];
   if (Number.isFinite(value) && value < NEAR_ZERO) {
     const run = Number.isFinite(epochs) && epochs > 0 ? `${epochs} ${epochs === 1 ? "эпохи" : "эпох"}` : "короткого обучения";
-    notes.push(`Почти ноль — это не поломка. После ${run} на нескольких кадрах модель ещё не научилась уверенно находить объекты. Больше эпох и кадров (профиль CUDA) поднимают это число.`);
+    notes.push(`После ${run} значение близко к нулю. Проверьте разметку и число шагов обучения.`);
   }
   const field = REFERENCE_KEYS[metricKey];
   if (field && reference && Number.isFinite(reference[field])) {
@@ -105,19 +111,45 @@ export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, s
   async function renderSummary(files, jobId, job, target) {
     target.replaceChildren();
     target.dataset.jobId = jobId;
-    const csvFiles = files.filter((file) => /(^|\/)results\.csv$/i.test(file.path)).slice(0, 4);
+    const analysis = job?.unit_id === "st_05_analyze";
+    let csvFiles = files.filter((file) => /(^|\/)results\.csv$/i.test(file.path));
+    const sizes = new Map();
+    if (analysis && files.some(file => file.path === "analytics/comparison_runs.json")) {
+      const raw = await fetchResultText(jobId, "analytics/comparison_runs.json");
+      if (!target.isConnected || target.dataset.jobId !== jobId) return;
+      let pair;
+      try { pair = JSON.parse(raw); } catch { pair = null; }
+      for (const size of [64, 96]) {
+        const path = pair?.[`imgsz_${size}`];
+        if (typeof path === "string") sizes.set(path + "/train-ultralytics/results.csv", size);
+      }
+      csvFiles = csvFiles.filter(file => sizes.has(file.path)).sort((a, b) => sizes.get(a.path) - sizes.get(b.path));
+      if (csvFiles.length !== 2) {
+        target.append(make("p", "metric-note", "В сохранённой копии нет полной пары CSV для 64 и 96. Откройте analytics/runs_summary.csv во вкладке «Файлы»."));
+        return;
+      }
+    }
     if (!csvFiles.length) return;
     const runs = [];
-    for (const file of csvFiles) {
+    for (const file of csvFiles.slice(0, 4)) {
       const text = await fetchResultText(jobId, file.path);
       if (!target.isConnected || target.dataset.jobId !== jobId) return;
       const parsed = text && parseCsv(text);
-      if (parsed?.rows.some(row => METRICS.some(m => Number.isFinite(row[m.key])))) runs.push({ path: file.path, name: file.path.split("/").slice(-2, -1)[0] || file.path, ...parsed });
+      if (parsed?.rows.some(row => METRICS.some(m => Number.isFinite(row[m.key])))) {
+        const saved = job?.metric_summaries?.find(item => item.path === file.path);
+        const size = sizes.get(file.path) ?? saved?.parameters?.args?.imgsz;
+        const folder = file.path.split("/").at(-2);
+        const name = size && analysis ? `imgsz=${size}` : folder === "train-ultralytics" ? file.path.split("/").at(-3) : folder;
+        runs.push({ path: file.path, name: name || file.path, ...parsed, saved });
+      }
     }
     if (!runs.length) return;
+    const zeroPair = analysis && runs.length === 2 &&
+      runs.every(run => run.rows.length === 1 && METRICS.every(m => run.rows[0][m.key] === 0));
     runs.forEach((run) => {
+      if (zeroPair) return;
       const last = run.rows[run.rows.length - 1];
-      const saved = (job && job.metric_summaries || []).find((item) => item.path === run.path);
+      const saved = run.saved;
       const comparison = saved && job && job.metrics_comparison && job.metrics_comparison.status === "comparable"
         ? (job.metrics_comparison.runs || []).find((item) => item.run_id === saved.run_id) : null;
       const params = saved && saved.parameters && saved.parameters.args || {};
@@ -139,7 +171,7 @@ export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, s
         const record = saved && saved.metrics && saved.metrics[metric.key];
         const value = record && Number.isFinite(record.value) ? record.value : last[metric.key];
         const card = make("div", "metric-card");
-        card.append(make("div", "label", metric.label), make("div", "value", Number.isFinite(value) ? value.toFixed(3) : "—"));
+        card.append(make("div", "label", metric.label), make("div", "value", metricValue(value)));
         if (!Number.isFinite(value)) card.append(make("div", "delta", "нет данных"));
         const deltaRecord = comparison && comparison.metrics && comparison.metrics[metric.key];
         if (deltaRecord && Number.isFinite(deltaRecord.delta)) {
@@ -147,10 +179,15 @@ export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, s
           card.append(make("div", `delta ${delta > 0.0005 ? "up" : delta < -0.0005 ? "down" : ""}`, `${delta >= 0 ? "+" : ""}${delta.toFixed(3)} к прошлому сопоставимому запуску`));
         }
         card.append(make("p", "", metric.about));
-        metricNotes(metric.key, value, getReference(), epochs).forEach((note) => card.append(make("p", "metric-note", note)));
+        metricNotes(metric.key, analysis ? null : value, getReference(), epochs).forEach((note) => card.append(make("p", "metric-note", note)));
         cards.append(card);
       });
       section.append(cards);
+      if (run.rows.length === 1) {
+        section.append(make("p", "metric-note", "За одну эпоху получена одна точка. Для графика динамики нужны хотя бы две эпохи."));
+        target.append(section);
+        return;
+      }
       const charts = make("div", "metric-charts");
       const loss = lineChart("Потери: box_loss", run.rows, [{ key: "train/box_loss", label: "train", color: "#2f7fc1" }, { key: "val/box_loss", label: "val", color: "#d1495b" }]);
       const quality = lineChart("Качество на val", run.rows, [{ key: "metrics/mAP50(B)", label: "mAP50", color: "#16845c" }, { key: "metrics/mAP50-95(B)", label: "mAP50-95", color: "#b7791f" }]);
@@ -159,7 +196,7 @@ export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, s
       if (run.rows.length < 3) section.append(make("p", "metric-note", "Эпох слишком мало, чтобы увидеть тренд: на графике отдельные точки."));
       target.append(section);
     });
-    if (job && job.metrics_comparison) {
+    if (job?.metric_summaries?.length && job.metrics_comparison) {
       const note = job.metrics_comparison.status === "comparable"
         ? "Показана разница с предыдущим успешным заданием этой попытки на том же наборе данных и с тем же смыслом метрик."
         : job.metrics_comparison.reason;
@@ -170,14 +207,34 @@ export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, s
       head.append(make("th", "", "Метрика"));
       runs.forEach((run) => head.append(make("th", "", run.name)));
       table.append(head);
-      METRICS.forEach((metric) => {
+      const fields = analysis ? [...METRICS,
+        { key: "val/box_loss", label: "Потери рамок на val" },
+        { key: "time", label: "Время обучения, с" }] : METRICS;
+      fields.forEach((metric) => {
         const row = make("tr"); row.append(make("td", "", metric.label));
-        const values = runs.map((run) => run.rows[run.rows.length - 1][metric.key]);
+        const values = runs.map(run => run.saved?.last?.[metric.key] ?? run.rows.at(-1)[metric.key]);
+        if (!metric.about && !values.some(Number.isFinite)) return;
         const best = Math.max(...values.filter(Number.isFinite));
-        values.forEach((value) => row.append(make("td", Number.isFinite(value) && value === best && values.length > 1 ? "best" : "", Number.isFinite(value) ? value.toFixed(3) : "—")));
+        const uniqueBest = metric.about && values.every(Number.isFinite) && values.filter(v => v === best).length === 1;
+        values.forEach(value => row.append(make("td", uniqueBest && value === best ? "best" : "", metricValue(value))));
         table.append(row);
       });
-      target.prepend(make("p", "metric-note", "Разница меньше нескольких сотых на маленьком наборе — обычно шум. Чтобы делать вывод, повторите запуски."));
+      if (analysis) {
+        const bestScores = runs.map(run => run.saved?.best?.["metrics/mAP50-95(B)"] ??
+          Math.max(...run.rows.map(row => row["metrics/mAP50-95(B)"]).filter(Number.isFinite)));
+        const equal = bestScores.every(score => Number.isFinite(score) && score === bestScores[0]);
+        const explanation = zeroPair ? [
+          "После одной эпохи обе модели получили 0 по всем четырём метрикам качества на val.",
+          "Можно выбрать любой из двух запусков и указать 0 в поле metric_value.",
+          "Повторный запуск скрипта использует ту же пару."
+        ] : [
+          "В таблице показана последняя эпоха. Для задания сравните лучшие mAP50-95 из runs_summary.csv.",
+          equal ? "Лучшие mAP50-95 совпадают. Можно выбрать любой из двух запусков." : ""
+        ];
+        target.prepend(make("p", "metric-note", explanation.filter(Boolean).join(" ")));
+      } else {
+        target.prepend(make("p", "metric-note", "На маленьком наборе небольшая разница может быть случайной."));
+      }
       target.prepend(table);
       target.prepend(make("h4", "", "Сравнение запусков этого задания"));
     }

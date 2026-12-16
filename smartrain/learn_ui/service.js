@@ -5,7 +5,7 @@ import { $ } from "./dom.js";
 export const OFFLINE_MESSAGE = "Страница больше не может связаться с локальным сервисом SmarTrain Learn. Ваши сохранённые файлы и прогресс не пострадали.";
 export const RESTARTED_MESSAGE = "Учебный сервис был перезапущен: у этой вкладки устаревший ключ доступа. Откройте новую ссылку из терминала или обновите страницу.";
 
-export function createServiceLink({ token }) {
+export function createServiceLink({ token, onReset }) {
   const dialog = () => $("service-offline");
   function showOffline(message) {
     service.offline = true; $("offline-message").textContent = message;
@@ -26,6 +26,10 @@ export function createServiceLink({ token }) {
     try {
       const status = await api("/api/status");
       if (service.instance && status.instance_id && status.instance_id !== service.instance) restarted();
+      else if (service.resetAt !== undefined && (status.reset_at || 0) !== service.resetAt) {
+        service.resetAt = status.reset_at || 0;
+        onReset();
+      }
     } catch (_) { /* counted by the API client */ }
   }
   $("btn-offline-retry").addEventListener("click", () => heartbeat());

@@ -45,7 +45,7 @@ def test_only_latest_incorrect_optional_answer_has_a_review(tmp_path):
     assert w.load_progress()["mastered"] == before
 
 
-def test_old_quiz_achievement_survives_editorial_updates_and_later_errors(tmp_path):
+def test_changed_required_quiz_requires_new_pass_but_retry_preserves_it(tmp_path):
     w = LearningWorkspace(tmp_path)
     uid = "ml_01_neural_networks"
     task = w.get_unit(uid)["task"]
@@ -56,10 +56,15 @@ def test_old_quiz_achievement_survives_editorial_updates_and_later_errors(tmp_pa
     old.pop("editorial_version", None)
     old["diagnostics"] = [{"question_id": "q", "correct": False, "expected_text": "SECRET",
                             "explanation": "SECRET", "selected_why": "SECRET"}]
+    p["verified_files"]["operator:" + uid].pop("editorial_version")
     w.save_progress(p)
     assert "SECRET" not in str(public_payload({"jobs": [p]}))
+    w = LearningWorkspace(tmp_path)
     view = w.unit_view(uid, "operator")
-    assert view["mastered"] and not view["quiz_history"]
+    assert not view["mastered"] and not view["quiz_history"] and view["needs_recheck"]
+    assert not w.status()["mastered"]
+    assert w.run_check(task, unit_id=uid, track="operator", answers=choices)["ok"]
+    assert not w.unit_view(uid, "operator")["needs_recheck"]
     choices["confidence"] = "a"
     assert not w.run_check(task, unit_id=uid, track="operator", answers=choices)["ok"]
     assert w.unit_view(uid, "operator")["mastered"]
@@ -84,3 +89,52 @@ def test_csv_preview_multiline_and_historical_results_never_fall_back(tmp_path):
     with pytest.raises(LearningError) as error:
         service.workspace.open_external_file(uid, "operator", "README.md", "bad-attempt")
     assert error.value.status == 409
+
+
+def test_reset_preserves_projects_attempts_and_backup(tmp_path):
+    import json
+    from pathlib import Path
+
+    from smartrain.services.learn.jobs import WorkspaceJobLease
+
+    w = LearningWorkspace(tmp_path)
+    uid = "ml_01_neural_networks"
+    task = w.get_unit(uid)["task"]
+    choices = {q["id"]: q["correct"] for q in w.checks[task]["questions"]}
+    assert w.run_check(task, unit_id=uid, track="operator", answers=choices)["ok"]
+    w.new_attempt("st_01_workspace", "operator")
+    source = w.create_project("st_01_workspace") / "README.md"
+    source.write_text("learner")
+    old = w.load_progress()
+    view = w.unit_view(uid)
+    with WorkspaceJobLease(w), pytest.raises(LearningError) as err:
+        w.reset_progress()
+    assert err.value.status == 409
+    backup = w.reset_progress()["backup"]
+    assert uid in json.loads(Path(backup).read_text(encoding="utf-8"))["mastered"]
+    fresh = LearningWorkspace(tmp_path)
+    assert not fresh.status()["mastered"] and not fresh.load_progress()["quiz_history"]
+    assert fresh.unit_view(uid)["quiz_context"] != view["quiz_context"]
+    assert source.read_text() == "learner" and fresh.load_progress()["attempts"] == old["attempts"]
+
+
+def test_installer_reset_respects_service_lock_and_empty_roots(tmp_path):
+    import subprocess
+    import sys
+
+    from smartrain.services.learn.reset import reset_after_install
+    from smartrain.services.learn.state_lock import StateLock
+
+    root = tmp_path / "Learn тест"
+    reset_after_install(root)
+    assert not root.exists()
+    w = LearningWorkspace(root)
+    w.reveal_hint("st_01_workspace", "operator")
+    command = [sys.executable, "-m", "smartrain.services.learn.reset", "--root", str(root), "--confirm"]
+    with StateLock(w.state_dir / "service.lock", timeout=0):
+        busy = subprocess.run(command, capture_output=True, timeout=30)
+        assert busy.returncode and b"TimeoutError" in busy.stderr
+    assert w.load_progress()["hints_used"]
+    subprocess.run(command, check=True, timeout=30)
+    assert not w.load_progress()["hints_used"]
+    assert len(list(w.state_dir.glob("progress-before-reset-*.json"))) == 1

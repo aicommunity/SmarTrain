@@ -43,6 +43,7 @@ namespace SmarTrain.Setup
         ComboBox cbPython;
         TextBox tbDir, tbUser;
         CheckBox chkAllUsers, chkDesktopMain, chkDesktopLearn, chkLaunch;
+        RadioButton resetProgress;
         RadioButton rbCpu, rbCuda;
         ProgressBar bar;
         Label stage;
@@ -515,7 +516,11 @@ namespace SmarTrain.Setup
                 tbUser.Text = chkAllUsers.Checked ? everyUser : InstallRecord.DefaultUserDir();
             };
             if (allUsers) { tbUser.Enabled = bUser.Enabled = false; tbUser.Text = everyUser; }
-            var menuText = Below(Para("В меню «Пуск» появятся ярлыки консоли, обучения, документации и удаления. Ярлыки рабочего стола выбираются отдельно.", 0, 0, Color.DimGray), chkDesktopLearn, 12);
+            var keepProgress = Below(Place(new RadioButton { Text = "Сохранить прогресс курса",
+                AutoSize = true, Checked = !s.Options.ResetProgress }, 0, 0), chkDesktopLearn, 14);
+            resetProgress = Below(Place(new RadioButton { Text = "Сбросить прогресс курса после установки",
+                AutoSize = true, Checked = s.Options.ResetProgress }, 0, 0), keepProgress, 4);
+            var menuText = Below(Para("В меню «Пуск» появятся ярлыки консоли, обучения, документации и удаления. Ярлыки рабочего стола выбираются отдельно.", 0, 0, Color.DimGray), resetProgress, 12);
             if (s.Report.Existing != null)
                 Below(Para("Найдена версия " + s.Report.Existing.Version + ". Она будет заменена, только если оставить ту же папку программы; ваши работы останутся.",
                      0, 0, Color.DarkGreen), menuText, 8);
@@ -555,6 +560,7 @@ namespace SmarTrain.Setup
                 ComputeProfile = rbCuda.Checked ? "cuda" : "cpu",
                 DesktopMain = chkDesktopMain.Checked,
                 DesktopLearn = chkDesktopLearn.Checked,
+                ResetProgress = resetProgress.Checked,
                 ArpKeyName = s.Options.ArpKeyName,
                 VsCode = s.Options.VsCode ? s.Report.VsCode : null,
                 StartMenuOverride = s.Options.StartMenu,
@@ -567,6 +573,17 @@ namespace SmarTrain.Setup
                 MessageBox.Show(this, actionError, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
+            if (plan.ResetProgress)
+            {
+                string root = plan.LearnDir ?? Path.Combine(plan.UserDir ?? InstallRecord.DefaultUserDir(), "Learn");
+                if (MessageBox.Show(this, "После установки сбросить зачёты, ответы и подсказки во всех профилях курса в папке\n"
+                    + root + "?\n\nПроекты, попытки и результаты сохранятся. Прежний прогресс останется в резервной копии.",
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    return false;
+                // Keep the confirmed path even when elevation changes the account.
+                plan.ResetRoot = root;
+                s.Options.ResetRoot = root;
+            }
             // те же решения — в параметры (для повторного запуска с правами или полного установщика)
             s.Options.Mode = plan.OwnPython ? "own" : "existing";
             s.Options.Python = plan.Existing != null ? plan.Existing.Exe : null;
@@ -576,6 +593,7 @@ namespace SmarTrain.Setup
             s.Options.AllUsersSpecified = true;
             s.Options.DesktopMain = plan.DesktopMain;
             s.Options.DesktopLearn = plan.DesktopLearn;
+            s.Options.ResetProgress = plan.ResetProgress;
             s.Options.Compute = plan.ComputeProfile;
             return true;
         }
@@ -757,7 +775,8 @@ namespace SmarTrain.Setup
                + "• В меню «Пуск» доступны консоль, обучение и локальная документация.\n"
                + "• Пользовательские каталоги Workspace и Learn: " + user + "\n"
                + "• Выбранный профиль: " + (s.Installed == null ? s.Options.Compute : s.Installed.ComputeProfile).ToUpperInvariant() + ".\n"
-               + "• Удаление сохраняет Workspace и Learn.", 0);
+               + "• Удаление сохраняет Workspace и Learn."
+               + (plan == null || plan.ResetMessage == null ? "" : "\n• " + plan.ResetMessage), 0);
             chkLaunch = Below(Place(new CheckBox { Text = "Открыть учебный помощник", AutoSize = true, Checked = true }, 0, 0), done, 16);
             next.Text = "Готово";
             back.Enabled = false;
