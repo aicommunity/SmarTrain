@@ -95,7 +95,7 @@
   <text x="789" y="257" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">680</text>
   <rect x="812" y="228" width="46" height="46" fill="rgb(225,75,55)" stroke="#cbd5e1" stroke-width="1" />
   <text x="835" y="257" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">680</text>
-  <rect x="720" y="136" width="46" height="46" fill="none" stroke="#dc2626" stroke-width="4" />
+  <rect x="766" y="136" width="46" height="46" fill="none" stroke="#dc2626" stroke-width="4" />
   <text x="490" y="340" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle">В красной рамке: 30·(−1)+30·0+200·1 + … = 680 — сильный отклик: здесь край.</text>
   <text x="490" y="360.2" font-size="15" font-weight="400" fill="#0f172a" text-anchor="middle">Над однородной областью сумма близка к 0. Обучение само подбирает числа в фильтрах.</text>
 </svg>

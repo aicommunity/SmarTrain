@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 395" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Начало координат</title>
+  <desc id="desc">Ось X идёт вправо, ось Y вниз.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="720" height="395" rx="24" fill="#f8fafc"/>
+  <rect x="100" y="54" width="530" height="265" fill="#eef2ff" stroke="#94a3b8" stroke-width="2" />
+  <path d="M100 54L665 54" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <path d="M100 54L100 363" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="63" y="39" font-size="21" font-weight="700" fill="#0f172a" text-anchor="middle">(0, 0)</text>
+  <text x="675" y="36" font-size="22" font-weight="700" fill="#0f172a" text-anchor="middle">X</text>
+  <text x="73" y="368" font-size="22" font-weight="700" fill="#0f172a" text-anchor="middle">Y</text>
+  <text x="624" y="36" font-size="17" font-weight="400" fill="#0f172a" text-anchor="middle">200</text>
+  <text x="66" y="323" font-size="17" font-weight="400" fill="#0f172a" text-anchor="middle">100</text>
+  <rect x="206" y="107" width="106" height="106" fill="#ccfbf1" stroke="#047857" stroke-width="4" />
+  <text x="206" y="95" font-size="19" font-weight="600" fill="#0f172a" text-anchor="middle">(40, 20)</text>
+  <text x="315" y="240" font-size="19" font-weight="600" fill="#0f172a" text-anchor="middle">(80, 60)</text>
+  <text x="259" y="168" font-size="19" font-weight="700" fill="#0f172a" text-anchor="middle">(60, 40)</text>
+  <text x="481" y="154" font-size="18" font-weight="400" fill="#0f172a" text-anchor="middle">Центр рамки</text>
+  <text x="481" y="184" font-size="20" font-weight="700" fill="#0f172a" text-anchor="middle">X = 60, Y = 40</text>
+  <text x="364" y="366" font-size="20" font-weight="400" fill="#0f172a" text-anchor="middle">Размер кадра 200 × 100 пикселей</text>
+</svg>

@@ -376,6 +376,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderHints(unit); renderQuiz(quizEl, unit); renderRunPreview(unit); renderModelStatus(unit); renderAttempts(unit); renderStarterUpdate(unit);
     const quiz = unit.interaction === "quiz";
     document.querySelector(".results-card").classList.toggle("quiz-result-mode", quiz);
+    $("return-to-text").hidden = true;
     $("workbench").hidden = quiz;
     $("quiz-actions").hidden = !quiz;
     $("btn-run").hidden = quiz || unit.project.run.kind === "none";
@@ -753,6 +754,26 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     setInterval(heartbeat, 5000);
   }
 
+  mdEl.addEventListener("click", event => {
+    const button = event.target.closest("[data-lesson-action]");
+    if (!button) return;
+    const action = button.dataset.lessonAction;
+    let destination;
+    if (action === "editor") destination = editor;
+    else if (action === "check") destination = $("btn-check");
+    else if (action === "quiz") destination = quizEl.querySelector("input");
+    else {
+      showResultTab(action);
+      destination = $("tab-" + action);
+    }
+    if (!destination) return;
+    const back = $("return-to-text");
+    back.hidden = false;
+    back.onclick = () => {
+      button.focus({preventScroll:true}); button.scrollIntoView({block:"center"}); back.hidden = true;
+    };
+    destination.focus({preventScroll:true}); destination.scrollIntoView({block:"center"});
+  });
   $("btn-save").addEventListener("click", () => withActionLock(() => saveCode()).catch(showError));
   $("btn-retrain").addEventListener("click", () => startJob("run", null, null, true).catch(showError));
   $("btn-run").addEventListener("click", () => startJob("run").catch(showError));

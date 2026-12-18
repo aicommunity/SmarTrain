@@ -7,6 +7,7 @@
 // (::: details Title … :::) and glossary terms ([[id]] / [[id|text]]).
 
   const CALLOUTS = {
+    ACTION: { css: "tip", label: "Ваш ход" },
     NOTE: { css: "note", label: "Важно" },
     TIP: { css: "tip", label: "Совет" },
     WARNING: { css: "warning", label: "Внимание" },
@@ -224,15 +225,24 @@
       if (/^>/.test(line)) {
         const inner = [];
         while (index < lines.length && /^>/.test(lines[index])) inner.push(lines[index++].replace(/^>\s?/, ""));
-        const callout = (inner[0] || "").match(/^\[!(NOTE|TIP|WARNING|EXAMPLE|MISTAKE)\]\s*(.*)$/);
+        const callout = (inner[0] || "").match(/^\[!(ACTION|NOTE|TIP|WARNING|EXAMPLE|MISTAKE)\]\s*(.*)$/);
         if (callout) {
           const kind = CALLOUTS[callout[1]];
           const box = el("aside", `callout callout-${kind.css}`);
           box.setAttribute("role", "note");
           const title = el("p", "callout-title");
           title.append(el("span", "callout-label", kind.label));
+          const action = callout[1] === "ACTION" && callout[2].match(/^(editor|quiz|files|images|metrics|output|check) (.+)$/);
+          if (action) callout[2] = action[2];
           if (callout[2]) { title.append(document.createTextNode(" ")); appendInline(title, callout[2], ctx); }
-          box.append(title); parseBlocks(inner.slice(1), box, ctx); target.append(box);
+          box.append(title); parseBlocks(inner.slice(1), box, ctx);
+          if (action) {
+            const labels = { editor: "К редактору", quiz: "К вопросам", files: "К файлам", images: "К изображениям", metrics: "К метрикам", output: "К выводу", check: "К проверке" };
+            const button = el("button", "secondary", labels[action[1]]);
+            button.type = "button"; button.dataset.lessonAction = action[1];
+            box.append(button);
+          }
+          target.append(box);
         } else {
           const quote = el("blockquote"); parseBlocks(inner, quote, ctx); target.append(quote);
         }
@@ -248,7 +258,10 @@
       if (IMAGE_LINE.test(line)) {
         const images = [];
         while (index < lines.length && IMAGE_LINE.test(lines[index])) images.push(lines[index++].match(IMAGE_LINE));
-        if (images.length === 1) target.append(figure(images[0]));
+        if (images.length === 1) {
+          target.append(figure(images[0]));
+          if (images[0][2].endsWith("/convolution_filter.svg")) target.append(convolution());
+        }
         else { const gallery = el("div", "gallery"); images.forEach((image) => gallery.append(figure(image))); target.append(gallery); }
         continue;
       }
@@ -332,6 +345,58 @@
     node.append(tbody); wrap.append(node); wrap.tabIndex = 0;
     wrap.setAttribute("role", "region"); wrap.setAttribute("aria-label", `Таблица: ${header.join(", ")}`);
     return wrap;
+  }
+
+  function convolution() {
+    const box = el("section", "conv-widget");
+    box.setAttribute("aria-label", "Пошаговая свёртка");
+    const table = el("table"), body = el("tbody"), cells = [];
+    const controls = el("div", "actions"), output = el("p", "conv-result");
+    output.setAttribute("aria-live", "polite");
+    let step = 0;
+    for (let r = 0; r < 5; r++) {
+      const row = el("tr");
+      for (let c = 0; c < 5; c++) {
+        const cell = el("td", "", String(c < 3 ? 30 : 200));
+        cells.push(cell); row.append(cell);
+      }
+      body.append(row);
+    }
+    const result = el("div", "conv-grid"), grid = [];
+    for (let i=0; i<9; i++) {
+      const cell = el("span", "", "·");
+      grid.push(cell); result.append(cell);
+    }
+    function draw() {
+      const x = step % 3, y = Math.floor(step / 3);
+      cells.forEach((cell, i) => {
+        const dx = i % 5 - x, dy = Math.floor(i / 5) - y;
+        const active = dx >= 0 && dx < 3 && dy >= 0 && dy < 3;
+        cell.classList.toggle("conv-active", active);
+        const value = i % 5 < 3 ? 30 : 200;
+        cell.textContent = active ? value + "×" + (dx-1)*(dy===1 ? 2 : 1) : String(value);
+      });
+      grid.forEach((cell, i) => {
+        cell.classList.toggle("conv-active", i === step);
+        cell.textContent = i > step ? "·" : String(i % 3 === 0 ? 0 : 680);
+      });
+      output.textContent = "Шаг " + (step + 1) + " из 9. Строка " + (y + 1) + ", столбец " + (x + 1) +
+        (x === 0 ? ". Яркость одинаковая. Сумма 0 + 0 + 0 = 0." : ". Справа светлее. Сумма 170 + 340 + 170 = 680.");
+      prev.disabled = step === 0;
+      next.disabled = step === 8;
+    }
+    function control(text, target) {
+      const b = el("button", "secondary", text);
+      b.type = "button";
+      b.onclick = () => { step = target(); draw(); };
+      controls.append(b); return b;
+    }
+    const prev = control("Назад", () => step - 1), next = control("Следующий шаг", () => step + 1);
+    control("Сначала", () => 0);
+    table.append(body);
+    box.append(el("h4", "", "Перемещайте фильтр по изображению"), table, el("p", "", "Карта откликов"), result, output, controls);
+    draw();
+    return box;
   }
 
   function figure(match) {
