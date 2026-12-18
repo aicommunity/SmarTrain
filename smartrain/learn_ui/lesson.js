@@ -133,6 +133,39 @@
     tip.id = tipId; tip.setAttribute("role", "tooltip");
     tip.append(el("strong", "", entry.term), document.createTextNode(` — ${entry.definition}`));
     term.setAttribute("aria-describedby", tipId);
+    // Escape the clipping region of horizontally scrollable tables.
+    const native = typeof tip.showPopover === "function";
+    if (native) tip.popover = "manual";
+    let events;
+    function hide() {
+      if (!events) return;
+      events.abort();
+      events = null;
+      if (native && tip.matches(":popover-open")) tip.hidePopover();
+      tip.classList.remove("is-open");
+      if (!native) tip.remove();
+    }
+    function show() {
+      if (events) return;
+      events = new AbortController();
+      const { signal } = events;
+      if (native) tip.showPopover();
+      else document.body.append(tip);
+      tip.classList.add("is-open");
+      const r = term.getBoundingClientRect();
+      const left = Math.min(r.left, document.documentElement.clientWidth - tip.offsetWidth - 10);
+      tip.style.left = Math.max(10, left) + "px";
+      const top = r.bottom + tip.offsetHeight + 10 <= innerHeight ? r.bottom + 5 : r.top - tip.offsetHeight - 5;
+      tip.style.top = Math.max(5, top) + "px";
+      window.addEventListener("resize", hide, { signal });
+      window.addEventListener("scroll", e => { if (e.target !== tip) hide(); }, { signal, capture: true });
+      document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); }, { signal });
+    }
+    term.addEventListener("focus", show);
+    term.addEventListener("blur", hide);
+    term.addEventListener("mouseenter", show);
+    term.addEventListener("mouseleave", () => { if (!term.matches(":focus")) hide(); });
+    term.addEventListener("click", show);
     term.append(tip);
     return term;
   }
@@ -273,6 +306,10 @@
       const ch = row[i];
       if (ch === "`") inCode = !inCode;
       if (ch === "\\" && row[i + 1] === "|") { current += "|"; i += 1; continue; }
+      if (!inCode && row.startsWith("[[", i)) {
+        const end = row.indexOf("]]", i + 2);
+        if (end > i) { current += row.slice(i, end + 2).replace("\\|", "|"); i = end + 1; continue; }
+      }
       if (ch === "|" && !inCode) { cells.push(current.trim()); current = ""; continue; }
       current += ch;
     }

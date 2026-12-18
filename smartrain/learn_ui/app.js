@@ -61,7 +61,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       return "";
     },
     onChange: updateDirty,
-    onSave: () => withActionLock(() => saveCode()).catch(showError),
+    onSave: () => isDirty() ? withActionLock(() => saveCode()).catch(showError) : setSaveState("Изменений нет"),
     onRun: (target) => startJob(target).catch(showError),
     getRunAction: () => $("btn-run").hidden ? "check" : "run",
     isBusy: isJobBusy,
@@ -405,12 +405,15 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
 
   async function saveCode({ allowConflict = false } = {}) {
     if (!currentId || !codeMeta.editable || !isDirty()) return true;
+    const meta = codeMeta, content = editor.value, unit = currentId, file = currentPath;
+    const matches = () => currentId === unit && currentPath === file && codeMeta === meta;
     setSaveState("Сохранение…");
     try {
       const saved = await api("/api/code/save", { method: "POST", body: JSON.stringify({
-        id: currentId, track: activeTrack, path: currentPath, content: editor.value, expected_sha256: codeMeta.sha256,
+        id: currentId, track: activeTrack, path: currentPath, content, expected_sha256: meta.sha256,
       }) });
-      codeMeta = Object.assign({}, codeMeta, saved); editorController.acceptCurrent();
+      if (!matches()) return false;
+      codeMeta = Object.assign({}, meta, saved); editorController.acceptCurrent(content);
       $("conflict-panel").hidden = true; currentConflict = null; updateDirty();
       try {
         currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
@@ -420,6 +423,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       } catch (_) { /* The save is committed; status refresh can happen on the next action. */ }
       return true;
     } catch (error) {
+      if (!matches()) return false;
       if (error.status === 409) {
         currentConflict = error.data; $("conflict-panel").hidden = false;
         $("conflict-message").textContent = `На диске сохранена другая версия файла «${error.data.path}». Черновик в редакторе оставлен без изменений.`;
