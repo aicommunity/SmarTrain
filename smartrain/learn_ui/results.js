@@ -315,7 +315,10 @@ export function createResultFiles({ token, api }) {
       if (signal.aborted || !raw) return;
       const rows = predictionRows(JSON.parse(raw));
       if (!rows.length) return;
-      let index = 0;
+      // Start on a visible threshold effect, keeping the frame numbers and order intact.
+      const change = rows.findIndex(row => row.length === 3 && row[1].box_count > row[0].box_count);
+      const detected = rows.findIndex(row => row.some(item => item.key === "selected" && item.box_count > 0));
+      let index = change >= 0 ? change : Math.max(0, detected);
       const box = make("section", "prediction-view"), controls = make("div", "actions");
       const prev = make("button", "secondary", "Предыдущий кадр"), next = make("button", "secondary", "Следующий кадр");
       const summary = make("p", "muted"), pair = make("div", "prediction-pair");

@@ -380,7 +380,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("workbench").hidden = quiz;
     $("quiz-actions").hidden = !quiz;
     $("btn-run").hidden = quiz || unit.project.run.kind === "none";
-    $("btn-retrain").hidden = !unit.models?.length || Boolean(unit.selected_checkpoint);
+    $("btn-retrain").hidden = !unit.models?.length || quiz || unit.id === "st_04_train_cli" || Boolean(unit.selected_checkpoint);
     $("btn-check").textContent = "Проверить задание";
     $("btn-hint").hidden = quiz && !unit.hints_total;
     $("first-step").textContent = unit.first_step || "";

@@ -8,9 +8,9 @@ from pathlib import Path
 from smartrain.core.training.course_reference_model import reference_model_path
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
-from smartrain.services.learn.training_cache import train_or_reuse
 from smartrain.services.learn.exercise_support import detection_summary
 from smartrain.services.learn.lesson_inputs import selected_checkpoint
+from smartrain.services.learn.training_cache import train_or_reuse
 
 parser = argparse.ArgumentParser()
 # learn-edit:imgsz ИЗМЕНИТЬ: размер изображения для оценки можно сравнить с размером обучения.

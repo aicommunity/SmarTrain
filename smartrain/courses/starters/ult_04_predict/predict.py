@@ -8,8 +8,8 @@ from pathlib import Path
 from smartrain.core.training.course_reference_model import reference_model_path
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
-from smartrain.services.learn.training_cache import train_or_reuse
 from smartrain.services.learn.lesson_inputs import selected_checkpoint
+from smartrain.services.learn.training_cache import train_or_reuse
 
 parser = argparse.ArgumentParser()
 # learn-edit:conf ИЗМЕНИТЬ: порог для второго прогона; baseline всегда остаётся равным 0.25.
@@ -58,7 +58,8 @@ def predict_at(selected_model, confidence: float, name: str) -> dict:
         source=str(source), conf=confidence, imgsz=64, device=device,
         batch=1, iou=0.7, max_det=300, agnostic_nms=False, half=False,
         project=str(root / "runs" / "detect"), name=name, exist_ok=True,
-        save=True, verbose=False,
+        # На маленьких кадрах подписи закрыли бы объекты. Числа по классам есть под кадром.
+        save=True, line_width=1, show_labels=False, verbose=False,
     )
     per_frame = []
     for result in results:

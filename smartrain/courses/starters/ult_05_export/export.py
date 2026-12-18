@@ -8,8 +8,8 @@ from pathlib import Path
 
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
-from smartrain.services.learn.training_cache import train_or_reuse
 from smartrain.services.learn.lesson_inputs import selected_checkpoint
+from smartrain.services.learn.training_cache import train_or_reuse
 
 parser = argparse.ArgumentParser()
 # learn-edit:imgsz ИЗМЕНИТЬ: задайте размер входного изображения для экспортируемой модели.

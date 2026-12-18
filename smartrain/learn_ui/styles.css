@@ -244,7 +244,7 @@ main:focus{outline:none}
 .result-pane[hidden]{display:none}
 .log-summary{display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0}
 .log-summary[hidden]{display:none}
-.chip{display:inline-flex;align-items:center;gap:.3rem;padding:.2rem .55rem;border-radius:99px;font-size:.8rem;font-weight:650;background:var(--panel-mute);color:var(--ink-soft)}
+.chip{display:inline-flex;max-width:100%;min-width:0;overflow-wrap:anywhere;white-space:normal;align-items:center;gap:.3rem;padding:.2rem .55rem;border-radius:99px;font-size:.8rem;font-weight:650;background:var(--panel-mute);color:var(--ink-soft)}
 .chip.ok{background:var(--ok-bg);color:var(--ok-ink)}.chip.bad{background:var(--bad-bg);color:var(--bad-ink)}.chip.warn{background:var(--warn-bg);color:var(--warn-ink)}
 .log-filter{display:inline-flex;gap:.35rem;align-items:center;color:var(--muted);font-size:.82rem}
 .log{min-height:100px;max-height:400px;margin:.4rem 0;padding:.8rem;overflow:auto;border-radius:.45rem;color:var(--log-ink);background:var(--log-bg);white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 Consolas,monospace}
@@ -463,3 +463,5 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 .conv-active{background:var(--mark-bg);color:var(--mark-ink);outline:1px solid var(--mark-line);font-weight:700}
 .conv-result{min-height:3em}
 @media(max-width:480px){.conv-widget{padding:.4rem}}
+.checkpoint-choice { min-width: 0; overflow-wrap: anywhere; }
+.checkpoint-choice select { display: block; width: 100%; max-width: 100%; min-width: 0; padding: .5rem; margin-block: .5rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; }
