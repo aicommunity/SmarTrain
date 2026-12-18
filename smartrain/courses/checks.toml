@@ -41,14 +41,14 @@ id = "ml_02_vision_tasks_practice"
 version = 2
 kind = "quiz"
 success = "Классификация, детекция и сегментация различены."
-editorial_version = 2
+editorial_version = 3
 questions = [
   { id = "whole_image", prompt = "На снимке каждой детали нужна одна общая метка «годно» или «брак»; положение дефекта не требуется. Что выбрать?", options = [{ id = "d", text = "Экземплярная сегментация", why = "Разделение каждого экземпляра не требуется.", hint = "Какова минимальная единица, к которой относится метка?" }, { id = "c", text = "Семантическая сегментация", why = "Пиксельная маска здесь избыточна.", hint = "Какова минимальная единица, к которой относится метка?" }, { id = "a", text = "Классификация" }, { id = "b", text = "Детекция", why = "Рамки нужны только если требуется положение объекта.", hint = "Какова минимальная единица, к которой относится метка?" }], correct = "a", explanation = "Классификация выдаёт метку для изображения целиком, когда локализация не нужна.", stimulus_id = "vision_tasks" },
   { id = "boxes", prompt = "На конвейере нужно посчитать коробки и показать положение каждой рамкой. Какой результат достаточен?", options = [{ id = "a", text = "Классификация", why = "Одна метка снимка не считает отдельные коробки.", hint = "Какие сведения нужны для каждой коробки отдельно?" }, { id = "b", text = "Детекция" }, { id = "d", text = "Экземплярная сегментация", why = "Различать маску каждой коробки не нужно.", hint = "Какие сведения нужны для каждой коробки отдельно?" }, { id = "c", text = "Семантическая сегментация", why = "Контур по пикселям точнее требуемого результата.", hint = "Какие сведения нужны для каждой коробки отдельно?" }], correct = "b", explanation = "Детекция возвращает класс и рамку каждого объекта.", stimulus_id = "vision_tasks" },
   { id = "pixel_mask", prompt = "Какой тип разметки достаточен для оценки общей доли поверхности с коррозией без разделения пятен?", options = [{ id = "c", text = "Семантическая сегментация" }, { id = "d", text = "Экземплярная сегментация", why = "Разделение отдельных пятен не нужно, если требуется только суммарная площадь.", hint = "Нужно ли отличать одно пятно от другого?" }, { id = "a", text = "Классификация", why = "Метка кадра не показывает долю поверхности.", hint = "Нужно ли отличать одно пятно от другого?" }, { id = "b", text = "Детекция", why = "Рамка включает фон и не задаёт точную площадь.", hint = "Нужно ли отличать одно пятно от другого?" }], correct = "c", explanation = "Семантическая маска помечает каждый пиксель как коррозию или фон и подходит для площади.", stimulus_id = "vision_tasks" },
   { id = "instance_seg", prompt = "На кадре несколько соприкасающихся пятен коррозии; нужно посчитать каждое и измерить площадь каждого отдельно. Что выбрать?", options = [{ id = "b", text = "Детекция", why = "Рамки неточно передают контуры соприкасающихся пятен.", hint = "Что должно произойти на границе соприкасающихся пятен?" }, { id = "a", text = "Классификация", why = "Общая метка не разделяет пятна.", hint = "Что должно произойти на границе соприкасающихся пятен?" }, { id = "c", text = "Семантическая сегментация", why = "Семантическая маска объединяет пиксели класса и не разделяет экземпляры.", hint = "Что должно произойти на границе соприкасающихся пятен?" }, { id = "d", text = "Экземплярная сегментация" }], correct = "d", explanation = "Экземплярная сегментация даёт отдельную пиксельную маску каждого найденного пятна.", stimulus_id = "mask_types" },
   { id = "contours", prompt = "Требование изменилось с «найти участок» на «вернуть его точную границу по пикселям». В старом наборе есть только рамки. Как поступить?", options = [{ id = "a", text = "Добавить метку наличия дефекта на снимок.", why = "Классификация сама не восстановит контур.", hint = "Сравните информацию внутри прямоугольника и вдоль границы объекта." }, { id = "d", text = "Обучить модель масок на прежних рамках.", why = "Модель масок всё равно требует пиксельной разметки.", hint = "Сравните информацию внутри прямоугольника и вдоль границы объекта." }, { id = "c", text = "Разметить границы дефектов масками." }, { id = "b", text = "Расширить прямоугольники вокруг дефектов.", why = "Расширение рамки не даст точную границу.", hint = "Сравните информацию внутри прямоугольника и вдоль границы объекта." }], correct = "c", explanation = "Рамки не содержат сведений о точной форме: нужны маски и соответствующая разметка.", stimulus_id = "mask_types" },
-  { id = "association", prompt = "Детектор находит каски и жилеты. Что ещё потребуется, чтобы выявить конкретного рабочего без каски?", options = [{ id = "d", text = "Определить владельца по маске жилета.", why = "Маска описывает пиксели, но не идентичность или связь с человеком.", hint = "Что известно о принадлежности найденных предметов?" }, { id = "a", text = "Выбрать каску с наименьшей оценкой.", why = "Уверенность не связывает экипировку с человеком.", hint = "Что известно о принадлежности найденных предметов?" }, { id = "b", text = "Взять рамку у самого края кадра.", why = "Положение в кадре не определяет владельца.", hint = "Что известно о принадлежности найденных предметов?" }, { id = "c", text = "Сопоставить предметы с людьми." }], correct = "c", explanation = "Детекция экипировки не устанавливает, кому принадлежат предметы. Для индивидуального вывода нужны люди и правило сопоставления.", stimulus_id = "vision_tasks" },
+  { id = "association", prompt = "Как отметить на кадре человека, у которого в области головы не найдена каска? Фамилия не нужна.", options = [{ id = "d", text = "Прочитать фамилии на жилетах рабочих.", why = "Фамилия может установить личность, но не показывает положение каски.", hint = "Что известно о принадлежности найденных предметов?" }, { id = "a", text = "Сравнить число касок с числом жилетов.", why = "Запасная каска на столе тоже попадёт в подсчёт.", hint = "Что известно о принадлежности найденных предметов?" }, { id = "b", text = "Связать каску с ближайшим жилетом.", why = "Рядом может стоять другой человек. Геометрия жилета не задаёт точную область головы.", hint = "Что известно о принадлежности найденных предметов?" }, { id = "c", text = "Найти людей и сопоставить каски с головами." }], correct = "c", explanation = "Детекция экипировки не устанавливает, кому принадлежат предметы. Для индивидуального вывода нужны люди и правило сопоставления.", stimulus_id = "vision_tasks" },
 ]
 stimuli = [
     {id = "vision_tasks", image = "illustrations/scene_three_tasks.svg", alt = "Один и тот же синий круг показан для классификации, детекции и сегментации.", table = {caption = "Какой ответ требуется от системы", columns = ["Требование", "Достаточный результат", "Ограничение"], rows = [["Класс всего кадра", "классификация", "нет положения объектов"], ["Положение каждого объекта", "класс и рамка", "рамка не задаёт точный контур"], ["Пиксельный контур", "маска", "нужна соответствующая разметка"]]}},
@@ -79,9 +79,9 @@ id = "ult_01_dataset_self"
 version = 2
 kind = "quiz"
 success = "Самопроверка: структура и разметка YOLO."
-editorial_version = 2
+editorial_version = 3
 questions = [
-  { id = "label_line", prompt = "Кадр 200 × 100 пикселей (ширина × высота), рамка жилета x1=40, y1=20, x2=80, y2=60, в names: [helmet, vest]. Какая строка разметки верна?", options = [{ id = "c", text = "1 0.3 0.4 0.2 0.4" }, { id = "b", text = "2 0.3 0.4 0.2 0.4", why = "ID начинаются с нуля: vest — второй в списке, значит 1.", hint = "С какого номера начинается список классов?" }, { id = "d", text = "1 0.2 0.2 0.4 0.6", why = "Здесь записаны левый верхний угол и правый нижний в долях, а нужны центр и размеры.", hint = "Сначала найдите центр и размеры рамки. Для каждой оси проверьте делитель и начало нумерации классов." }, { id = "a", text = "1 40 20 80 60", why = "Это пиксельные углы рамки, а YOLO ожидает центр и размеры в долях кадра.", hint = "Какие единицы принимает разметка YOLO?" }], correct = "c", explanation = "Центр X = (40 + 80) / 2 / 200 = 0.3; центр Y = (20 + 60) / 2 / 100 = 0.4; ширина = 40 / 200 = 0.2; высота = 40 / 100 = 0.4; vest имеет ID 1." },
+  { id = "label_line", prompt = "В names указаны [helmet, vest]. На кадре 200 × 100 пикселей рамка жилета идёт от (40, 20) до (80, 60). Какая строка верно задаёт и ID класса, и геометрию?", options = [{ id = "c", text = "1 0.3 0.4 0.2 0.4" }, { id = "b", text = "2 0.3 0.4 0.2 0.4", why = "ID начинаются с нуля: vest — второй в списке, значит 1.", hint = "С какого номера начинается список классов?" }, { id = "d", text = "1 0.2 0.2 0.4 0.6", why = "Здесь записаны левый верхний угол и правый нижний в долях, а нужны центр и размеры.", hint = "Сначала найдите центр и размеры рамки. Для каждой оси проверьте делитель и начало нумерации классов." }, { id = "a", text = "1 40 20 80 60", why = "Это пиксельные углы рамки, а YOLO ожидает центр и размеры в долях кадра.", hint = "Какие единицы принимает разметка YOLO?" }], correct = "c", explanation = "Центр X = (40 + 80) / 2 / 200 = 0.3; центр Y = (20 + 60) / 2 / 100 = 0.4; ширина = 40 / 200 = 0.2; высота = 40 / 100 = 0.4; vest имеет ID 1." },
   { id = "split_path", prompt = "В учебном наборе path: . и train: train. Как явно указать путь к изображениям внутри train?", options = [{ id = "b", text = "Указать в train путь train/images." }, { id = "c", text = "Добавить поле labels: train/labels.", why = "Метки Ultralytics находит сам, заменяя images на labels в пути.", hint = "Сопоставьте значение train с деревом каталогов учебного проекта." }, { id = "a", text = "Задать абсолютный путь в path.", why = "Относительный path допустим: точка означает папку с data.yaml.", hint = "Сопоставьте значение train с деревом каталогов учебного проекта." }, { id = "d", text = "Переименовать train в training.", why = "Название ключа верное.", hint = "Сопоставьте значение train с деревом каталогов учебного проекта." }], correct = "b", explanation = "Ключи split указывают на каталоги изображений относительно path, например train/images." },
   { id = "names_order", prompt = "В names поменяли местами helmet и vest, а файлы разметки не трогали. Что произойдёт?", options = [{ id = "d", text = "Загрузчик перенумерует строки разметки.", why = "Перенумерацию выполняют инструменты вроде smartrain merge, но не загрузчик Ultralytics.", hint = "Проверьте, как интерпретируется первая цифра строки разметки." }, { id = "a", text = "Каски и жилеты поменяются метками." }, { id = "c", text = "Загрузчик отклонит несогласованные имена.", why = "Формально набор корректен — поэтому такая ошибка опасна: она молчаливая.", hint = "Проверьте, как интерпретируется первая цифра строки разметки." }, { id = "b", text = "Метки сохранятся благодаря именам.", why = "В файлах разметки записаны номера, а не названия.", hint = "Проверьте, как интерпретируется первая цифра строки разметки." }], correct = "a", explanation = "ID в разметке остались прежними, а их смысл поменялся: каски станут называться жилетами и наоборот." },
   { id = "pixels_back", prompt = "Кадр 128 × 128, строка разметки «0 0.5 0.25 0.125 0.25». Где рамка в пикселях (x1, y1, x2, y2)?", options = [{ id = "b", text = "(0.5, 0.25, 0.125, 0.25)", why = "Это нормированные значения; в пиксели их переводят умножением на размеры кадра.", hint = "Перейдите от долей кадра к пикселям и от центра к углам." }, { id = "d", text = "(16, 56, 48, 72)", why = "Перепутаны оси: x относится к ширине, y — к высоте.", hint = "Перейдите от долей кадра к пикселям и от центра к углам." }, { id = "a", text = "(64, 32, 80, 64)", why = "Это центр, взятый за левый верхний угол: из центра нужно вычесть половину ширины и высоты.", hint = "Перейдите от долей кадра к пикселям и от центра к углам." }, { id = "c", text = "(56, 16, 72, 48)" }], correct = "c", explanation = "Центр (0.5·128, 0.25·128) = (64, 32), ширина 0.125·128 = 16, высота 0.25·128 = 32; x1 = 64 − 8 = 56, y1 = 32 − 16 = 16, x2 = 72, y2 = 48." },
@@ -277,7 +277,7 @@ success = "Строка разметки жилета рассчитана ве�
 
 [[checks]]
 id = "ult_02_train_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -293,7 +293,7 @@ success = "Обучение завершено, best.pt найден."
 
 [[checks]]
 id = "ult_02_train_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -309,7 +309,7 @@ success = "Повторное обучение с другим imgsz прошл�
 
 [[checks]]
 id = "ult_03_val_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
@@ -328,7 +328,7 @@ success = "Валидация сформировала четыре конечн
 
 [[checks]]
 id = "ult_03_val_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
@@ -347,7 +347,7 @@ success = "Валидация с изменённым imgsz сформирова
 
 [[checks]]
 id = "ult_04_predict_practice"
-version = 5
+version = 6
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
@@ -360,7 +360,7 @@ success = "Три predict-прогона на общих test-кадрах со�
 
 [[checks]]
 id = "ult_04_predict_transfer"
-version = 5
+version = 6
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
@@ -373,7 +373,7 @@ success = "Predict с изменённым conf сравнил ученичес�
 
 [[checks]]
 id = "ult_05_export_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
@@ -387,7 +387,7 @@ success = "Статический ONNX создан и численно свер
 
 [[checks]]
 id = "ult_05_export_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
@@ -469,7 +469,7 @@ success = "Набор пересобран только с классом vest; 
 
 [[checks]]
 id = "st_04_train_cli_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
@@ -485,7 +485,7 @@ success = "CLI train создал metadata."
 
 [[checks]]
 id = "st_04_train_cli_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
@@ -501,7 +501,7 @@ success = "CLI обучение завершилось и сохранило met
 
 [[checks]]
 id = "st_05_analyze_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
@@ -514,7 +514,7 @@ success = "analyze создал артефакты."
 
 [[checks]]
 id = "st_05_analyze_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
@@ -527,7 +527,7 @@ success = "Analyze сформировал таблицу результатов.
 
 [[checks]]
 id = "st_06_test_registry_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
@@ -544,7 +544,7 @@ success = "test/registry шаг выполнен."
 
 [[checks]]
 id = "st_06_test_registry_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
@@ -586,7 +586,7 @@ success = "oversample увеличил число примеров vest в train
 
 [[checks]]
 id = "lab_02_knobs_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -594,7 +594,7 @@ expect_files = ["runs/detect/knob_a/weights/best.pt", "runs/detect/knob_b/weight
 conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_a/weights/best.pt" },
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_b/weights/best.pt" },
-  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 96], report = "runs/detect/knob_comparison.json", expected_epochs_by_profile = { cpu = 1, cuda = 20 }, expected_batch = 1 },
+  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 96], report = "runs/detect/knob_comparison.json", expected_epochs_by_profile = { cpu = 1, cpu_train = 3, cuda = 20 }, expected_batch = 1 },
   { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_glob = "runs/detect/knob_*/args.yaml", minimum_args_files = 2 },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_a imgsz=64 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 первого запуска." },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_b imgsz=96 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 второго запуска." },
@@ -603,7 +603,7 @@ success = "Новые прогоны 64/96 созданы; параметры, C
 
 [[checks]]
 id = "lab_02_knobs_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -612,7 +612,7 @@ expect_files = ["runs/detect/knob_a/weights/best.pt", "runs/detect/knob_b/weight
 conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_a/weights/best.pt" },
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_b/weights/best.pt" },
-  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 128], report = "runs/detect/knob_comparison.json", expected_epochs_by_profile = { cpu = 1, cuda = 20 }, expected_batch = 1 },
+  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 128], report = "runs/detect/knob_comparison.json", expected_epochs_by_profile = { cpu = 1, cpu_train = 3, cuda = 20 }, expected_batch = 1 },
   { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_glob = "runs/detect/knob_*/args.yaml", minimum_args_files = 2 },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_a imgsz=64 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 первого запуска." },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_b imgsz=128 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 второго запуска." },
@@ -621,7 +621,7 @@ success = "Новые прогоны 64/128 созданы; прочие усл�
 
 [[checks]]
 id = "project_capstone_review"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "train_capstone.py"
 timeout_sec = 900

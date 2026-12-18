@@ -11,12 +11,12 @@ import yaml
 from smartrain.core.runtime.workspace_paths import deploy_workspace
 from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
 from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
-from smartrain.services.learn.execution_profile import configure_learn_execution
+from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
 from smartrain.services.learn.training_inputs import matches_run, prepare_dataset, remember_run
 
 IMAGE_SIZES = (64, 96)
-# При 12 кадрах один большой батч завершит эпоху на первом шаге разогрева с нулевым lr.
-CPU_BATCH = 2
+# Два размера входа сравниваем с одинаковым числом кадров в батче.
+CPU_BATCH = 4
 
 
 def run_st(root: Path, argv: list[str]) -> None:
@@ -96,7 +96,7 @@ def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int
 
 root = Path(__file__).resolve().parent
 # Для анализа нужны два сравнимых run: меняется только размер изображения.
-execution = configure_learn_execution()
+execution = configure_learn_execution(training=True)
 os.environ["SMART_TRAIN_WORKSPACE"] = str(root)
 deploy_workspace(str(root))
 dataset_id = prepare_dataset(seed_demo_into_workspace(root, force=False, dataset_name="learn_demo"))
@@ -110,14 +110,15 @@ expected_epochs = int(execution["epochs"])
 runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device, dataset_id)
 # Повторно используем валидные запуски; недостающие варианты реально обучаем через CLI.
 for image_size in IMAGE_SIZES:
-    if image_size in runs_by_imgsz:
+    if image_size in runs_by_imgsz and os.environ.get("SMART_TRAIN_FORCE_RETRAIN") != "1":
+        print(f"LEARN_REUSE_RUN={runs_by_imgsz[image_size].name} imgsz={image_size}", flush=True)
         continue
     if os.environ.get("SMART_TRAIN_LEARN_CHECK") == "1":
         raise ValueError("analysis_runs_incompatible — повторно нажмите «Запустить» для подготовки пары 64/96")
     previous = {p.parent for p in (root / "runs").rglob("training_metadata.json")}
     print(f"ANALYZE_PREPARE_RUN=imgsz_{image_size} profile={execution['id']} train_images={execution['train_images']} device={device} epochs={expected_epochs}", flush=True)
     run_st(root, [
-        "train", "--data", "learn_demo", "--model", "yolo11n.pt",
+        "train", "--data", "learn_demo", "--model", starting_weights(execution),
         *(["--batch", str(CPU_BATCH)] if device == "cpu" else []),
         "--img-size", str(image_size), "--epochs", str(expected_epochs), "--device", device, "-y",
     ])

@@ -612,7 +612,8 @@ class LearningService:
                                                         body.get("track") or service.workspace.load_progress()["track"],
                                                         task_id=body.get("task_id"), device=body.get("device"),
                                                         answers=body.get("answers"), demo_id=body.get("demo_id"),
-                                                        model_name=body.get("model_name"))
+                                                        model_name=body.get("model_name"),
+                                                        force_retrain=body.get("force_retrain", False))
                             self._json(202, result)
                         except LearningError as exc:
                             self._json(exc.status, {"code": exc.code, "error": str(exc)})

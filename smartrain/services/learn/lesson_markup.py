@@ -24,13 +24,14 @@ else:  # pragma: no cover - Python 3.10
 
 # "\|" is accepted so a term can sit inside a GFM table cell: [[id\|text]].
 GLOSSARY_RE = re.compile(r"\[\[([a-z0-9_]+)(?:\\?\|([^\]]+))?\]\]")
-CALLOUT_RE = re.compile(r"^>\s*\[!(NOTE|TIP|WARNING|EXAMPLE|MISTAKE)\]\s*(.*)$")
+CALLOUT_RE = re.compile(r"^>\s*\[!(ACTION|NOTE|TIP|WARNING|EXAMPLE|MISTAKE)\]\s*(.*)$")
 DETAILS_OPEN_RE = re.compile(r"^:::\s*details\s+(.+?)\s*$")
 DETAILS_CLOSE_RE = re.compile(r"^:::\s*$")
 IMAGE_LINE_RE = re.compile(r"^!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)\s*$")
 
 CALLOUT_LABELS = {
     "NOTE": "Важно",
+    "ACTION": "Ваш ход",
     "TIP": "Совет",
     "WARNING": "Внимание",
     "EXAMPLE": "Пример",
@@ -103,6 +104,8 @@ def to_standard_markdown(markdown: str, glossary: Mapping[str, Mapping[str, Any]
         if callout:
             kind, title = callout.groups()
             label = CALLOUT_LABELS[kind]
+            if kind == "ACTION":
+                title = title.partition(" ")[2]
             heading = _glossary_inline(f"**{label}.** {title}".rstrip(), glossary)
             out.append(f"> {heading}")
             index += 1

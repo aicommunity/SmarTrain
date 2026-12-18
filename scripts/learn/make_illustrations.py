@@ -277,11 +277,31 @@ def convolution_filter() -> None:
     svg.text(420, 220, "×", size=40, weight=700, fill=LINE)
     grid(470, 136, kernel, "Фильтр «вертикальный край»", color="#5b21b6")
     svg.arrow(620, 205, 690, 205)
-    grid(720, 136, out, "Карта признаков", shade="heat", highlight=(0, 0, 1))
+    grid(720, 136, out, "Карта признаков", shade="heat", highlight=(0, 1, 1))
     svg.lines(490, 340, ["В красной рамке: 30·(−1)+30·0+200·1 + … = 680 — сильный отклик: здесь край.",
                          "Над однородной областью сумма близка к 0. Обучение само подбирает числа в фильтрах."],
               size=15, fill=INK)
     save("convolution_filter.svg", svg)
+
+
+def image_axes() -> None:
+    svg = Svg(720, 395, "Начало координат", "Ось X идёт вправо, ось Y вниз.")
+    svg.rect(100, 54, 530, 265, fill="#eef2ff", stroke="#94a3b8")
+    svg.arrow(100, 54, 665, 54)
+    svg.arrow(100, 54, 100, 363)
+    svg.text(63, 39, "(0, 0)", size=21, weight=700)
+    svg.text(675, 36, "X", size=22, weight=700)
+    svg.text(73, 368, "Y", size=22, weight=700)
+    svg.text(624, 36, "200", size=17)
+    svg.text(66, 323, "100", size=17)
+    svg.rect(206, 107, 106, 106, stroke="#047857", sw=4, fill="#ccfbf1")
+    svg.text(206, 95, "(40, 20)", size=19, weight=600)
+    svg.text(315, 240, "(80, 60)", size=19, weight=600)
+    svg.text(259, 168, "(60, 40)", size=19, weight=700)
+    svg.text(481, 154, "Центр рамки", size=18)
+    svg.text(481, 184, "X = 60, Y = 40", size=20, weight=700)
+    svg.text(364, 366, "Размер кадра 200 × 100 пикселей", size=20)
+    save("image_axes.svg", svg)
 
 
 def feature_hierarchy() -> None:
@@ -437,7 +457,7 @@ def data_splits() -> None:
 # ------------------------------------------------------------------ ml_02
 
 def _helmet_mask(svg: Svg, x1, y1, x2, y2, color):
-    cx, base = (x1 + x2) / 2, y2
+    base = y2
     rx, ry = (x2 - x1) / 2, (y2 - y1)
     svg.path(f"M{fmt(x1)} {fmt(base)}A{fmt(rx)} {fmt(ry)} 0 0 1 {fmt(x2)} {fmt(base)}Z", stroke="none",
              fill=color, opacity=0.6)
@@ -632,26 +652,25 @@ def transfer_learning() -> None:
 
 
 def training_log_anatomy() -> None:
-    svg = Svg(980, 440, "Как читать журнал обучения Ultralytics",
-              "Строка эпохи показывает потери и число объектов; строка валидации — precision, recall и mAP.")
-    svg.rect(30, 40, 920, 190, fill="#0f172a", rx=12)
-    log = ["      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size",
-           "        1/1         0G      2.874      4.412      1.836          9         64: 100%|██████████| 4/4",
-           "                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95)",
-           "                   all          4          6    0.00321      0.333    0.00811    0.00186"]
-    for row, value in enumerate(log):
-        svg.add(f'<text x="48" y="{80 + row * 38}" font-size="14" fill="#e2e8f0" font-family="{MONO}" '
-                f'xml:space="preserve">{esc(value)}</text>')
-    notes = [("box_loss", "ошибка положения рамок", 300), ("cls_loss", "ошибка классов", 395),
-             ("Instances", "объектов в батче", 590), ("P / R", "precision и recall на val", 640),
-             ("mAP50", "главная метрика детекции", 760)]
-    for index, (name, note, x) in enumerate(notes):
-        y = 270 + (index % 2) * 66
-        svg.line(x, 232, x, y - 22, stroke="#94a3b8", dash="3 3")
-        svg.text(x, y, name, size=15, weight=700, fill="#1e3a8a", family=MONO)
-        svg.text(x, y + 20, note, size=13, fill=MUTED)
-    svg.text(490, 420, "Числа на крошечном демо-наборе за 1 эпоху почти нулевые — это нормально: важно увидеть, где что лежит.",
-             size=14, fill=INK, weight=600)
+    svg = Svg(920, 396, "Как читать журнал обучения",
+              "Пример двух частей журнала. Обучение и валидация используют разные данные.")
+    for y, title, names, values, meanings in [
+        (38, "1. Обучение на train · пример эпохи",
+         ["Epoch", "box_loss", "cls_loss", "dfl_loss", "Size"],
+         ["3/3", "2.38", "2.06", "0.83", "64"],
+         ["номер эпохи", "геометрия", "классы", "границы", "вход, px"]),
+        (222, "2. Проверка на val · отдельный набор",
+         ["Images", "P", "R", "mAP50", "mAP50-95"],
+         ["12", "0.91", "0.30", "0.37", "0.20"],
+         ["кадров", "точность", "полнота", "IoU 0.50", "IoU 0.50…0.95"]),
+    ]:
+        svg.text(460, y, title, size=21, weight=700)
+        svg.rect(10, y + 18, 900, 120, fill="#0f172a", rx=10)
+        for i, (name, value, meaning) in enumerate(zip(names, values, meanings)):
+            x = 100 + i * 180
+            svg.text(x, y + 52, name, size=19, weight=700, fill="#a5f3fc")
+            svg.text(x, y + 86, value, size=22, weight=600, fill="#ffffff")
+            svg.text(x, y + 118, meaning, size=17, fill="#cbd5e1")
     save("training_log_anatomy.svg", svg)
 
 
@@ -832,10 +851,10 @@ def nms_before_after() -> None:
         svg.image(x, 60, size, size, scene_png(index))
         svg.rect(x, 60, size, size, stroke="#cbd5e1")
         for cls, box, conf in items:
-            draw_box(svg, *place(box, x, 60, size), CLASS_COLORS[cls], f"{conf:.2f}", dashed=column == 0, sw=2)
+            svg.rect(*place(box, x, 60, size), stroke=CLASS_COLORS[cls], sw=2)
         svg.text(x + size / 2, 390, f"рамок: {len(items)}", size=16, weight=700, fill=MUTED)
     svg.arrow(390, 210, 590, 210)
-    svg.lines(490, 170, ["сортируем по conf;", "гасим рамки того же", "класса с IoU ≥ 0.5"], size=13, fill=MUTED)
+    svg.lines(490, 135, ["Сортируем по conf.", "Убираем дубли одного", "класса при IoU ≥ 0.5."], size=13, fill=MUTED)
     save("nms_before_after.svg", svg)
 
 
@@ -982,7 +1001,7 @@ def merge_remap() -> None:
                ("Источник B", ["0: vest", "1: helmet"], ["0 0.33 0.52 …", "1 0.31 0.24 …"])]
     for index, (title, names, rows) in enumerate(sources):
         y = 50 + index * 190
-        ink = svg.panel(30, y, 330, 170, "slate", title)
+        svg.panel(30, y, 330, 170, "slate", title)
         svg.text(110, y + 60, "names", size=13, weight=700, fill=MUTED)
         svg.lines(110, y + 84, names, size=14, family=MONO)
         svg.text(265, y + 60, "строки .txt", size=13, weight=700, fill=MUTED)
@@ -990,7 +1009,7 @@ def merge_remap() -> None:
         svg.arrow(366, y + 85, 450, 200)
     svg.rect(380, 176, 170, 36, fill="#0f172a", rx=8)
     svg.text(465, 199, "--classes helmet,vest", size=11, weight=700, fill="#f8fafc", family=MONO)
-    ink = svg.panel(560, 50, 390, 360, "green", "Объединённый набор")
+    svg.panel(560, 50, 390, 360, "green", "Объединённый набор")
     svg.text(650, 100, "names", size=13, weight=700, fill=MUTED)
     svg.lines(650, 124, ["0: helmet", "1: vest"], size=15, family=MONO)
     svg.text(840, 100, "пересчёт ID", size=13, weight=700, fill=MUTED)
@@ -1051,7 +1070,7 @@ def analyze_sources() -> None:
         svg.text(400, y + 27, name, size=14, weight=700, fill="#5b21b6", family=MONO)
         svg.text(400, y + 47, note, size=13, fill=MUTED)
         svg.arrow(556, y + 30, 636, 160)
-    ink = svg.panel(642, 80, 310, 160, "green", "runs_summary.csv")
+    svg.panel(642, 80, 310, 160, "green", "runs_summary.csv")
     svg.lines(797, 140, ["строка = запуск", "столбцы: набор, параметры,", "система, метрики"], size=14, fill=INK)
     svg.text(490, 312, "Нет метаданных — нет строки: прерванный запуск analyze не восстановит.", size=14, fill=MUTED)
     save("analyze_sources.svg", svg)
@@ -1106,10 +1125,10 @@ def analyze_table() -> None:
 def test_vs_train() -> None:
     svg = Svg(980, 330, "Обучение и тестирование — разные этапы",
               "Train использует train и val; test оценивает готовые веса на отложенном наборе и в нужных форматах.")
-    ink = svg.panel(40, 60, 400, 200, "blue", "smartrain train")
+    svg.panel(40, 60, 400, 200, "blue", "smartrain train")
     svg.lines(240, 120, ["читает train и val", "меняет веса", "пишет run: веса, results.csv,", "training_metadata.json"],
               size=15)
-    ink = svg.panel(540, 60, 400, 200, "green", "smartrain test --formats pt")
+    svg.panel(540, 60, 400, 200, "green", "smartrain test --formats pt")
     svg.lines(740, 120, ["читает готовые веса", "веса не меняет", "оценивает на test", "пишет tests/test_metrics.csv"],
               size=15)
     svg.arrow(446, 160, 534, 160)
@@ -1251,7 +1270,7 @@ def report_checklist() -> None:
 
 
 FIGURES = [
-    pixels_matrix, convolution_filter, feature_hierarchy, training_loop, learning_rate_steps, train_val_curves,
+    pixels_matrix, convolution_filter, image_axes, feature_hierarchy, training_loop, learning_rate_steps, train_val_curves,
     data_splits, scene_three_tasks, semantic_vs_instance, yolo_grid_nms, yolo_model_sizes, bbox_normalization,
     label_file_anatomy, transfer_learning, training_log_anatomy, loss_curves, iou_examples, tp_fp_fn, pr_curve,
     nms_before_after, conf_thresholds, export_pipeline, export_parity, workspace_writers, scan_index, merge_remap,

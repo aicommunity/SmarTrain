@@ -80,9 +80,14 @@ export function createEditorController({
   }
 
   function syncScroll() {
-    lineNumbers.scrollTop = editor.scrollTop;
-    highlights.scrollTop = editor.scrollTop;
-    highlights.scrollLeft = editor.scrollLeft;
+    // Only the textarea scrolls. A second scroll container clamps to a different
+    // maximum when classic scrollbars reduce the textarea's visible area.
+    const y = -editor.scrollTop + "px";
+    lineNumbers.style.setProperty("--dy", y);
+    highlights.style.setProperty("--dy", y);
+    highlights.style.setProperty("--dx", -editor.scrollLeft + "px");
+    highlights.style.width = editor.clientWidth + "px";
+    highlights.style.height = lineNumbers.style.height = editor.clientHeight + "px";
   }
 
   function setContent(content, { editable: canEdit = true, clean = true, targets = [] } = {}) {
@@ -99,12 +104,21 @@ export function createEditorController({
     applyReadOnly();
   }
 
-  function acceptCurrent() {
-    baseline = editor.value;
+  function acceptCurrent(saved = editor.value) {
+    baseline = saved;
   }
 
   editor.addEventListener("input", () => { renderLines(); onChange(); });
   editor.addEventListener("scroll", syncScroll);
+  new ResizeObserver(syncScroll).observe(editor);
+  document.fonts.ready.then(syncScroll);
+  document.addEventListener("keydown", (event) => {
+    if (!editable || !editor.getClientRects().length || document.querySelector("dialog[open]")) return;
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    if (event.code !== "KeyS" && !["s", "ы"].includes(event.key.toLowerCase())) return;
+    event.preventDefault();
+    if (!event.repeat && !busy && !isBusy()) onSave();
+  });
   editor.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { escArmed = true; return; }
     if (event.key === "Tab") {
@@ -123,10 +137,6 @@ export function createEditorController({
       return;
     }
     escArmed = false;
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-      event.preventDefault();
-      if (!isBusy()) onSave();
-    }
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
       event.preventDefault();
       if (!isBusy()) onRun(event.shiftKey || getRunAction() === "check" ? "check" : "run");

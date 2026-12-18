@@ -2,19 +2,18 @@
 
 import csv
 import json
-import time
 from pathlib import Path
 
 import yaml
 from ultralytics import YOLO
 
-from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
-from smartrain.services.learn.execution_profile import configure_learn_execution
+from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
+from smartrain.services.learn.training_cache import train_or_reuse
 
 root = Path(__file__).resolve().parent
 # Профиль выбирает CPU/CUDA, объём данных и число эпох для обоих запусков.
-execution = configure_learn_execution()
+execution = configure_learn_execution(training=True)
 # Один и тот же проект данных используется в обоих опытах для честного сравнения.
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 device = execution["device"]
@@ -26,20 +25,18 @@ run_summaries = []
 # Цикл повторяет обучение с одинаковыми параметрами, кроме размера изображения.
 for name, imgsz in (("knob_a", SIZE_A), ("knob_b", SIZE_B)):
     print(f"KNOB_RUN={name} IMGSZ={imgsz}")
-    started = time.perf_counter()
-    model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
-    model.train(
+    model = YOLO(starting_weights(execution))
+    elapsed = train_or_reuse(model.train,
         data=str(ds / "data.yaml"),
         epochs=execution["epochs"],
         imgsz=imgsz,
-        batch=1,
+        batch=execution.get("batch", 1), seed=execution.get("seed", 0),
         device=device,
         project=str(root / "runs" / "detect"),
         name=name,
         exist_ok=True,
         verbose=False,
     )
-    elapsed = time.perf_counter() - started
     # Последняя строка results.csv — метрики на val после последней эпохи.
     with (root / "runs" / "detect" / name / "results.csv").open(encoding="utf-8-sig", newline="") as stream:
         rows = list(csv.DictReader(stream))

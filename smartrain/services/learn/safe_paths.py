@@ -8,22 +8,16 @@ from pathlib import Path
 
 def is_link_or_junction(path: Path) -> bool:
     """Detect symbolic links and Windows reparse-point junctions."""
-    if path.is_symlink():
-        return True
-    is_junction = getattr(path, "is_junction", None)
-    if callable(is_junction):
-        try:
-            if is_junction():
-                return True
-        except OSError:
-            return True
+    # lstat reports both the POSIX link type and the Windows reparse
+    # attribute. Avoid three separate OS queries per path component.
     try:
-        attributes = getattr(path.lstat(), "st_file_attributes", 0)
+        info = path.lstat()
     except FileNotFoundError:
         return False
     except OSError:
         return True
-    return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
+    attributes = getattr(info, "st_file_attributes", 0)
+    return stat.S_ISLNK(info.st_mode) or bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
 
 
 def has_link_component(root: Path, path: Path) -> bool:

@@ -20,7 +20,7 @@ WINDOWS_PATH_LIMIT = 259
 
 # Deepest file a lesson writes below its project folder: the SmarTrain test step of st_06,
 # runs/learn_demo/<run name>/tests/test-ultralytics/perf_<weights stem>.json, for the image sizes
-# (64, 96) and epochs (CPU 1, CUDA 20) the course uses. tests/test_learn_result_layout.py derives it
+# (64, 96) and epochs (CPU 3, CUDA 20) the course uses. tests/test_learn_result_layout.py derives it
 # from SmarTrain's own naming functions.
 DEEPEST_PROJECT_PATH = 162
 # The second and later attempts of a lesson live in work/<track>/<unit>/attempts/NN.

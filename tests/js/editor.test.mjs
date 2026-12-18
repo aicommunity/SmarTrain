@@ -4,16 +4,19 @@ import { createEditorController } from "../../smartrain/learn_ui/editor.js";
 
 function node() {
   return {
-    className: "", title: "", textContent: "", children: [], scrollTop: 0, scrollLeft: 0,
+    style: { setProperty(name, value) { this[name] = value; } }, className: "", title: "", textContent: "", children: [], scrollTop: 0, scrollLeft: 0,
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
   };
 }
 
 function fixture() {
-  globalThis.document = { createDocumentFragment: () => node() };
+  let shortcut;
+  globalThis.ResizeObserver = class { observe() {} };
+  globalThis.document = { createDocumentFragment: () => node(), addEventListener(_, cb) { shortcut = cb; },
+    fonts: { ready: Promise.resolve() }, querySelector: () => null };
   const listeners = new Map(), editor = {
-    value: "", readOnly: false, scrollTop: 0, scrollLeft: 0, selectionStart: 0, selectionEnd: 0,
+    getClientRects: () => [1], value: "", readOnly: false, scrollTop: 0, scrollLeft: 0, selectionStart: 0, selectionEnd: 0,
     addEventListener(name, callback) { listeners.set(name, callback); },
     closest() { return { classList: { toggle() {} } }; },
     dispatchEvent() { listeners.get("input")(); },
@@ -39,7 +42,8 @@ function fixture() {
   });
   const key = (event) => {
     let prevented = false;
-    listeners.get("keydown")({ preventDefault() { prevented = true; }, ...event });
+    const action = { preventDefault() { prevented = true; }, ...event };
+    listeners.get("keydown")(action); shortcut(action);
     return prevented;
   };
   return { editor, lineNumbers, highlights, actions, controller, key };
@@ -82,6 +86,8 @@ test("editor supports four-space Tab, escape then Tab, save, and run shortcuts",
   key({ key: "Escape" });
   assert.equal(key({ key: "Tab", shiftKey: false }), false);
   assert.equal(editor.value, "x =     1");
+  assert.ok(key({ key: "ы", code: "KeyS", ctrlKey: true }));
+  assert.equal(actions.at(-1), "save");
   key({ key: "s", ctrlKey: true });
   key({ key: "Enter", ctrlKey: true });
   assert.deepEqual(actions.slice(-2), ["save", "check"]);

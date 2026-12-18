@@ -11,7 +11,7 @@ import yaml
 from smartrain.core.runtime.workspace_paths import deploy_workspace
 from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
 from smartrain.services.learn.demo_dataset import seed_demo_into_workspace
-from smartrain.services.learn.execution_profile import configure_learn_execution
+from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
 from smartrain.services.learn.training_inputs import matches_run, prepare_dataset, remember_run
 
 # learn-edit:promotion ИЗМЕНИТЬ: после практики включите продвижение проверенного run в models/.
@@ -75,7 +75,7 @@ def successful_run_dirs(root: Path, dataset_hash: str, expected_epochs: int, dev
 
 root = Path(__file__).resolve().parent
 # Удаляем только указатели, которые этот скрипт создаёт заново в текущей попытке.
-execution = configure_learn_execution()
+execution = configure_learn_execution(training=True)
 selection_path = root / "registry_selection.json"
 tested_run_path = root / "tested_run.json"
 for generated_path in (selection_path, tested_run_path):
@@ -90,12 +90,15 @@ dataset_hash = calculate_dataset_hash(root / "datasets" / "learn_demo")
 runs = successful_run_dirs(root, dataset_hash, int(execution["epochs"]), device)
 previous = {p.parent for p in (root / "runs").rglob("training_metadata.json")}
 runs = [run for run in runs if matches_run(run, dataset_id)]
+if os.environ.get("SMART_TRAIN_FORCE_RETRAIN") == "1":
+    runs = []
 if runs:
     print("LEARN_REUSE_RUN=" + runs[-1].relative_to(root).as_posix(), flush=True)
 if not runs:
     print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}", flush=True)
     run_st(root, [
-        "train", "--data", "learn_demo", "--model", "yolo11n.pt",
+        "train", "--data", "learn_demo", "--model", starting_weights(execution),
+        *(["--batch", "4"] if device == "cpu" else []),
         "--img-size", "64", "--epochs", str(execution["epochs"]), "--device", device, "-y",
     ])
     runs = [p for p in successful_run_dirs(root, dataset_hash, int(execution["epochs"]), device)

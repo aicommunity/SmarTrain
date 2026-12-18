@@ -405,6 +405,12 @@ def train_yolo(
     canonical_best_path = preferred_run_model_path(model_dir, ".pt")
     model_path = canonical_best_path
     try:
+        # Learn CPU tasks use very small batches. Keep other CLI jobs unchanged.
+        import os as _env
+        if _env.environ.get("SMART_TRAIN_LEARN_PROFILE") == "cpu_train":
+            from ultralytics.utils import torch_utils
+
+            torch_utils.NUM_THREADS = min(2, torch_utils.NUM_THREADS)
         model.train(**train_kw)
         training_end_time = datetime.now()
     except Exception as e:

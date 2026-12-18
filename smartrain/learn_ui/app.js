@@ -61,7 +61,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       return "";
     },
     onChange: updateDirty,
-    onSave: () => withActionLock(() => saveCode()).catch(showError),
+    onSave: () => isDirty() ? withActionLock(() => saveCode()).catch(showError) : setSaveState("Изменений нет"),
     onRun: (target) => startJob(target).catch(showError),
     getRunAction: () => $("btn-run").hidden ? "check" : "run",
     isBusy: isJobBusy,
@@ -93,7 +93,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   function updateActionAvailability() {
     const busy = isJobBusy() || unitLoading;
     $("btn-save").disabled = busy || !codeMeta.editable || !isDirty();
-    ["btn-run", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
+    ["btn-run", "btn-retrain", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
     ["btn-new-attempt", "btn-open-folder", "btn-open-editor"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden || !currentUnit || currentUnit.interaction === "quiz"; });
     $("btn-self-check").disabled = unitLoading || selfCheck.busy();
     quizEl.querySelectorAll("fieldset").forEach(field => { field.disabled = busy; });
@@ -257,7 +257,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (!update) return;
     const notice = make("section", "checkpoint-choice");
     notice.append(make("p", "", update.unchanged
-      ? "Скрипт версии 0.0.9 устарел. Перед обновлением сохраним его копию. Снова нажмите «Запустить» после обновления. Может потребоваться однократное обучение."
+      ? "Учебный скрипт устарел. Перед обновлением сохраним его копию. Снова нажмите «Запустить» после обновления. Может потребоваться однократное обучение."
       : "В этой попытке изменён старый скрипт. Создайте новую попытку с актуальным скриптом. Ваша работа останется доступной."));
     const button = make("button", "secondary", update.unchanged ? "Обновить учебный скрипт" : "Создать новую попытку");
     button.type = "button";
@@ -278,7 +278,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const response = await api(`/api/checkpoints?id=${encodeURIComponent(unit.id)}&track=${encodeURIComponent(activeTrack)}`);
     if (sequence !== loadSequence || currentId !== unit.id) return;
     const section = make("section", "checkpoint-choice");
-    section.append(make("p", "muted", "Можно явно выбрать свои веса из урока обучения. Без выбора урок подготовит короткую модель сам."));
+    section.append(make("p", "muted", "Можно явно выбрать свои веса из урока обучения. Без выбора Learn найдёт проверенную модель с теми же условиями или обучит новую."));
     const select = make("select"); select.setAttribute("aria-label", "Checkpoint из урока обучения");
     for (const item of response.checkpoints || []) {
       const option = make("option", "", `${item.attempt_id} · ${item.parameters?.id || "CPU"} · SHA-256 ${item.sha256.slice(0, 12)}`);
@@ -289,6 +289,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     button.addEventListener("click", () => withActionLock(async () => {
       if (!await prepareAction()) return;
       await api("/api/inputs/checkpoint", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, job_id: select.value }) });
+      $("btn-retrain").hidden = true;
       unit.selected_checkpoint = response.checkpoints.find(item => item.job_id === select.value);
       renderRunPreview(unit);
       setFeedback("Веса скопированы как явный вход. Происхождение и хеш сохранены; запуск оценит эту модель.");
@@ -375,9 +376,11 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderHints(unit); renderQuiz(quizEl, unit); renderRunPreview(unit); renderModelStatus(unit); renderAttempts(unit); renderStarterUpdate(unit);
     const quiz = unit.interaction === "quiz";
     document.querySelector(".results-card").classList.toggle("quiz-result-mode", quiz);
+    $("return-to-text").hidden = true;
     $("workbench").hidden = quiz;
     $("quiz-actions").hidden = !quiz;
     $("btn-run").hidden = quiz || unit.project.run.kind === "none";
+    $("btn-retrain").hidden = !unit.models?.length || quiz || unit.id === "st_04_train_cli" || Boolean(unit.selected_checkpoint);
     $("btn-check").textContent = "Проверить задание";
     $("btn-hint").hidden = quiz && !unit.hints_total;
     $("first-step").textContent = unit.first_step || "";
@@ -405,12 +408,15 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
 
   async function saveCode({ allowConflict = false } = {}) {
     if (!currentId || !codeMeta.editable || !isDirty()) return true;
+    const meta = codeMeta, content = editor.value, unit = currentId, file = currentPath;
+    const matches = () => currentId === unit && currentPath === file && codeMeta === meta;
     setSaveState("Сохранение…");
     try {
       const saved = await api("/api/code/save", { method: "POST", body: JSON.stringify({
-        id: currentId, track: activeTrack, path: currentPath, content: editor.value, expected_sha256: codeMeta.sha256,
+        id: currentId, track: activeTrack, path: currentPath, content, expected_sha256: meta.sha256,
       }) });
-      codeMeta = Object.assign({}, codeMeta, saved); editorController.acceptCurrent();
+      if (!matches()) return false;
+      codeMeta = Object.assign({}, meta, saved); editorController.acceptCurrent(content);
       $("conflict-panel").hidden = true; currentConflict = null; updateDirty();
       try {
         currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
@@ -420,6 +426,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       } catch (_) { /* The save is committed; status refresh can happen on the next action. */ }
       return true;
     } catch (error) {
+      if (!matches()) return false;
       if (error.status === 409) {
         currentConflict = error.data; $("conflict-panel").hidden = false;
         $("conflict-message").textContent = `На диске сохранена другая версия файла «${error.data.path}». Черновик в редакторе оставлен без изменений.`;
@@ -463,7 +470,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
   }
   // ------------------------------------------------------------------ jobs
-  async function startJob(kind, demoId = null, modelName = null) {
+  async function startJob(kind, demoId = null, modelName = null, force = false) {
     if (!currentId || unitLoading) return;
     if (kind === "check" && currentUnit && currentUnit.interaction === "quiz") {
       const questions = Array.from(quizEl.querySelectorAll("fieldset.quiz-question"));
@@ -483,6 +490,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       else setJobSummary(kind === "run" ? "Запускаем программу…" : "Подготовка…", "running");
       const body = { kind, id: currentId, track: activeTrack };
       if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(quizEl); }
+      if (force) body.force_retrain = true;
       if (kind === "demo") body.demo_id = demoId;
       if (kind === "prepare") body.model_name = modelName;
       const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
@@ -746,7 +754,28 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     setInterval(heartbeat, 5000);
   }
 
+  mdEl.addEventListener("click", event => {
+    const button = event.target.closest("[data-lesson-action]");
+    if (!button) return;
+    const action = button.dataset.lessonAction;
+    let destination;
+    if (action === "editor") destination = editor;
+    else if (action === "check") destination = $("btn-check");
+    else if (action === "quiz") destination = quizEl.querySelector("input");
+    else {
+      showResultTab(action);
+      destination = $("tab-" + action);
+    }
+    if (!destination) return;
+    const back = $("return-to-text");
+    back.hidden = false;
+    back.onclick = () => {
+      button.focus({preventScroll:true}); button.scrollIntoView({block:"center"}); back.hidden = true;
+    };
+    destination.focus({preventScroll:true}); destination.scrollIntoView({block:"center"});
+  });
   $("btn-save").addEventListener("click", () => withActionLock(() => saveCode()).catch(showError));
+  $("btn-retrain").addEventListener("click", () => startJob("run", null, null, true).catch(showError));
   $("btn-run").addEventListener("click", () => startJob("run").catch(showError));
   $("btn-check").addEventListener("click", () => startJob("check").catch(showError));
   $("btn-check-quiz").addEventListener("click", () => startJob("check").catch(showError));

@@ -498,7 +498,7 @@ def test_learn_execution_profile_contract_checks_data_and_training_arguments(tmp
     args_path.write_text(yaml.safe_dump({"epochs": 20, "device": 0}), encoding="utf-8")
     cuda_context = {"learn_execution": {"id": "cuda", "device": "0", "epochs": 20}}
     ok, detail = _evaluate_static(condition, tmp_path, cuda_context)
-    assert ok and "240 train-кадров" in detail, detail
+    assert ok and "кадров train — 240" in detail, detail
 
     args_path.write_text(yaml.safe_dump({"epochs": 1, "device": 0}), encoding="utf-8")
     ok, detail = _evaluate_static(condition, tmp_path, cuda_context)

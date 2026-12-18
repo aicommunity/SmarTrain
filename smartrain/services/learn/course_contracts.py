@@ -496,7 +496,7 @@ def _learn_execution_profile_contract(
     check: dict[str, Any], project: Path, report: dict[str, Any]
 ) -> tuple[bool, str]:
     active = report.get("learn_execution")
-    if not isinstance(active, dict) or active.get("id") not in {"cpu", "cuda"}:
+    if not isinstance(active, dict) or active.get("id") not in {"cpu", "cpu_train", "cuda"}:
         return False, "Проверка не сохранила выбранный профиль Learn"
     profile_id = str(active["id"])
     device = str(active.get("device") or "")
@@ -578,13 +578,16 @@ def _learn_execution_profile_contract(
         if int(args_data.get("epochs") or 0) != int(expected["epochs"]):
             return False, (f"{args_path.relative_to(project).as_posix()}: epochs={args_data.get('epochs')!r}; "
                            f"для профиля {profile_id} ожидается {expected['epochs']}")
+        if profile_id == "cpu_train":
+            if args_data.get("batch") != expected["batch"] or Path(str(args_data.get("model"))).name != expected["start"]:
+                return False, "Проверьте batch=4 и стартовую модель learn.pt. Для прежнего шаблона создайте новую попытку."
         actual_device = args_data.get("device")
         actual_device_text = "" if actual_device is None else str(actual_device)
         if actual_device_text.casefold() != device.casefold():
             return False, (f"{args_path.relative_to(project).as_posix()}: device={actual_device!r}; "
                            f"задание выполнялось на {device!r}")
-    return True, (f"Профиль {profile_id}: {expected['train_images']} train-кадров, "
-                  f"{expected['epochs']} эпох, устройство {device}")
+    return True, (f"Устройство {device} · кадров train — {expected['train_images']} · "
+                  f"эпох — {expected['epochs']}")
 
 
 def _knob_runs_contract(check: dict[str, Any], project: Path, run_context: dict[str, Any]) -> tuple[bool, str]:
@@ -646,8 +649,9 @@ def _knob_runs_contract(check: dict[str, Any], project: Path, run_context: dict[
             return False, f"{name}/args.yaml: imgsz={actual_size!r}; ожидается {expected_size}"
         if int(args_data.get("epochs") or 0) != expected_epochs:
             return False, f"{name}/args.yaml: epochs={args_data.get('epochs')!r}; для профиля {active_profile} ожидалось {expected_epochs}"
-        if float(args_data.get("batch") or 0) != float(check.get("expected_batch", 1)):
-            return False, f"{name}/args.yaml: batch={args_data.get('batch')!r}; ожидалось {check.get('expected_batch', 1)}"
+        batch = 4 if active_profile == "cpu_train" else int(check.get("expected_batch", 1))
+        if float(args_data.get("batch") or 0) != batch:
+            return False, f"{name}/args.yaml: batch={args_data.get('batch')!r}; ожидалось {batch}"
         if not rows:
             return False, f"{name}/results.csv не содержит строк метрик"
         try:

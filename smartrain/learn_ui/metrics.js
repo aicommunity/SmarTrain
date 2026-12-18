@@ -107,10 +107,111 @@ export function metricNotes(metricKey, value, reference, epochs) {
   return notes;
 }
 
+export function predictionRows(report) {
+  const groups = report?.selected?.conf === report?.baseline?.conf ? ["selected", "reference"] : ["baseline", "selected", "reference"];
+  const frames = report?.selected?.frames;
+  if (!Array.isArray(frames) || !frames.length) return [];
+  return frames.map(frame => groups.map(key => {
+    const group = report[key];
+    const record = group?.frames?.find(x => x.name === frame.name && x.sha256 === frame.sha256);
+    return { ...record, key, conf: group?.conf, imgsz: group?.imgsz, path: group?.output_dir + "/" + frame.name,
+      title: (key === "reference" ? "Эталон" : "Ваша модель") + " · conf=" + group?.conf };
+  }));
+}
+
+async function renderReport(files, jobId, job, target, make, fetchResultText) {
+  const current = () => target.isConnected && target.dataset.jobId === jobId;
+  const find = name => files.find(file => file.path.endsWith("/" + name) || file.path === name);
+  const number = value => Number.isFinite(value) ? metricValue(value) : "нет данных";
+  const note = text => target.append(make("p", "metric-note", text));
+  function table(title, header, rows) {
+    const grid = make("table", "metric-table");
+    [header, ...rows].forEach((row, i) => {
+      const tr = make("tr");
+      row.forEach(value => tr.append(make(i ? "td" : "th", "", String(value ?? "нет данных"))));
+      grid.append(tr);
+    });
+    target.append(make("h4", "", title), grid);
+  }
+  async function read(file) {
+    try { return JSON.parse(await fetchResultText(jobId, file.path)); }
+    catch { return null; }
+  }
+  for (const file of files.filter(f => f.path.endsWith("/training-source.json")).slice(0, 2)) {
+    const source = await read(file);
+    if (!current()) return true;
+    if (source?.source) note((source.reused ? "Повторно использованы веса" : "Модель обучена") + " · " +
+      source.source + " · imgsz=" + source.signature?.parameters?.imgsz + " · время исходного обучения " +
+      number(source.seconds) + " с · SHA-256 " + String(source.files?.["weights/best.pt"] || "").slice(0, 12));
+  }
+  const key = job?.kind === "experiment" ? "experiment-comparison.json" : ({
+    ult_03_val: "validation_report.json", ult_04_predict: "prediction_report.json", ult_05_export: "parity_report.json",
+    lab_01_prep: "balance_manifest.json", lab_02_knobs: "knob_comparison.json"
+  })[job?.unit_id];
+  if (job?.unit_id === "st_06_test_registry" || job?.unit_id === "st_04_train_cli") {
+    const selection = find("tested_run.json");
+    const run = selection && (await read(selection))?.run_id;
+    const tests = files.filter(f => /\/test_metrics[^/]*\.csv$/i.test(f.path) && (!run || f.path.startsWith(run + "/")));
+    for (const file of tests.slice(-2)) {
+      const rows = await fetchResultText(jobId, file.path);
+      if (!current()) return true;
+      if (Array.isArray(rows) && rows.length) {
+        table("Оценка на test по классам", rows[0], rows.slice(1));
+        note(file.path);
+      }
+    }
+    return job.unit_id === "st_06_test_registry" && tests.length > 0;
+  }
+  const file = key && find(key);
+  if (!file) return false;
+  const report = await read(file);
+  if (!current()) return true;
+  if (!report) { note("Не удалось прочитать " + file.path); return true; }
+  const header = ["Модель", "Класс", "Precision", "Recall", "mAP50", "mAP50-95"];
+  const scores = m => [m?.precision, m?.recall, m?.map50, m?.map50_95].map(number);
+  if (key === "validation_report.json") {
+    table("Отдельная оценка на val · imgsz=" + report.imgsz, header,
+      [report, report.reference].flatMap((data, i) => {
+        const name = i ? "Эталон" : "Ваша модель";
+        return [[name, "Все", ...scores(data?.metrics)], ...(data?.per_class || []).map(row => [name, row.name, ...scores(row)])];
+      }));
+    note("Ваш checkpoint · " + report.checkpoint + " · SHA-256 " + report.checkpoint_sha256?.slice(0, 12));
+  } else if (key === "experiment-comparison.json") {
+    table("Общая выборка test · 64 кадра", header, [["Исходная", "Все", ...scores(report.comparison?.baseline)],
+      ["Эксперимент", "Все", ...scores(report.comparison?.experiment)]]);
+    note(report.interpretation);
+  } else if (key === "prediction_report.json") {
+    const rows = predictionRows(report);
+    if (!rows.length) return false;
+    const totals = rows[0].map((_, i) => rows.reduce((sum, row) => Number.isInteger(row[i].box_count) ? sum + row[i].box_count : NaN, 0));
+    table("Рамки на test", ["Кадр", ...rows[0].map(r => r.title)],
+      [["Всего", ...totals.map(t => Number.isFinite(t) ? t : "нет данных")], ...rows.map(row => [row[0].name, ...row.map(r => r.box_count)])]);
+    if (totals[0] === 0) note("Модель не нашла рамок выше порога. Сравните с эталоном на том же кадре. Проверьте порог, размер входа и исходные веса.");
+    note("Откройте «Изображения» для сравнения одного кадра. При снижении порога количество рамок может остаться прежним. Дополнительные рамки могут оказаться ошибочными.");
+  } else if (key === "parity_report.json") {
+    table("Численная сверка до NMS", ["Параметр", "Значение"], [["Форма входа", report.input_shape?.join(" × ")],
+      ["Кадров", report.frames_checked], ["Максимальная абсолютная ошибка", report.max_abs_error], ["rtol", report.rtol], ["atol", report.atol]]);
+    note("Сверяются все элементы с учётом относительного и абсолютного допуска. Эта проверка не измеряет качество детекции.");
+  } else if (key === "knob_comparison.json") {
+    table("Время обучения и последняя эпоха на val", ["imgsz", "Время, с", "mAP50"], (report.runs || []).map(run =>
+      [run.imgsz, number(run.time_s), number(run.metrics?.["mAP50(B)"])]));
+    return false;
+  } else if (key === "balance_manifest.json") {
+    const before = report.class_counts_before_bbox, after = report.class_counts_after_bbox;
+    if (!before || !after) return false;
+    table("Объекты в train · " + report.strategy, ["Класс", "До", "После"], Object.keys(before).map(name => [name, before[name], after[name]]));
+    note("Повтор кадра увеличивает число примеров. Новых независимых сцен он не создаёт.");
+  }
+  note("Источник · " + file.path);
+  return true;
+}
+
 export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, showResultTab, resultsCard, jobSummary, getReference = () => null }) {
   async function renderSummary(files, jobId, job, target) {
     target.replaceChildren();
     target.dataset.jobId = jobId;
+    if (await renderReport(files, jobId, job, target, make, fetchResultText)) return;
+    if (!target.isConnected || target.dataset.jobId !== jobId) return;
     const analysis = job?.unit_id === "st_05_analyze";
     let csvFiles = files.filter((file) => /(^|\/)results\.csv$/i.test(file.path));
     const sizes = new Map();
@@ -222,6 +323,10 @@ export function createMetricsRenderer({ make, api, fetchResultText, isJobBusy, s
       if (analysis) {
         const bestScores = runs.map(run => run.saved?.best?.["metrics/mAP50-95(B)"] ??
           Math.max(...run.rows.map(row => row["metrics/mAP50-95(B)"]).filter(Number.isFinite)));
+        const bestLine = make("tr");
+        bestLine.append(make("th", "", "Лучшая mAP50-95 на val"));
+        for (const score of bestScores) bestLine.append(make("td", "", metricValue(score)));
+        table.append(bestLine);
         const equal = bestScores.every(score => Number.isFinite(score) && score === bestScores[0]);
         const explanation = zeroPair ? [
           "После одной эпохи обе модели получили 0 по всем четырём метрикам качества на val.",
