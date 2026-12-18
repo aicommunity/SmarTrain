@@ -33,11 +33,11 @@ def serve(service: LearningService) -> Iterator[ThreadingHTTPServer]:
 
 
 @contextlib.contextmanager
-def browser_page(viewport: dict[str, int] | None = None):
+def browser_page(viewport: dict[str, int] | None = None, *, classic=False):
     playwright_api = pytest.importorskip("playwright.sync_api", reason="install the ui-test extra")
     with playwright_api.sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = playwright.chromium.launch(headless=True, ignore_default_args=["--hide-scrollbars"] if classic else [])
         except playwright_api.Error as exc:
             pytest.skip(f"Playwright browser is not installed: {exc}")
         try:
@@ -156,7 +156,7 @@ def test_transfer_with_a_changed_parameter_is_confirmed_in_the_browser(tmp_path)
         page.locator("#btn-check").click()
         expect(page.locator("#phase-badge")).to_have_text("Новый вариант")
         expect(page.locator("#btn-check")).to_be_enabled(timeout=180000)
-        expect(page.locator("#feedback")).not_to_be_empty()
+        expect(page.locator("#job-summary")).to_contain_text("copy", timeout=30000)
 
         editor.fill(source.replace('STRATEGY = "copy"', 'STRATEGY = "oversample"'))
         page.locator("#btn-check").click()
@@ -415,7 +415,8 @@ def test_analyze_metrics_show_selected_pair_and_explain_zero_tie(tmp_path):
         lesson_ready(page, expect)
         page.locator("#tab-metrics").click()
         summary = page.locator("#metric-summary")
-        expect(summary.locator("th")).to_have_text(["Метрика", "imgsz=64", "imgsz=96"])
+        expect(summary.locator("tr").first.locator("th")).to_have_text(["Метрика", "imgsz=64", "imgsz=96"])
+        expect(summary).to_contain_text("Лучшая mAP50-95 на val")
         expect(summary.locator("tr").filter(has_text="Потери").locator("td")).to_have_text(
             ["Потери рамок на val", "4.888", "4.190"])
         expect(summary).to_contain_text("Можно выбрать любой")
@@ -475,3 +476,58 @@ def test_storage_long_list_keeps_actions_in_view(tmp_path):
         expect(dialog.get_by_text("Удалить 2 результата")).to_be_in_viewport()
         dialog.get_by_text("Назад").click()
         expect(boxes.first).to_be_checked()
+
+
+def test_lesson_guides_tables_and_scrolled_editor(tmp_path):
+    w = LearningWorkspace(tmp_path / "learn")
+    with serve(LearningService(w)) as server, browser_page({"width": 1366, "height": 768}, classic=True) as (page, expect):
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url(server, "/#/unit/ml_01_neural_networks"), wait_until="networkidle")
+        lesson_ready(page, expect)
+        widget = page.locator(".conv-widget")
+        widget.get_by_text("Следующий шаг").click()
+        expect(widget.locator(".conv-result")).to_contain_text("680")
+        widget.scroll_into_view_if_needed()
+        _capture(page, "conv")
+        widget.get_by_text("Сначала").click()
+        expect(widget.locator(".conv-result")).to_contain_text("Шаг 1")
+        page.locator("[data-lesson-action=quiz]").click()
+        expect(page.locator("fieldset input").first).to_be_focused()
+        page.goto(url(server, "/#/unit/yolo_01_overview"), wait_until="networkidle")
+        expect(page.locator("#markdown tr").filter(has_text="yolo11n.pt").first).to_contain_text("весов")
+        page.goto(url(server, "/#/unit/ult_02_train"), wait_until="networkidle")
+        lesson_ready(page, expect)
+        term = page.locator("#markdown td .term").first
+        term.scroll_into_view_if_needed()
+        term.focus()
+        expect(term.locator(".term-tip")).to_be_visible()
+        tip = term.locator(".term-tip").bounding_box()
+        assert tip and tip["x"] >= 0 and tip["x"] + tip["width"] < 1366
+        _capture(page, "table-help")
+        page.keyboard.press("Escape")
+        expect(term.locator(".term-tip")).to_be_hidden()
+        page.locator("[data-lesson-action=editor]").click()
+        editor = page.locator("#editor")
+        expect(editor).to_be_focused()
+        text = editor.input_value() + "\n# " + "x" * 170 + "\n" + "\n".join(f"# row {i}" for i in range(90))
+        editor.fill(text)
+        for width in (1366, 960, 390):
+            page.set_viewport_size({"width": width, "height": 768})
+            editor.evaluate("e => {e.scrollTop=e.scrollHeight; e.scrollLeft=35}")
+            page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+            assert page.evaluate("""() => {
+              const e=document.querySelector('#editor'), h=document.querySelector('#editor-highlights');
+              const last=h.lastChild.getBoundingClientRect(), number=document.querySelector('#line-numbers').lastChild.getBoundingClientRect();
+              const style=getComputedStyle(e);
+              const expected=e.getBoundingClientRect().top + parseFloat(style.paddingTop) +
+                    (h.children.length-1)*parseFloat(style.lineHeight) - e.scrollTop;
+              return Math.abs(last.top-number.top)<1 && Math.abs(last.top-expected)<1 &&
+                Math.abs(last.left-e.getBoundingClientRect().left-parseFloat(style.paddingLeft)+e.scrollLeft)<1 &&
+                document.documentElement.scrollWidth <= innerWidth;
+            }""")
+        with page.expect_response("**/api/code/save"):
+            assert editor.evaluate("""e => !e.dispatchEvent(new KeyboardEvent('keydown',
+              {key:'ы',code:'KeyS',ctrlKey:true,cancelable:true,bubbles:true}))""")
+        assert w.read_code("ult_02_train", "operator")["content"].strip().endswith("# row 89")
+        assert not errors

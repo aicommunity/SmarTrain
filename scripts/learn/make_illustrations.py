@@ -457,7 +457,7 @@ def data_splits() -> None:
 # ------------------------------------------------------------------ ml_02
 
 def _helmet_mask(svg: Svg, x1, y1, x2, y2, color):
-    cx, base = (x1 + x2) / 2, y2
+    base = y2
     rx, ry = (x2 - x1) / 2, (y2 - y1)
     svg.path(f"M{fmt(x1)} {fmt(base)}A{fmt(rx)} {fmt(ry)} 0 0 1 {fmt(x2)} {fmt(base)}Z", stroke="none",
              fill=color, opacity=0.6)
@@ -1001,7 +1001,7 @@ def merge_remap() -> None:
                ("Источник B", ["0: vest", "1: helmet"], ["0 0.33 0.52 …", "1 0.31 0.24 …"])]
     for index, (title, names, rows) in enumerate(sources):
         y = 50 + index * 190
-        ink = svg.panel(30, y, 330, 170, "slate", title)
+        svg.panel(30, y, 330, 170, "slate", title)
         svg.text(110, y + 60, "names", size=13, weight=700, fill=MUTED)
         svg.lines(110, y + 84, names, size=14, family=MONO)
         svg.text(265, y + 60, "строки .txt", size=13, weight=700, fill=MUTED)
@@ -1009,7 +1009,7 @@ def merge_remap() -> None:
         svg.arrow(366, y + 85, 450, 200)
     svg.rect(380, 176, 170, 36, fill="#0f172a", rx=8)
     svg.text(465, 199, "--classes helmet,vest", size=11, weight=700, fill="#f8fafc", family=MONO)
-    ink = svg.panel(560, 50, 390, 360, "green", "Объединённый набор")
+    svg.panel(560, 50, 390, 360, "green", "Объединённый набор")
     svg.text(650, 100, "names", size=13, weight=700, fill=MUTED)
     svg.lines(650, 124, ["0: helmet", "1: vest"], size=15, family=MONO)
     svg.text(840, 100, "пересчёт ID", size=13, weight=700, fill=MUTED)
@@ -1070,7 +1070,7 @@ def analyze_sources() -> None:
         svg.text(400, y + 27, name, size=14, weight=700, fill="#5b21b6", family=MONO)
         svg.text(400, y + 47, note, size=13, fill=MUTED)
         svg.arrow(556, y + 30, 636, 160)
-    ink = svg.panel(642, 80, 310, 160, "green", "runs_summary.csv")
+    svg.panel(642, 80, 310, 160, "green", "runs_summary.csv")
     svg.lines(797, 140, ["строка = запуск", "столбцы: набор, параметры,", "система, метрики"], size=14, fill=INK)
     svg.text(490, 312, "Нет метаданных — нет строки: прерванный запуск analyze не восстановит.", size=14, fill=MUTED)
     save("analyze_sources.svg", svg)
@@ -1125,10 +1125,10 @@ def analyze_table() -> None:
 def test_vs_train() -> None:
     svg = Svg(980, 330, "Обучение и тестирование — разные этапы",
               "Train использует train и val; test оценивает готовые веса на отложенном наборе и в нужных форматах.")
-    ink = svg.panel(40, 60, 400, 200, "blue", "smartrain train")
+    svg.panel(40, 60, 400, 200, "blue", "smartrain train")
     svg.lines(240, 120, ["читает train и val", "меняет веса", "пишет run: веса, results.csv,", "training_metadata.json"],
               size=15)
-    ink = svg.panel(540, 60, 400, 200, "green", "smartrain test --formats pt")
+    svg.panel(540, 60, 400, 200, "green", "smartrain test --formats pt")
     svg.lines(740, 120, ["читает готовые веса", "веса не меняет", "оценивает на test", "пишет tests/test_metrics.csv"],
               size=15)
     svg.arrow(446, 160, 534, 160)
