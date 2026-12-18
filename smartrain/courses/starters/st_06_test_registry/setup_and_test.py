@@ -90,6 +90,8 @@ dataset_hash = calculate_dataset_hash(root / "datasets" / "learn_demo")
 runs = successful_run_dirs(root, dataset_hash, int(execution["epochs"]), device)
 previous = {p.parent for p in (root / "runs").rglob("training_metadata.json")}
 runs = [run for run in runs if matches_run(run, dataset_id)]
+if os.environ.get("SMART_TRAIN_FORCE_RETRAIN") == "1":
+    runs = []
 if runs:
     print("LEARN_REUSE_RUN=" + runs[-1].relative_to(root).as_posix(), flush=True)
 if not runs:

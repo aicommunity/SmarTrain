@@ -110,7 +110,8 @@ expected_epochs = int(execution["epochs"])
 runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device, dataset_id)
 # Повторно используем валидные запуски; недостающие варианты реально обучаем через CLI.
 for image_size in IMAGE_SIZES:
-    if image_size in runs_by_imgsz:
+    if image_size in runs_by_imgsz and os.environ.get("SMART_TRAIN_FORCE_RETRAIN") != "1":
+        print(f"LEARN_REUSE_RUN={runs_by_imgsz[image_size].name} imgsz={image_size}", flush=True)
         continue
     if os.environ.get("SMART_TRAIN_LEARN_CHECK") == "1":
         raise ValueError("analysis_runs_incompatible — повторно нажмите «Запустить» для подготовки пары 64/96")

@@ -47,6 +47,8 @@ def _checkpoint(parameters: dict) -> dict:
     model = YOLO(str(path))
     if model.task != parameters.get("task", "detect") or not model.names:
         raise ValueError("Checkpoint не содержит ожидаемую задачу и классы")
+    if parameters.get("classes") and list(model.names.values()) != parameters["classes"]:
+        raise ValueError("Классы checkpoint не соответствуют учебному набору")
     network = model.model
     if not isinstance(network, torch.nn.Module):
         raise ValueError("Checkpoint не содержит исполняемую нейросеть")

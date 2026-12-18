@@ -68,7 +68,7 @@ def bind_checkpoint(workspace, jobs, unit_id: str, track: str, source_job_id: st
         source = Path(source_job["result"]["result_path"]) / "runs/detect/learn_train/weights/best.pt"
         target = workspace.create_project(unit_id, track)
         context: dict[str, Any] = {}
-        ok, detail = verify("checkpoint", target, {"weights": str(source)}, context)
+        ok, detail = verify("checkpoint", target, {"weights": str(source), "classes": ["helmet", "vest"]}, context)
         if not ok or context["independent_validations"][0].get("class_count") != 2:
             raise LearningError(detail)
         inputs = workspace._project_file(target, "inputs")

@@ -3,6 +3,7 @@ from pathlib import Path
 
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
+from smartrain.services.learn.training_cache import train_or_reuse
 
 # Урок подготавливает данные и модель заранее; здесь запускается короткое обучение.
 
@@ -22,7 +23,7 @@ def main() -> None:
     from ultralytics import YOLO
     # YOLO загружает стартовую модель, затем train запускает короткое обучение.
     model = YOLO(starting_weights(execution))
-    model.train(
+    train_or_reuse(model.train,
         # Размер изображения задаётся параметром выше; остальные условия закреплены.
         data=str(ds / "data.yaml"),
         epochs=execution["epochs"],

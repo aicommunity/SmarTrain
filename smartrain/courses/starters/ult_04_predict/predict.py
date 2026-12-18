@@ -8,6 +8,7 @@ from pathlib import Path
 from smartrain.core.training.course_reference_model import reference_model_path
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
+from smartrain.services.learn.training_cache import train_or_reuse
 from smartrain.services.learn.lesson_inputs import selected_checkpoint
 
 parser = argparse.ArgumentParser()
@@ -26,7 +27,7 @@ from ultralytics import YOLO
 # Проверочная копия не содержит прежних запусков; если нужно, обучаем модель для задания.
 if weights == root / "runs" / "detect" / "learn_train" / "weights" / "best.pt":
     model = YOLO(starting_weights(execution))
-    model.train(
+    train_or_reuse(model.train,
         data=str(ds / "data.yaml"), epochs=execution["epochs"], imgsz=64, batch=execution.get("batch", 1), seed=execution.get("seed", 0), device=device,
         project=str(root / "runs" / "detect"), name="learn_train", exist_ok=True, verbose=False,
     )

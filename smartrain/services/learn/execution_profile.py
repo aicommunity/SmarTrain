@@ -29,7 +29,7 @@ _PROFILES: dict[str, dict[str, Any]] = {
     },
     "cpu_train": {
         "id": "cpu_train", "dataset_profile": "cpu_train", "train_images": 24, "val_images": 12,
-        "test_images": 12, "epochs": 3, "batch": 4, "seed": 20261209, "start": "learn-start.pt",
+        "test_images": 12, "epochs": 3, "batch": 4, "seed": 20261209, "start": "learn.pt",
         "profile_version": PROFILE_VERSION,
     },
     "cpu_experiment": {
@@ -139,7 +139,7 @@ def starting_weights(execution: dict[str, Any]) -> str:
     if execution["id"] != "cpu_train":
         return resolve_managed_model("yolo11n.pt") or "yolo11n.pt"
     base = Path(str(resources.files("smartrain"))) / "courses/assets/learn_reference/start"
-    path = base / "learn-start.pt"
+    path = base / "learn.pt"
     if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != "1878370bbf94602a68bf09cf504234a3c2d338b1a52445e832944357b3500834":
         raise RuntimeError("Учебные стартовые веса отсутствуют или повреждены. Переустановите SmarTrain.")
     print("Старт CPU — YOLO11n, 120 других кадров train, 10 эпох. Дообучение на 24 кадрах.", flush=True)

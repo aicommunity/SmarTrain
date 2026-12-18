@@ -21,15 +21,15 @@ export function renderRunPreview(unit) {
   if (!command || unit.interaction === "quiz") { target.hidden = true; return; }
   target.hidden = false;
   target.append("«Запустить» выполнит ", make("code", "", command), " в папке урока. Проверка выполняется в отдельной копии. Её результаты доступны во вкладке «Файлы».");
-  let cost = "";
-  if (unit.id === "st_05_analyze") cost = "Сначала подготовьте запуски 64 и 96 кнопкой «Запустить». Проверка сравнит их без повторного обучения.";
-  if (unit.id === "st_06_test_registry") cost = "Проверка заново выполнит test. Если нет совместимых весов, она сначала обучит модель.";
-  if (["ult_02_train", "st_04_train_cli", "project_capstone", "lab_02_knobs"].includes(unit.id))
-    cost = unit.id === "lab_02_knobs" ? "Проверка выполнит два обучения с разными размерами входа." : "При каждой проверке модель обучается заново.";
-  if (["ult_03_val", "ult_04_predict", "ult_05_export"].includes(unit.id))
-    cost = unit.selected_checkpoint ? `Проверка использует веса из урока обучения, попытка ${unit.selected_checkpoint.attempt_id}.`
-      : "Без выбора готовых весов проверка сначала обучит модель. Это может занять несколько минут.";
-  if (cost) target.append(make("p", "", cost));
+  if (unit.models?.length) {
+    const message = unit.selected_checkpoint
+      ? "Используем выбранные веса из урока обучения. Попытка " + unit.selected_checkpoint.attempt_id + "."
+      : "CPU · 24 кадра train, 3 эпохи, батч 4. Стартовые веса YOLO11n подготовлены на 120 других кадрах train. CUDA · 240 кадров, 20 эпох, базовая YOLO11n.";
+    target.append(make("p", "", message));
+    if (!unit.selected_checkpoint && unit.id !== "st_04_train_cli")
+      target.append(make("p", "", "При совпадении данных и параметров используем проверенные веса. «Обучить заново» повторяет обучение. Оценка выполняется заново."));
+    if (unit.id === "st_05_analyze") target.append(make("p", "", "Сначала подготовьте запуски 64 и 96 кнопкой «Запустить». Проверка сравнит их без повторного обучения."));
+  }
 }
 
 export function formatMegabytes(bytes) {

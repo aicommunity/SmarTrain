@@ -6,6 +6,7 @@ from ultralytics import YOLO
 
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
 from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
+from smartrain.services.learn.training_cache import train_or_reuse
 
 root = Path(__file__).resolve().parent
 # Профиль выбирает доступное устройство и согласованный бюджет короткого запуска.
@@ -16,7 +17,7 @@ device = execution["device"]
 print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
 model = YOLO(starting_weights(execution))
 # Обучение пишет параметры и checkpoint в отдельный каталог итогового эксперимента.
-model.train(
+train_or_reuse(model.train,
     data=str(ds / "data.yaml"),
     epochs=execution["epochs"],
     imgsz=64,  # learn-edit:imgsz ИЗМЕНИТЬ: выберите размер изображения для своего эксперимента

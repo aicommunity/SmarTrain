@@ -125,12 +125,14 @@ class JobManager:
 
     def start(self, kind: str, unit_id: str, track: str, *, task_id: str | None = None,
               device: str | None = None, answers: dict[str, Any] | None = None,
-              demo_id: str | None = None, model_name: str | None = None) -> dict[str, Any]:
+              demo_id: str | None = None, model_name: str | None = None, force_retrain: bool = False) -> dict[str, Any]:
         if kind not in {"run", "check", "demo", "prepare", "experiment"}:
             raise LearningError("Тип задания должен быть run, check или demo")
         unit = self.workspace.get_unit(unit_id)
         if track not in unit["tracks"]:
             raise LearningError(f"Урок {unit_id} отсутствует в маршруте {track}")
+        if not isinstance(force_retrain, bool) or (force_retrain and (kind != "run" or not unit.get("requires_models"))):
+            raise LearningError("Повторное обучение доступно только при запуске учебной модели")
         if kind == "check" and unit["project"]["interaction"] == "quiz":
             self.workspace.require_answers(self.workspace.checks[unit["task"]], answers)
         if kind == "experiment" and unit_id != "ult_02_train":
@@ -218,7 +220,7 @@ class JobManager:
                     "data_fingerprint": data_fingerprint, "unit_version": unit.get("version", 1),
                     "command": list(argv) if argv is not None else ["check", str(task_id)],
                     "device": device,
-                    "execution_profile": profile,
+                    "execution_profile": profile, "force_retrain": force_retrain,
                     "input_job_ids": [baseline_job_id] if baseline_job_id else [], "model_name": model_name, "task_id": task_id, "demo_id": demo_id if kind == "demo" else None,
                     "state": "queued", "created_at": time.time(),
                     "started_at": None, "finished_at": None, "exit_code": None,
@@ -288,6 +290,8 @@ class JobManager:
                         LEARN_DEVICE_ENV: device or "cpu",
                         LEARN_PROFILE_ENV: str(job.get("execution_profile", {}).get("id") or "cpu"),
                         LEARN_ROOT_ENV: str(self.workspace.root),
+                        "SMART_TRAIN_FORCE_RETRAIN": "1" if job.get("force_retrain") else "0",
+                        "SMART_TRAIN_LEARN_SOURCE": f"{job['unit_id']} / {job['attempt_id']} / {job_id[:8]}",
                     },
                     timeout_sec=float(self.workspace.project_manifest(job["unit_id"]).get("run", {}).get("timeout_sec", 1800)),
                 )

@@ -1092,6 +1092,8 @@ def check_task(
         env_extra = {
             "SMART_TRAIN_LEARN_DEVICE": resolved,
             PROFILE_ENV: execution_profile,
+            "SMART_TRAIN_FORCE_RETRAIN": "0",
+            "SMART_TRAIN_LEARN_SOURCE": f"{task_id} / {work.parent.name}",
             "SMART_TRAIN_WORKSPACE": str(work),
             "SMART_TRAIN_FORCE_NON_INTERACTIVE": "1",
         }

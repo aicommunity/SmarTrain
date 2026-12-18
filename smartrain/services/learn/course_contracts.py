@@ -580,14 +580,14 @@ def _learn_execution_profile_contract(
                            f"для профиля {profile_id} ожидается {expected['epochs']}")
         if profile_id == "cpu_train":
             if args_data.get("batch") != expected["batch"] or Path(str(args_data.get("model"))).name != expected["start"]:
-                return False, "Проверьте batch=4 и стартовую модель learn-start.pt. Для прежнего шаблона создайте новую попытку."
+                return False, "Проверьте batch=4 и стартовую модель learn.pt. Для прежнего шаблона создайте новую попытку."
         actual_device = args_data.get("device")
         actual_device_text = "" if actual_device is None else str(actual_device)
         if actual_device_text.casefold() != device.casefold():
             return False, (f"{args_path.relative_to(project).as_posix()}: device={actual_device!r}; "
                            f"задание выполнялось на {device!r}")
-    return True, (f"Профиль {profile_id}: {expected['train_images']} train-кадров, "
-                  f"{expected['epochs']} эпох, устройство {device}")
+    return True, (f"Устройство {device} · кадров train — {expected['train_images']} · "
+                  f"эпох — {expected['epochs']}")
 
 
 def _knob_runs_contract(check: dict[str, Any], project: Path, run_context: dict[str, Any]) -> tuple[bool, str]:
