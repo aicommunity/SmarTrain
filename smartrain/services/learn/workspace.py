@@ -94,7 +94,8 @@ def _assignment_prompt(source: str) -> str:
     m = _ASSIGN_RE.search(source)
     if not m:
         return ""
-    return m.group(1).strip()
+    # Navigation callouts belong to the reading pane only.
+    return re.sub(r"(?m)^> \[!ACTION\].*\n(?:>.*\n?)*", "", m.group(1)).strip()
 
 
 # The ult_01 transfer asks the learner to label one object by hand: the vest on this test frame

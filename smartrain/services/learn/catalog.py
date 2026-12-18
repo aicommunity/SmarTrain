@@ -210,7 +210,7 @@ def _model_requirement_problems(unit: dict[str, Any], pinned: dict[str, Any]) ->
         text = "\n".join(path.read_text(encoding="utf-8") for path in sources
                          if path.suffix == ".py" and "__pycache__" not in path.parts)
         for name in pinned:
-            if name in text and name not in declared:
+            if (name in text or (name == "yolo11n.pt" and "starting_weights(" in text)) and name not in declared:
                 problems.append(f"{unit['id']}: starter loads {name}; declare it in requires_models")
     return problems
 

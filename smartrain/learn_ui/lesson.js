@@ -153,13 +153,17 @@
       if (native) tip.showPopover();
       else document.body.append(tip);
       tip.classList.add("is-open");
-      const r = term.getBoundingClientRect();
-      const left = Math.min(r.left, document.documentElement.clientWidth - tip.offsetWidth - 10);
-      tip.style.left = Math.max(10, left) + "px";
-      const top = r.bottom + tip.offsetHeight + 10 <= innerHeight ? r.bottom + 5 : r.top - tip.offsetHeight - 5;
-      tip.style.top = Math.max(5, top) + "px";
-      window.addEventListener("resize", hide, { signal });
-      window.addEventListener("scroll", e => { if (e.target !== tip) hide(); }, { signal, capture: true });
+      function position() {
+        const r = term.getBoundingClientRect();
+        if (!term.isConnected || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) { hide(); return; }
+        const left = Math.min(r.left, document.documentElement.clientWidth - tip.offsetWidth - 10);
+        tip.style.left = Math.max(10, left) + "px";
+        const top = r.bottom + tip.offsetHeight + 10 <= innerHeight ? r.bottom + 5 : r.top - tip.offsetHeight - 5;
+        tip.style.top = Math.max(5, top) + "px";
+      }
+      position();
+      window.addEventListener("resize", position, { signal });
+      window.addEventListener("scroll", e => { if (e.target !== tip) position(); }, { signal, capture: true });
       document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); }, { signal });
     }
     term.addEventListener("focus", show);
