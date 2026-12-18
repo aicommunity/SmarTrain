@@ -277,7 +277,7 @@ success = "Строка разметки жилета рассчитана ве�
 
 [[checks]]
 id = "ult_02_train_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -293,7 +293,7 @@ success = "Обучение завершено, best.pt найден."
 
 [[checks]]
 id = "ult_02_train_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -309,7 +309,7 @@ success = "Повторное обучение с другим imgsz прошл�
 
 [[checks]]
 id = "ult_03_val_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
@@ -328,7 +328,7 @@ success = "Валидация сформировала четыре конечн
 
 [[checks]]
 id = "ult_03_val_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
@@ -347,7 +347,7 @@ success = "Валидация с изменённым imgsz сформирова
 
 [[checks]]
 id = "ult_04_predict_practice"
-version = 5
+version = 6
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
@@ -360,7 +360,7 @@ success = "Три predict-прогона на общих test-кадрах со�
 
 [[checks]]
 id = "ult_04_predict_transfer"
-version = 5
+version = 6
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
@@ -373,7 +373,7 @@ success = "Predict с изменённым conf сравнил ученичес�
 
 [[checks]]
 id = "ult_05_export_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
@@ -387,7 +387,7 @@ success = "Статический ONNX создан и численно свер
 
 [[checks]]
 id = "ult_05_export_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "export.py"
 timeout_sec = 600
@@ -469,7 +469,7 @@ success = "Набор пересобран только с классом vest; 
 
 [[checks]]
 id = "st_04_train_cli_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
@@ -485,7 +485,7 @@ success = "CLI train создал metadata."
 
 [[checks]]
 id = "st_04_train_cli_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_train.py"
 timeout_sec = 1200
@@ -501,7 +501,7 @@ success = "CLI обучение завершилось и сохранило met
 
 [[checks]]
 id = "st_05_analyze_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
@@ -514,7 +514,7 @@ success = "analyze создал артефакты."
 
 [[checks]]
 id = "st_05_analyze_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
@@ -527,7 +527,7 @@ success = "Analyze сформировал таблицу результатов.
 
 [[checks]]
 id = "st_06_test_registry_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
@@ -544,7 +544,7 @@ success = "test/registry шаг выполнен."
 
 [[checks]]
 id = "st_06_test_registry_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "setup_and_test.py"
 timeout_sec = 1200
@@ -586,7 +586,7 @@ success = "oversample увеличил число примеров vest в train
 
 [[checks]]
 id = "lab_02_knobs_practice"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -594,7 +594,7 @@ expect_files = ["runs/detect/knob_a/weights/best.pt", "runs/detect/knob_b/weight
 conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_a/weights/best.pt" },
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_b/weights/best.pt" },
-  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 96], report = "runs/detect/knob_comparison.json", expected_epochs_by_profile = { cpu = 1, cuda = 20 }, expected_batch = 1 },
+  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 96], report = "runs/detect/knob_comparison.json", expected_epochs_by_profile = { cpu = 1, cpu_train = 3, cuda = 20 }, expected_batch = 1 },
   { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_glob = "runs/detect/knob_*/args.yaml", minimum_args_files = 2 },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_a imgsz=64 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 первого запуска." },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_b imgsz=96 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 второго запуска." },
@@ -603,7 +603,7 @@ success = "Новые прогоны 64/96 созданы; параметры, C
 
 [[checks]]
 id = "lab_02_knobs_transfer"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -612,7 +612,7 @@ expect_files = ["runs/detect/knob_a/weights/best.pt", "runs/detect/knob_b/weight
 conditions = [
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_a/weights/best.pt" },
   { kind = "torch_checkpoint_valid", path = "runs/detect/knob_b/weights/best.pt" },
-  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 128], report = "runs/detect/knob_comparison.json", expected_epochs_by_profile = { cpu = 1, cuda = 20 }, expected_batch = 1 },
+  { kind = "knob_runs_contract", script = "compare_knobs.py", expected_sizes = [64, 128], report = "runs/detect/knob_comparison.json", expected_epochs_by_profile = { cpu = 1, cpu_train = 3, cuda = 20 }, expected_batch = 1 },
   { kind = "learn_execution_profile_contract", dataset_manifest = "dataset/dataset_manifest.json", args_glob = "runs/detect/knob_*/args.yaml", minimum_args_files = 2 },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_a imgsz=64 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 первого запуска." },
   { kind = "stdout_matches", pattern = 'KNOB_RESULT=knob_b imgsz=128 time_s=\d', hint = "Скрипт должен напечатать время и mAP50 второго запуска." },
@@ -621,7 +621,7 @@ success = "Новые прогоны 64/128 созданы; прочие усл�
 
 [[checks]]
 id = "project_capstone_review"
-version = 4
+version = 5
 kind = "script_and_artifacts"
 script = "train_capstone.py"
 timeout_sec = 900

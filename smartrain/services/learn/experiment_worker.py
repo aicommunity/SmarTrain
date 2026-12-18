@@ -41,7 +41,7 @@ def run(root: Path, baseline: Path) -> dict:
     report = {"schema_version": 1, "profile": "cpu_experiment", "train_images": 120,
               "test_images": 64, "epochs": 10, "imgsz": 128, "batch": 4, "seed": 20261209,
               "training_seconds": elapsed, "comparison": comparison,
-              "interpretation": "Изменены данные, бюджет и размер входа; рост качества не гарантируется."}
+              "interpretation": "Различаются стартовые веса, данные, бюджет и размер входа; рост качества не гарантируется."}
     path = root / "runs/detect/experiment-comparison.json"
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False), flush=True)

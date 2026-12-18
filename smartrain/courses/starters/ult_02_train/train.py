@@ -1,9 +1,8 @@
 import argparse
 from pathlib import Path
 
-from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
-from smartrain.services.learn.execution_profile import configure_learn_execution
+from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
 
 # Урок подготавливает данные и модель заранее; здесь запускается короткое обучение.
 
@@ -13,7 +12,7 @@ def main() -> None:
     parser.add_argument("--imgsz", type=int, default=64)
     args = parser.parse_args()
     # Профиль выбирает объём данных, число эпох и доступное устройство.
-    execution = configure_learn_execution()
+    execution = configure_learn_execution(training=True)
     print(f"TRAIN_IMGSZ={args.imgsz}")
     root = Path(__file__).resolve().parent
     # Подготовка копирует демонстрационные изображения в папку проекта один раз.
@@ -22,13 +21,13 @@ def main() -> None:
     print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
     from ultralytics import YOLO
     # YOLO загружает стартовую модель, затем train запускает короткое обучение.
-    model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
+    model = YOLO(starting_weights(execution))
     model.train(
         # Размер изображения задаётся параметром выше; остальные условия закреплены.
         data=str(ds / "data.yaml"),
         epochs=execution["epochs"],
         imgsz=args.imgsz,
-        batch=1,
+        batch=execution.get("batch", 1), seed=execution.get("seed", 0),
         device=device,
         project=str(root / "runs" / "detect"),
         name="learn_train",

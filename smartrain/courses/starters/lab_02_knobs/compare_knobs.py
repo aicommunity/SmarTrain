@@ -8,13 +8,12 @@ from pathlib import Path
 import yaml
 from ultralytics import YOLO
 
-from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
-from smartrain.services.learn.execution_profile import configure_learn_execution
+from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
 
 root = Path(__file__).resolve().parent
 # Профиль выбирает CPU/CUDA, объём данных и число эпох для обоих запусков.
-execution = configure_learn_execution()
+execution = configure_learn_execution(training=True)
 # Один и тот же проект данных используется в обоих опытах для честного сравнения.
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
 device = execution["device"]
@@ -27,12 +26,12 @@ run_summaries = []
 for name, imgsz in (("knob_a", SIZE_A), ("knob_b", SIZE_B)):
     print(f"KNOB_RUN={name} IMGSZ={imgsz}")
     started = time.perf_counter()
-    model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
+    model = YOLO(starting_weights(execution))
     model.train(
         data=str(ds / "data.yaml"),
         epochs=execution["epochs"],
         imgsz=imgsz,
-        batch=1,
+        batch=execution.get("batch", 1), seed=execution.get("seed", 0),
         device=device,
         project=str(root / "runs" / "detect"),
         name=name,

@@ -40,6 +40,7 @@ export function renderModelStatus(unit, { onPrepare }) {
   const box = $("model-status"); box.replaceChildren();
   const models = unit.interaction === "quiz" ? [] : unit.models || [];
   box.hidden = !models.length;
+  if (models.length) box.append(make("p", "", "На CPU используются встроенные стартовые веса. Базовые веса нужны для CUDA и отдельного расширенного опыта."));
   const missing = models.filter((model) => !model.ready);
   box.classList.toggle("missing", missing.length > 0);
   if (!models.length) return;

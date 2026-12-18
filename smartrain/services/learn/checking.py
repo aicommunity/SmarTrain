@@ -1026,7 +1026,7 @@ def check_task(
         }
     check = checks[task_id]
     resolved = resolve_learn_device(device, check=check)
-    execution_profile = resolve_execution_profile(device=resolved, profile=profile_id_for_device(resolved))
+    execution_profile = resolve_execution_profile(device=resolved, profile=profile_id_for_device(resolved, task_id))
     execution_config = get_execution_profile(device=resolved, profile=execution_profile)
     skip, skip_reason = should_skip_cuda_check(check, resolved)
     if skip:
@@ -1068,7 +1068,7 @@ def check_task(
             "device": resolved,
             "epochs": int(execution_config["epochs"]),
             "train_images": int(execution_config["train_images"]),
-            "profile_version": 1,
+            "profile_version": execution_config.get("profile_version", 1),
         },
     }
     try:
@@ -1384,7 +1384,7 @@ def _result(
         "message": detail,
         "diagnostics": [] if ok or status == STATUS_SKIPPED else [{"message": detail, "code": code}],
         "device": device,
-        "execution_profile": resolve_execution_profile(device=device, profile=profile_id_for_device(device)),
+        "execution_profile": resolve_execution_profile(device=device, profile=profile_id_for_device(device, task_id)),
         "success": check.get("success") if status == STATUS_OK else None,
         "stdout_tail": (report.get("stdout") or "")[-1000:],
         "stderr_tail": (report.get("stderr") or "")[-1000:],

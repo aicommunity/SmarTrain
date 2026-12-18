@@ -36,7 +36,7 @@
 experiment:
   run: runs/detect/capstone
   imgsz: 64
-  epochs: 1
+  epochs: null
   weights: runs/detect/capstone/weights/best.pt
   metric:
     # Источник должен указывать на метрику того же run, что задан выше.

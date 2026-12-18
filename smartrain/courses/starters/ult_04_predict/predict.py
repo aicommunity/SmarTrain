@@ -6,16 +6,15 @@ import json
 from pathlib import Path
 
 from smartrain.core.training.course_reference_model import reference_model_path
-from smartrain.core.training.managed_model_resolver import resolve_managed_model
 from smartrain.services.learn.demo_dataset import seed_demo_into_project
-from smartrain.services.learn.execution_profile import configure_learn_execution
+from smartrain.services.learn.execution_profile import configure_learn_execution, starting_weights
 from smartrain.services.learn.lesson_inputs import selected_checkpoint
 
 parser = argparse.ArgumentParser()
 # learn-edit:conf ИЗМЕНИТЬ: порог для второго прогона; baseline всегда остаётся равным 0.25.
 parser.add_argument("--conf", type=float, default=0.25)
 args = parser.parse_args()
-execution = configure_learn_execution()
+execution = configure_learn_execution(training=True)
 # Для всех трёх прогонов фиксируем один набор кадров и выбранное устройство.
 root = Path(__file__).resolve().parent
 ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
@@ -25,10 +24,10 @@ print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']}
 from ultralytics import YOLO
 
 # Проверочная копия не содержит прежних запусков; если нужно, обучаем модель для задания.
-if not weights.is_file():
-    model = YOLO(resolve_managed_model("yolo11n.pt") or "yolo11n.pt")
+if weights == root / "runs" / "detect" / "learn_train" / "weights" / "best.pt":
+    model = YOLO(starting_weights(execution))
     model.train(
-        data=str(ds / "data.yaml"), epochs=execution["epochs"], imgsz=64, batch=1, device=device,
+        data=str(ds / "data.yaml"), epochs=execution["epochs"], imgsz=64, batch=execution.get("batch", 1), seed=execution.get("seed", 0), device=device,
         project=str(root / "runs" / "detect"), name="learn_train", exist_ok=True, verbose=False,
     )
 if not weights.is_file():

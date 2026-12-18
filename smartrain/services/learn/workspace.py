@@ -152,17 +152,44 @@ _LEGACY_STARTERS = {
     "st_05_analyze": [
         "setup_and_analyze.py",
         "443b5c3ada751f2f4fa3a29a1a0e4829878420a860e6d527dcf2b784b53f7130",
-        "68d053f557f9a7d19930c685bfa249302e51c72d9072ff2cdbb24b01b268121b"
+        "68d053f557f9a7d19930c685bfa249302e51c72d9072ff2cdbb24b01b268121b",
+        "f3d2932fda817b182ef6d67befc71017625c2a37e24585bbd58701df4a4bb7c0"
     ],
     "st_06_test_registry": [
         "setup_and_test.py",
         "27fc8f5cee738a835a1c88c48a97e13dd0268ecc3abe0d9bf4f0d3b07f8e7a44",
-        "5d06ed3f7c80681de0b59abaf8438edf9348c19cbf9167c153f1eda27caced37"
+        "5d06ed3f7c80681de0b59abaf8438edf9348c19cbf9167c153f1eda27caced37",
+        "6634c5f6feea9d8b6f0884baafbb6e0ca3bf5f2c95b880a53fde927d54523dda"
     ],
     "ult_05_export": [
         "export.py",
         "46b1ff3874d813b37ca102f832ddd82347a0cfa4d3f5dbe0a540b96ade91fb3e",
-        "de070d349356b396bf8e60a161aa6ded38167835fbe9a31b935a0efd3bba8f08"
+        "de070d349356b396bf8e60a161aa6ded38167835fbe9a31b935a0efd3bba8f08",
+        "47da7b26037b13efb4568d5c9b7c281e634ae5995707f6db120c2ca059017987"
+    ],
+    "ult_02_train": [
+        "train.py",
+        "ce168d180e0bc834acac5e6e64ab2e44ed7201bf9f9f20a47fd2f398d9fc76e7"
+    ],
+    "ult_03_val": [
+        "val.py",
+        "b736359ca552a0d280bbdb187d0edd12e1a10b82fbeb61cbe08d87f1381321ee"
+    ],
+    "ult_04_predict": [
+        "predict.py",
+        "11c94e6bf38000cf42239153c19ed19f40d1050ea14cacad38940e274c5bdd6f"
+    ],
+    "st_04_train_cli": [
+        "setup_and_train.py",
+        "91f4d291df9ae8fd21a87cec66ee356dc8e2631e26cea6b33d00c694f8e25263"
+    ],
+    "lab_02_knobs": [
+        "compare_knobs.py",
+        "dd83552e1d457ed1a84e37f6590ae410d45e44d9b66d33f2808663fba0883495"
+    ],
+    "project_capstone": [
+        "train_capstone.py",
+        "759de56553d32e4fb991c4ca4ae39b20de1778e9bfcc89c24b005f96a6002c03"
     ]
 }
 
@@ -892,8 +919,7 @@ class LearningWorkspace:
             return None
         raw = path.read_bytes()
         normalized = raw.replace(b"\r\n", b"\n")
-        if b"from smartrain.services.learn.training_inputs" in normalized or (
-                ident == "ult_05_export" and b"import selected_checkpoint" in normalized):
+        if b"configure_learn_execution(training=True)" in normalized:
             return None
         return {"file": name, "sha256": _sha256(raw), "unchanged": _sha256(normalized) in known}
 

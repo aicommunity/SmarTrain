@@ -14,7 +14,9 @@ from smartrain.core.runtime.device_selector import (
 
 PROFILE_ENV = "SMART_TRAIN_LEARN_PROFILE"
 DEVICE_ENV = "SMART_TRAIN_LEARN_DEVICE"
-PROFILE_VERSION = 1
+PROFILE_VERSION = 2
+TRAINING_UNITS = ("ult_02_train", "ult_03_val", "ult_04_predict", "ult_05_export",
+                  "st_04_train_cli", "st_05_analyze", "st_06_test_registry", "lab_02_knobs", "project_capstone")
 
 _PROFILES: dict[str, dict[str, Any]] = {
     "cpu": {
@@ -24,6 +26,11 @@ _PROFILES: dict[str, dict[str, Any]] = {
         "val_images": 12,
         "test_images": 12,
         "epochs": 1,
+    },
+    "cpu_train": {
+        "id": "cpu_train", "dataset_profile": "cpu_train", "train_images": 24, "val_images": 12,
+        "test_images": 12, "epochs": 3, "batch": 4, "seed": 20261209, "start": "learn-start.pt",
+        "profile_version": PROFILE_VERSION,
     },
     "cpu_experiment": {
         "id": "cpu_experiment", "dataset_profile": "cpu_experiment", "train_images": 120,
@@ -62,7 +69,7 @@ def resolve_execution_profile(
             raise ValueError(f"Неизвестный профиль Learn: {requested_profile!r}; используйте cpu или cuda")
         if validate_device and requested_device and requested_device.casefold() != "auto":
             device_profile = "cuda" if is_cuda_device(requested_device) else "cpu"
-            if device_profile != ("cpu" if requested_profile == "cpu_experiment" else requested_profile):
+            if device_profile != ("cpu" if requested_profile in {"cpu_train", "cpu_experiment"} else requested_profile):
                 raise ValueError(
                     f"Профиль Learn {requested_profile!r} не соответствует устройству {requested_device!r}"
                 )
@@ -79,9 +86,11 @@ def resolve_execution_profile(
     return "cpu"
 
 
-def profile_id_for_device(device: str | None) -> str:
+def profile_id_for_device(device: str | None, unit_id: str = "") -> str:
     """Return the profile implied by a device already selected for this job."""
-    return "cuda" if is_cuda_device(device) else "cpu"
+    if is_cuda_device(device):
+        return "cuda"
+    return "cpu_train" if any(unit_id == u or unit_id.startswith(u + "_") for u in TRAINING_UNITS) else "cpu"
 
 
 def execution_profile(
@@ -95,7 +104,7 @@ def execution_profile(
     )
 
 
-def configure_learn_execution() -> dict[str, Any]:
+def configure_learn_execution(*, training: bool = False) -> dict[str, Any]:
     """Resolve and export the same device/profile pair to a lesson and its children."""
     requested_device = str(os.environ.get(DEVICE_ENV) or "").strip()
     requested_profile = str(os.environ.get(PROFILE_ENV) or "").strip().casefold()
@@ -103,7 +112,7 @@ def configure_learn_execution() -> dict[str, Any]:
     requested_profile = aliases.get(requested_profile, requested_profile)
 
     if not requested_device or requested_device.casefold() == "auto":
-        if requested_profile in {"cpu", "cpu_experiment"}:
+        if requested_profile in {"cpu", "cpu_train", "cpu_experiment"}:
             requested_device = "cpu"
         else:
             requested_device = default_device_value()
@@ -111,7 +120,27 @@ def configure_learn_execution() -> dict[str, Any]:
     if is_cuda_device(requested_device):
         validate_device_available(requested_device)
     device = resolve_device_request(requested_device)
-    profile = execution_profile(device=device)
+    if training and not is_cuda_device(device) and requested_profile in {"", "cpu"}:
+        requested_profile = "cpu_train"
+    profile = execution_profile(device=device, profile=requested_profile)
     os.environ[DEVICE_ENV] = device
     os.environ[PROFILE_ENV] = str(profile["id"])
     return {**profile, "device": device, "profile_version": PROFILE_VERSION}
+
+
+def starting_weights(execution: dict[str, Any]) -> str:
+    """Only CPU training lessons start from a separate train-only checkpoint."""
+    import hashlib
+    from importlib import resources
+    from pathlib import Path
+
+    from smartrain.core.training.managed_model_resolver import resolve_managed_model
+
+    if execution["id"] != "cpu_train":
+        return resolve_managed_model("yolo11n.pt") or "yolo11n.pt"
+    base = Path(str(resources.files("smartrain"))) / "courses/assets/learn_reference/start"
+    path = base / "learn-start.pt"
+    if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != "1878370bbf94602a68bf09cf504234a3c2d338b1a52445e832944357b3500834":
+        raise RuntimeError("Учебные стартовые веса отсутствуют или повреждены. Переустановите SmarTrain.")
+    print("Старт CPU — YOLO11n, 120 других кадров train, 10 эпох. Дообучение на 24 кадрах.", flush=True)
+    return str(path)

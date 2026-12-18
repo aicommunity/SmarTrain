@@ -149,7 +149,7 @@ class JobManager:
                 ))
         try:
             device = resolve_learn_device("cpu" if kind in {"demo", "prepare", "experiment"} else device)
-            profile = execution_profile(device=device, profile="cpu_experiment" if kind == "experiment" else profile_id_for_device(device))
+            profile = execution_profile(device=device, profile="cpu_experiment" if kind == "experiment" else profile_id_for_device(device, unit_id))
         except (RuntimeError, ValueError) as exc:
             raise LearningError(f"Не удалось выбрать профиль вычислений: {exc}") from exc
         with self._lock:
