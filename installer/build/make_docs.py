@@ -44,7 +44,9 @@ nav a, a { color:var(--blue); } h1,h2,h3 { line-height:1.25; } h1 { font-size:2r
 img { max-width:100%; height:auto; display:block; margin:18px auto; }
 pre { overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#172a3a; color:#f5f8fb; padding:16px; border-radius:8px; }
 code { font: .92em Consolas,"Cascadia Mono",monospace; } :not(pre)>code { background:var(--soft); border-radius:4px; padding:2px 5px; }
-table { width:100%; border-collapse:collapse; margin:18px 0; font-size:.94em; } th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; overflow-wrap:anywhere; } th { background:var(--soft); }
+table { width:100%; border-collapse:collapse; margin:18px 0; font-size:.94em; } th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; overflow-wrap:break-word; } th { background:var(--soft); }
+/* Respect word widths in printed tables. On a phone scroll the table within the page. */
+@media screen and (max-width:760px) { table { display:block; overflow-x:auto; } }
 blockquote { border-left:4px solid #83aeca; background:var(--soft); padding:8px 16px; margin:16px 0; }
 details { border:1px solid var(--line); border-radius:8px; padding:8px 16px; margin:16px 0; } summary { cursor:pointer; font-weight:600; }
 abbr[title] { text-decoration:underline dotted; cursor:help; }
