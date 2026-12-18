@@ -94,7 +94,9 @@ def _sanitize_stem(name: str) -> str:
 
 def _friendly_name_base(md: dict) -> str:
     ti = md["training_info"]
-    model = _sanitize_stem(str(ti["model"]))
+    # Metadata can point at an absolute checkpoint on a different OS. Do not
+    # include its installation path in the registry name or the published ID.
+    model = _sanitize_stem(str(ti["model"]).replace("\\", "/").rsplit("/", 1)[-1])
     ds = _sanitize_stem(str(ti["dataset"]["name"]))
     ds_entry = ti["dataset"]
     h = ds_entry["hash"]
