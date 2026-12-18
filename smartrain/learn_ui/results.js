@@ -1,7 +1,7 @@
 // Job results: state labels, summary, progress, failure diagnosis and result files (E5: split out of app.js).
 import { $, make } from "./dom.js";
 import { cleanLogLines, parseProgress } from "./log.js";
-import { renderCsv as renderCsvTable } from "./metrics.js";
+import { predictionRows, renderCsv as renderCsvTable } from "./metrics.js";
 
 export const JOB_STATE_NAMES = { queued: "В очереди", running: "Выполняется", passed: "Успешно", failed: "Не пройдено", error: "Ошибка", timeout: "Превышено время", cancelled: "Остановлено", skipped: "Пропущено" };
 
@@ -310,6 +310,41 @@ export function createResultFiles({ token, api }) {
         }).catch(() => {}); // Full error is available on opening the dialog.
       }
     });
+    const report = files.find(item => item.path.endsWith("/prediction_report.json"));
+    if (report) fetchText(data.job_id, report.path).then(raw => {
+      if (signal.aborted || !raw) return;
+      const rows = predictionRows(JSON.parse(raw));
+      if (!rows.length) return;
+      let index = 0;
+      const box = make("section", "prediction-view"), controls = make("div", "actions");
+      const prev = make("button", "secondary", "Предыдущий кадр"), next = make("button", "secondary", "Следующий кадр");
+      const summary = make("p", "muted"), pair = make("div", "prediction-pair");
+      summary.setAttribute("aria-live", "polite");
+      function display() {
+        const row = rows[index];
+        summary.textContent = (index + 1) + " из " + rows.length + " · " + row[0].name;
+        pair.replaceChildren();
+        for (const item of row) {
+          const file = files.find(f => f.path === item.path && f.kind === "image");
+          const name = item.title + " · " + item.imgsz + " px";
+          const button = make("button", "secondary", name);
+          button.append(make("span", "", "Рамок — " + (item.box_count ?? "нет данных") +
+            (item.class_counts ? " · каски " + (item.class_counts[0] ?? 0) + " · жилеты " + (item.class_counts[1] ?? 0) : "")));
+          if (file) {
+            button.title = file.path;
+            button.onclick = () => view(data, file);
+            observer.observe(button);
+          } else { button.disabled = true; button.append(" Изображение недоступно."); }
+          pair.append(button);
+        }
+      }
+      prev.onclick = () => { index = (index + rows.length - 1) % rows.length; display(); };
+      next.onclick = () => { index = (index + 1) % rows.length; display(); };
+      controls.append(prev, next);
+      box.append(make("h4", "", "Один кадр · сравнение детекций"), controls, summary, pair);
+      imagesPanel.prepend(box);
+      display();
+    }).catch(() => { if (!signal.aborted) imagesPanel.prepend(make("p", "", "Не удалось собрать пары по отчёту. Откройте изображения по отдельности.")); });
     for (const file of files.filter(item => item.kind === "image")) {
       const button = make("button", "secondary", file.path);
       button.title = file.path; button.onclick = () => view(data, file);

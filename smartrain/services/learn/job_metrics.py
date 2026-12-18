@@ -108,6 +108,10 @@ def _parse_metrics_csv(path: Path, relative: str, root: Path) -> dict[str, Any] 
         return None
 
     is_test = path.name.casefold().startswith("test_metrics")
+    # Per-class test rows are not epochs. Show them in the dedicated test table
+    # rather than promoting the final class to a whole-model comparison.
+    if is_test and "Class" in reader.fieldnames and len(rows) > 1:
+        return None
     split = "test" if is_test else "val"
     source_name = "test_metrics.csv" if is_test else "results.csv"
     metric_names = [name for name in rows[-1] if name != "epoch" and (
