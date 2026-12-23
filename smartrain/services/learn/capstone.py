@@ -46,6 +46,21 @@ def source(workspace, attempt, source_id, data_hash):
     return path
 
 
+def prediction_example(root):
+    """Match one rendered prediction to a test frame, excluding train/val plots."""
+    from PIL import Image
+
+    names = {path.stem for path in (root / "dataset/test/images").iterdir() if path.is_file()}
+    for path in sorted((root / "runs").rglob("*")):
+        if path.stem not in names or path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
+            continue
+        rel = path.relative_to(root).as_posix()
+        with Image.open(credits._file(root, rel)) as image:
+            image.verify()
+        return rel
+    return None
+
+
 def execute(workspace, job, cancel, callback):
     from .checking import _rebase_project_paths
     unit = workspace.get_unit(credits.PROJECT)
@@ -91,11 +106,22 @@ def execute(workspace, job, cancel, callback):
         if not ok:
             raise ValueError(reason)
     ok = bool(result["ok"] and "val" in events and "predict" in events and (root / REPORT).is_file())
+    preview = None
+    if ok:
+        try:
+            preview = prediction_example(root)
+        except (ValueError, OSError):
+            pass
+        if not preview:
+            ok = False
+            result["stderr"] = "Сохраните предсказания test в runs с именами кадров. Для predict укажите save=True."
     record = dict(job_id=job["job_id"], directory=directory.name, sha256=sha, data=job["data_fingerprint"],
                   code=credits.digest(root / SCRIPT), complete=ok, mode=mode, device=job["device"],
                   profile=profile, source_job_id=job.get("source_job_id"), files={})
     for rel in ([REPORT] if ok else []) + ([RUN+"/args.yaml", RUN+"/results.csv"] if mode == "full" else []):
         record["files"][rel] = credits.digest(credits._file(root, rel))
+    if preview:
+        record["example"] = {"path": preview, "sha256": credits.digest(credits._file(root, preview))}
     with workspace.lock:
         data = workspace.load_progress()
         if (cancel.is_set() or workspace._source_fingerprint(folder, unit) != job["input_fingerprint"]
@@ -168,6 +194,9 @@ def grade(workspace, folder, attempt, directory, check, cancel, callback):
             new = root / (rel if record is full else "debug.json")
             new.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(file, new)
+        example = record.get("example")
+        if not example or credits.digest(credits._file(old, example["path"])) != example["sha256"]:
+            raise ValueError("Нет подтверждённого изображения test. Повторите соответствующий режим с save=True.")
         report = read(old, REPORT)
         expected = WEIGHTS if record is full else "inputs/best.pt"
         if (Path(report["checkpoint"]).as_posix() != expected or report["val_split"] != "val"
@@ -189,5 +218,7 @@ def grade(workspace, folder, attempt, directory, check, cancel, callback):
         raise ValueError(detail)
     return dict(ok=True, status=0, kind="project", exit_code=0, workdir=str(root),
                 independent_validations=context["independent_validations"],
+                project_sources={r["mode"]: {key: r[key] for key in ("job_id", "sha256", "code", "data", "example")}
+                                 for r in (full, debug)},
                 detail="Оба режима, веса и отчёт согласованы.", device=full["device"],
                 execution_profile=full["profile"]["id"])

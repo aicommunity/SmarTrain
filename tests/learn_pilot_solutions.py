@@ -74,7 +74,7 @@ for i, k in enumerate(v.box.ap_class_index):
 frames = {}
 counts = {}
 for r in model.predict(source=TEST_IMAGES, imgsz=IMGSZ, device=DEVICE, conf=CONF,
-                       iou=IOU, batch=1, save=True, verbose=False):
+                       iou=IOU, batch=1, save=True, verbose=False, project=str(Path(PROJECT).resolve())):
     by_class = {}
     for value in r.boxes.cls.tolist():
         key = str(int(value))

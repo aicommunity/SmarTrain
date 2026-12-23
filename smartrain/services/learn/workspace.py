@@ -1233,6 +1233,8 @@ class LearningWorkspace:
                 "diagnostics": result.get("diagnostics") or [],
             },
         }
+        if result.get("project_sources"):
+            report["inputs"]["project_sources"] = result["project_sources"]
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         public_root = Path(result.get("result_path") or result_dir).resolve()
         result["exercise_report"] = report_path.relative_to(public_root).as_posix()

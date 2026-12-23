@@ -119,7 +119,7 @@ def _predict(parameters: dict) -> dict:
 def check_metrics(payload, metrics, rows):
     for key, actual in metrics.items():
         value = payload["metrics"][key]
-        if type(value) not in (int, float) or not math.isclose(value, actual, abs_tol=0.0005):
+        if type(value) not in (int, float) or not 0 <= value <= 1 or not math.isclose(value, actual, abs_tol=0.0005):
             raise ValueError(f"{key}: ожидалось {actual:.5f}, получено {value}")
     supplied = {row["class_id"]: row for row in payload["per_class"]}
     if len(supplied) != len(rows) or len(payload["per_class"]) != len(rows):
@@ -129,7 +129,7 @@ def check_metrics(payload, metrics, rows):
         for key, actual in row.items():
             value = claimed[key]
             if isinstance(actual, float):
-                if type(value) in (float, int) and math.isclose(actual, value, abs_tol=0.0005):
+                if type(value) in (float, int) and 0 <= value <= 1 and math.isclose(actual, value, abs_tol=0.0005):
                     continue
             elif type(actual) is type(value) and actual == value:
                 continue
