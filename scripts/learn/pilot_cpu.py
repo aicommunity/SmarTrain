@@ -9,6 +9,8 @@ import runpy
 import time
 from pathlib import Path
 
+import yaml
+
 from smartrain.services.learn.jobs import JobManager, LearningWorkspace, RunSession
 
 FIXTURES = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tests/learn_pilot_solutions.py"))
@@ -27,12 +29,17 @@ def run(manager, uid, kind, output, **options):
     start = time.monotonic()
     job = manager.start(kind, uid, "operator", device="cpu", **options)
     while job["state"] in ("running", "queued"):
+        if time.monotonic() - start > 1800:
+            manager.cancel(job["job_id"])
+            raise RuntimeError(f"Timed out: {uid}, {kind}")
         time.sleep(0.35)
         job = manager.get(job["job_id"])
     path = output / f"{uid}-{kind}-{job['phase']}-{job['job_id'][:8]}.json"
     path.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
     print(path.name, job["state"], round(time.monotonic()-start, 1), job.get("detail", ""), flush=True)
-    if job["state"] != "passed":
+    result = job.get("result") or {}
+    if (job["state"] != "passed" or result.get("exit_code") not in (0, None)
+            or (kind == "check" and not result.get("ok"))):
         raise RuntimeError(str(job.get("log"))[-900:])
     return job
 
@@ -40,14 +47,27 @@ def run(manager, uid, kind, output, **options):
 def report(folder, full):
     with (full/"runs/detect/capstone/results.csv").open(encoding="utf-8-sig") as stream:
         value = list(csv.DictReader(stream))[-1]["metrics/mAP50(B)"]
+    args = yaml.safe_load((full/"runs/detect/capstone/args.yaml").read_text(encoding="utf-8"))
+    counts = [len(list((full/"dataset"/part/"images").glob("*.jpg"))) for part in ("train", "val", "test")]
+    assert all(counts)
     notes = iter(["Детекция касок и жилетов для разметчика. Сравнить mAP50 на фиксированных кадрах.",
-                  "Использованы 24 train, 12 val и 12 test, синтетика с разметкой helmet и vest в формате YOLO.",
-                  "Модель YOLO11n, 64 пикселя, 3 эпохи на CPU, размер батча 4, начальные веса learn.pt.",
+                  f"Использованы {counts[0]} train, {counts[1]} val и {counts[2]} test, синтетика с разметкой helmet и vest.",
+                  f"Модель YOLO11n, imgsz={args['imgsz']}, epochs={args['epochs']}, batch={args['batch']}, "
+                  f"device={args['device']}, начальные веса learn.pt.",
                   f"Веса runs/detect/capstone/weights/best.pt, mAP50 на последней эпохе составила {value} на val.",
                   "Освещение реальной стройки неизвестно. Нужна оценка на размеченных ночных кадрах."])
     path = folder / "README.md"
-    text = path.read_text(encoding="utf-8").replace("epochs: null", "epochs: 3").replace("value: null", "value: "+value)
-    path.write_text(re.sub(r"(?m)^\[.*\]$", lambda _: next(notes), text), encoding="utf-8")
+    text = path.read_text(encoding="utf-8")
+    if "[Опишите" not in text and "epochs: null" not in text:
+        return  # Keep a completed report on a targeted retry.
+    for field, expected, actual in (("imgsz", 64, args["imgsz"]), ("epochs", "null", args["epochs"]),
+                                    ("value", "null", value)):
+        marker = f"{field}: {expected}"
+        assert text.count(marker) == 1, marker
+        text = text.replace(marker, f"{field}: {actual}")
+    text, count = re.subn(r"(?m)^\[.*\]$", lambda _: next(notes), text)
+    assert count == 5
+    path.write_text(text, encoding="utf-8")
 
 
 def project(w, manager, output):
@@ -105,8 +125,11 @@ def main():
             target = folder / w.get_unit(uid)["project"]["run"]["target"]
             old, new = EDITS[uid]
             source = target.read_text(encoding="utf-8")
-            assert old in source or new in source
-            target.write_text(source.replace(old, new), encoding="utf-8")
+            if old in source:
+                assert source.count(old) == 1
+                target.write_text(source.replace(old, new), encoding="utf-8")
+            else:
+                assert target.read_text(encoding="utf-8").count(new) == 1 and w.unit_view(uid)["mastered"]
             run(manager, uid, "check", args.out)
             assert w.unit_view(uid)["mastered"]
         except Exception:
