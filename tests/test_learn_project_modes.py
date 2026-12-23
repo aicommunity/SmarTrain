@@ -101,3 +101,49 @@ def test_debug_never_invokes_training_and_can_resume_after_analysis_failure(tmp_
     script.write_text(head + "m=YOLO(CHECKPOINT)\nm.val()\nm.predict()", encoding="utf-8")
     main()
     assert calls == ["train", "val", "predict"]
+
+
+def test_full_then_debug_preserves_the_original_dataset_bytes(tmp_path, monkeypatch):
+    import time
+
+    from smartrain.services.learn import capstone
+    from smartrain.services.learn.jobs import JobManager
+    from smartrain.services.learn.run_session import RunSession
+    from smartrain.services.learn.workspace import LearningError
+
+    workspace = LearningWorkspace(tmp_path)
+    manager = JobManager(workspace, RunSession())
+    uid = "project_capstone"
+    folder = workspace.create_project(uid)
+    manifest = folder / "dataset/data.yaml"
+    calls = []
+
+    def capture(workspace, job, cancel, callback):
+        calls.append((job["data_fingerprint"], manifest.read_bytes()))
+        return {"ok": True, "exit_code": 0}
+
+    def run(**options):
+        job = manager.start("run", uid, "operator", device="cpu", **options)
+        deadline = time.monotonic() + 15
+        while job["state"] in {"queued", "running"}:
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+            job = manager.get(job["job_id"])
+        assert job["state"] == "passed", job["detail"]
+        return job
+
+    monkeypatch.setattr(capstone, "execute", capture)
+    full = run(project_mode="full")
+
+    def check_origin(workspace, attempt, source_id, data_hash):
+        assert source_id == full["job_id"]
+        if data_hash != full["data_fingerprint"]:
+            raise ValueError("dataset changed")
+
+    monkeypatch.setattr(capstone, "source", check_origin)
+    run(project_mode="analyze", source_job_id=full["job_id"])
+    assert len(calls) == 2 and calls[0] == calls[1]
+    manifest.write_bytes(manifest.read_bytes() + b"# user edit")
+    with pytest.raises(LearningError, match="dataset changed"):
+        run(project_mode="analyze", source_job_id=full["job_id"])
+    assert manifest.read_bytes().endswith(b"# user edit")

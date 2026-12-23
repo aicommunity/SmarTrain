@@ -207,7 +207,9 @@ class JobManager:
                 attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
                 if context.get("requirements", {}).get("upgrade") and kind != "prepare":
                     raise LearningError("Откройте обновлённое задание в новой попытке.", status=409)
-                if unit_id == PROJECT and kind == "run":
+                # Re-seeding also serializes data.yaml, changing its bytes and invalidating
+                # the checkpoint even when the data has not changed. Keep existing inputs intact.
+                if unit_id == PROJECT and project_mode == "full" and not (project_path / "dataset").exists():
                     from .demo_dataset import seed_demo_into_project
                     seed_demo_into_project(project_path, profile=profile["id"])
                 fingerprint = self.workspace._source_fingerprint(project_path, unit)
