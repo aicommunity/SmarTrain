@@ -15,17 +15,23 @@ from smartrain.services.learn.jobs import JobManager, LearningWorkspace, RunSess
 
 FIXTURES = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tests/learn_pilot_solutions.py"))
 EDITS = {
+    "ult_01_dataset": ("", "1 0.7422 0.6133 0.1719 0.1953\n"),
     "ult_02_train": ("default=64", "default=96"),
     "ult_03_val": ("default=64", "default=96"),
     "ult_04_predict": ("default=0.25", "default=0.01"),
+    "ult_05_export": ("default=64", "default=96"),
+    "st_01_workspace": ("REPLACE_ME", ("raw_data", "datasets", "runs")),
     "st_02_scan": ('DATASET_NAME = "learn_demo"', 'DATASET_NAME = "learn_transfer"'),
+    "st_03_merge": ('CLASSES = "helmet,vest"', 'CLASSES = "vest"'),
+    "st_04_train_cli": ("default=64", "default=96"),
     "st_05_analyze": ("train_best_metrics/", "train_last_metrics/"),
+    "st_06_test_registry": ("PROMOTE_TO_REGISTRY = False", "PROMOTE_TO_REGISTRY = True"),
     "lab_01_prep": ('STRATEGY = "copy"', 'STRATEGY = "oversample"'),
     "lab_02_knobs": ("SIZE_B = 96", "SIZE_B = 128"),
 }
 
 
-def run(manager, uid, kind, output, **options):
+def run(manager, uid, kind, output, *, reject=False, **options):
     start = time.monotonic()
     job = manager.start(kind, uid, "operator", device="cpu", **options)
     while job["state"] in ("running", "queued"):
@@ -38,6 +44,10 @@ def run(manager, uid, kind, output, **options):
     path.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
     print(path.name, job["state"], round(time.monotonic()-start, 1), job.get("detail", ""), flush=True)
     result = job.get("result") or {}
+    if reject:
+        assert job["phase"] == "transfer" and job["state"] == "failed", job["state"]
+        assert result.get("ok") is False and not result.get("stale") and job["detail"]
+        return job
     if (job["state"] != "passed" or result.get("exit_code") not in (0, None)
             or (kind == "check" and not result.get("ok"))):
         raise RuntimeError(str(job.get("log"))[-900:])
@@ -88,6 +98,7 @@ def project(w, manager, output):
     root = w.state_dir / "results"
     for mode, record in modes.items():
         events = json.loads((root / record["directory"] / "calls.json").read_bytes())
+        assert {"val", "predict"} <= events.keys()
         assert ("train" in events) == (mode == "full") and set(events.values()) == {full["sha256"]}
     report(folder, root / full["directory"] / "p")
     run(manager, uid, "check", output)
@@ -116,20 +127,37 @@ def main():
                 project(w, manager, args.out)
                 continue
             folder = w.create_project(uid)
-            (folder/"solution.py").write_text(FIXTURES["SOLUTIONS"][uid], encoding="utf-8")
+            if uid in FIXTURES["SOLUTIONS"]:
+                (folder/"solution.py").write_text(FIXTURES["SOLUTIONS"][uid], encoding="utf-8")
+            if uid == "ult_01_dataset":
+                path = folder / "dataset/data.yaml"
+                path.write_text(path.read_text(encoding="utf-8").replace("REPLACE_ME", ".")
+                                .replace("broken/images", "val/images"), encoding="utf-8")
             if uid == "st_05_analyze" and not (folder/"analytics/comparison_runs.json").exists():
                 run(manager, uid, "run", args.out)
             if w.unit_view(uid)["phase"] == "practice":
                 run(manager, uid, "check", args.out)
             assert w.unit_view(uid)["phase"] == "transfer"
-            target = folder / w.get_unit(uid)["project"]["run"]["target"]
-            old, new = EDITS[uid]
-            source = target.read_text(encoding="utf-8")
-            if old in source:
-                assert source.count(old) == 1
-                target.write_text(source.replace(old, new), encoding="utf-8")
-            else:
-                assert target.read_text(encoding="utf-8").count(new) == 1 and w.unit_view(uid)["mastered"]
+            if not w.unit_view(uid)["mastered"]:
+                run(manager, uid, "check", args.out, reject=True)
+                assert not w.unit_view(uid)["mastered"]
+                target = folder / ({
+                    "ult_01_dataset": "dataset/test/labels/test_8.txt",
+                    "st_01_workspace": "README.md",
+                }.get(uid) or w.get_unit(uid)["project"]["run"]["target"])
+                old, new = EDITS[uid]
+                source = target.read_text(encoding="utf-8")
+                if uid == "ult_01_dataset":
+                    assert new not in source
+                    source = source.rstrip() + "\n" + new
+                elif uid == "st_01_workspace":
+                    assert source.count(old) == len(new)
+                    for replacement in new:
+                        source = source.replace(old, replacement, 1)
+                else:
+                    assert source.count(old) == 1
+                    source = source.replace(old, new)
+                target.write_text(source, encoding="utf-8")
             run(manager, uid, "check", args.out)
             assert w.unit_view(uid)["mastered"]
         except Exception:
