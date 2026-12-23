@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from . import credits
+
 import hashlib
 import importlib.util
 import json
@@ -375,7 +377,8 @@ class LearningWorkspace:
             attempts = data.setdefault("attempts", {}).setdefault(key, [])
             if not attempts:
                 attempt_id = f"{key}:attempt-1"
-                attempts.append({"id": attempt_id, "path": str(folder), "created_at": time.time()})
+                attempts.append({"id": attempt_id, "path": str(folder), "created_at": time.time(),
+                                 "unit_version": unit.get("version", 1)})
                 data.setdefault("active_attempts", {})[key] = attempt_id
             else:
                 active = data.setdefault("active_attempts", {}).get(key)
@@ -391,7 +394,7 @@ class LearningWorkspace:
             return self._new_attempt_locked(ident, track, rel, content)
 
     def _new_attempt_locked(self, ident: str, track: str | None, rel: str | None,
-                            content: str | None) -> dict[str, Any]:
+                            content: str | None, imported=None) -> dict[str, Any]:
         unit = self.get_unit(ident)
         if content is not None and rel not in self.project_manifest(ident).get("editable_files", []):
             raise LearningError("Нельзя ответвить черновик в этот файл")
@@ -407,6 +410,10 @@ class LearningWorkspace:
         # New attempts use a short folder (attempts/02): SmarTrain runs inside it go deep (result_layout).
         # Attempts created earlier keep their recorded attempts/attempt-NN paths.
         folder = self.root / "work" / track / ident / "attempts" / f"{number:02d}"
+        while folder.exists():
+            number += 1
+            new_id = f"{key}:attempt-{number}"
+            folder = folder.parent / f"{number:02d}"
         _copy_starter(unit["starter"], folder)
         learner_lesson = _HINT_RE.sub("", course_resource(unit["source"])).strip()
         (folder / "lesson.md").write_text(learner_lesson, encoding="utf-8")
@@ -425,9 +432,11 @@ class LearningWorkspace:
         with self.lock:
             data = self.load_progress()
             data.setdefault("attempts", {}).setdefault(key, []).append(
-                {"id": new_id, "path": str(folder), "created_at": time.time(),
+                {"id": new_id, "path": str(folder), "created_at": time.time(), "unit_version": unit.get("version", 1),
                  "branched_from": attempts[-1].get("id") if branch and attempts else None}
             )
+            if imported:
+                data.setdefault("requirements", {})[new_id] = imported
             data.setdefault("active_attempts", {})[key] = new_id
             data.setdefault("projects", {})[key] = {"path": str(folder)}
             data["tracks"][track]["current_unit"] = ident
@@ -477,6 +486,31 @@ class LearningWorkspace:
             self._activity("route_changed", track=track)
             return self.load_progress()
 
+    def _requirements(self, unit, data, key, track):
+        if unit["id"] not in (*credits.LEGACY, credits.PROJECT):
+            return {}
+        return credits.requirements(unit, data, key, self.checks,
+                                    self._source_fingerprint(self.project_dir(unit["id"], track), unit))
+
+    def upgrade(self, ident, track, source_id, *, preview=True, expected=None):
+        from .jobs import WorkspaceJobLease
+        with WorkspaceJobLease(self, "upgrade"), self.lock:
+            unit = self.get_unit(ident)
+            data = self.load_progress()
+            key = f"{track}:{ident}"
+            attempt = credits.active(data, key)
+            if (ident not in (*credits.LEGACY, credits.PROJECT) or not source_id
+                    or source_id != attempt.get("id") or attempt.get("unit_version", 0) >= unit["version"]):
+                raise LearningError("Попытка изменилась или уже обновлена", status=409)
+            earned, missing, _ = credits.review(self, unit, track, source_id, data)
+            plan = _sha256(json.dumps([source_id, data.get("reset_at"), earned, missing], sort_keys=True).encode())
+            if preview:
+                return {"earned": earned, "missing": missing, "plan": plan}
+            if expected != plan:
+                raise LearningError("Результаты изменились. Откройте предварительный просмотр снова.", status=409)
+            result = self._new_attempt_locked(ident, track, None, None, imported=earned)
+            return result
+
     def list_units(self, track: str | None = None) -> list[dict[str, Any]]:
         data = self.load_progress()
         track = track or data["track"]
@@ -501,14 +535,17 @@ class LearningWorkspace:
                 or verification.get("input_fingerprint") != self._source_fingerprint(self.project_dir(unit["id"], track), unit)
                 or verification.get("attempt_id") != (data.get("active_attempts") or {}).get(key)
             )
+            req = self._requirements(unit, data, key, track)
+            if req:
+                needs_recheck = bool(has_history and req["missing"])
             result.append(
                 {
                     "id": unit["id"],
                     "title": unit["title"],
                     "category": unit["category"],
                     "duration_minutes": unit.get("duration_minutes"),
-                    "completed": unit["id"] in completed,
-                    "mastered": unit["id"] in mastered,
+                    "completed": ("practice" in req["earned"] or "project" in req["earned"]) if req else unit["id"] in completed,
+                    "mastered": not req["missing"] if req else unit["id"] in mastered,
                     "needs_recheck": needs_recheck,
                     "intro": unit.get("objective") or unit.get("operator_intro") or unit.get("engineer_intro") or "",
                     "skills": list(unit.get("skills") or []),
@@ -559,6 +596,14 @@ class LearningWorkspace:
             and verification_context_valid
             and verification.get("phase") in {"practice", "transfer"}
         )
+        req = self._requirements(unit, data, key, track)
+        if req:
+            needs_recheck = bool(has_history and req["missing"])
+            in_transfer = "practice" in req["earned"]
+            if req["upgrade"] and ident in credits.LEGACY:
+                manifest = dict(manifest, default_file=manifest["run"]["target"], default_by_phase={})
+            elif req["code_only"]:
+                manifest = dict(manifest, default_file="solution.py", default_by_phase={})
         if unit.get("check_level") == "transfer":
             in_transfer = True
         task_id = unit.get("transfer_task") if in_transfer else unit.get("task")
@@ -616,8 +661,10 @@ class LearningWorkspace:
             "in_transfer": in_transfer,
             "transfer_prompt": unit.get("transfer_prompt"),
             "has_transfer": bool(unit.get("transfer_task")),
-            "completed": ident in state["completed"],
-            "mastered": ident in state["mastered"],
+            "requirements": req,
+            "historical_mastered": ident in state["mastered"],
+            "completed": ("practice" in req["earned"] or "project" in req["earned"]) if req else ident in state["completed"],
+            "mastered": not req["missing"] if req else ident in state["mastered"],
             "needs_recheck": needs_recheck,
             "interaction": manifest.get("interaction", "code"),
             "project": manifest,
@@ -848,8 +895,10 @@ class LearningWorkspace:
         if manifest.get("interaction") != "code":
             return {"path": "", "relative_path": "", "content": "", "sha256": "",
                     "editable": False, "files": []}
+        view = self.unit_view(ident, track)
+        manifest = view["project"]
         selected = rel or str((manifest.get("default_by_phase") or {}).get(
-            self.unit_view(ident, track)["phase"], manifest.get("default_file") or ""))
+            view["phase"], manifest.get("default_file") or ""))
         if selected not in manifest.get("editable_files", []):
             raise LearningError(f"Файл {selected!r} не разрешён для редактирования в уроке {ident}")
         path = self._project_file(folder, selected)
@@ -1223,14 +1272,23 @@ class LearningWorkspace:
         job_id = job_id or uuid.uuid4().hex
         # Short folder names keep SmarTrain's deep run files under the Windows path limit (result_layout).
         result_dir = new_result_dir(self.state_dir / "results", job_id)
-        result = check_task(task_id, folder, device=device, answers=answers,
-                            workdir=result_dir, record_workdir=True,
-                            learn_root=self.root, project_dirname=RESULT_PROJECT_DIRNAME,
-                            clean_paths=unit.get("project", {}).get("check_clean_paths", []),
-                            include_patterns=[*unit["project"].get("editable_files", []),
-                                              *unit["project"].get("support_files", []),
-                                              *unit["project"].get("input_patterns", [])],
-                            cancel_event=cancel_event, output_callback=output_callback)
+        req = view.get("requirements") or {}
+        code_only = req.get("code_only", False)
+        if req.get("upgrade"):
+            raise LearningError("Откройте обновлённое задание в новой попытке.", status=409)
+        if code_only:
+            ok, detail = credits.check_code_only(self, unit, folder, track, req, cancel_event)
+            result = dict(status=STATUS_OK if ok else 1, ok=ok, detail=detail, task_id=task_id,
+                          kind="code", exit_code=0 if ok else 1, check_version=self.checks[task_id]["version"])
+        else:
+            result = check_task(task_id, folder, device=device, answers=answers,
+                                workdir=result_dir, record_workdir=True,
+                                learn_root=self.root, project_dirname=RESULT_PROJECT_DIRNAME,
+                                clean_paths=unit.get("project", {}).get("check_clean_paths", []),
+                                include_patterns=[*unit["project"].get("editable_files", []),
+                                                  *unit["project"].get("support_files", []),
+                                                  *unit["project"].get("input_patterns", [])],
+                                cancel_event=cancel_event, output_callback=output_callback)
         after = self._source_fingerprint(folder, unit)
         stale = before != after or (
             expected_input_fingerprint is not None and before != expected_input_fingerprint
@@ -1281,7 +1339,8 @@ class LearningWorkspace:
                     "diagnostics": result.get("diagnostics") or [],
                     "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 }
-            if result.get("status") == STATUS_OK and not stale:
+            if (result.get("status") == STATUS_OK and not stale
+                    and not (cancel_event and cancel_event.is_set())):
                 key = f"{track}:{ident}"
                 data.get("superseded_quizzes", {}).pop(key, None)
                 data.setdefault("verified_files", {})[key] = {
@@ -1295,6 +1354,9 @@ class LearningWorkspace:
                     "attempt_id": attempt_id,
                     "verified_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 }
+                if req:
+                    mastered = credits.award(data, unit, attempt_id, data["verified_files"][key], code_only)
+                    level = "transfer" if mastered else "practice"
                 skills = list(unit.get("skills") or [])
                 if level == "practice":
                     if ident not in state["completed"]:

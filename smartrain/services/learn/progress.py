@@ -150,6 +150,8 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
         raise ProgressError("Unsupported progress schema_version")
 
     normalized = dict(data)
+    normalized.setdefault("requirements_schema", 1)
+    normalized.setdefault("requirements", {})
     normalized.setdefault("track", "operator")
     normalized.setdefault("verified_files", {})
     normalized.setdefault("projects", {})
@@ -183,7 +185,7 @@ def _load_progress(path: Path) -> dict[str, Any]:
 
     if not isinstance(data, dict):
         raise ProgressError("Progress file must contain a JSON object")
-    migrated = data.get("schema_version") in {1, 2}
+    migrated = data.get("schema_version") in {1, 2} or "requirements_schema" not in data
     normalized = _normalize(data)
     if migrated:
         # Preserve the previous state in .bak before committing the new schema.

@@ -32,6 +32,9 @@ def tree_size(root: Path) -> int:
 def _protection(progress, jobs):
     protected = {value.get("result_id"): "Подтверждает освоение урока"
                  for value in progress.get("verified_files", {}).values()}
+    for group in progress.get("requirements", {}).values():
+        for entry in group.values():
+            protected[entry.get("job_id")] = "Подтверждает часть задания"
     attempts = [item for group in progress.get("attempts", {}).values() for item in group]
     for entry in [*attempts, *jobs]:
         for job_id in entry.get("input_job_ids") or []:

@@ -586,6 +586,10 @@ class LearningService:
                     elif path == "/api/project/open":
                         self._json(200, service.workspace.open_project_folder(
                             body.get("id", ""), body.get("track"), body.get("attempt_id")))
+                    elif path == "/api/attempts/upgrade":
+                        self._json(200, service.workspace.upgrade(
+                            body.get("id", ""), body.get("track", "operator"), body.get("attempt_id"),
+                            preview=body.get("preview") is not False, expected=body.get("plan")))
                     elif path == "/api/new-attempt":
                         self._json(200, service.jobs.new_attempt(body.get("id", ""), body.get("track"),
                                                                       body.get("path"), body.get("content")))
