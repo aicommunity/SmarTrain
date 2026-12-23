@@ -511,8 +511,25 @@ class LearningWorkspace:
             result = self._new_attempt_locked(ident, track, None, None, imported=earned)
             return result
 
-    def list_units(self, track: str | None = None) -> list[dict[str, Any]]:
+    def public_progress(self) -> dict[str, Any]:
+        """Project history into the same active-attempt view as the catalog."""
         data = self.load_progress()
+        for track, state in data["tracks"].items():
+            units = self.list_units(track, snapshot=data)
+            state["historical_mastered"] = state["mastered"]
+            state["historical_completed"] = state["completed"]
+            current = [u for u in units if u["mastered"] and not u["needs_recheck"]]
+            completed = [u for u in units if u["completed"] and
+                         (not u["needs_recheck"] or "practice" in u.get("requirements", {}).get("earned", {}))]
+            for key, group in (("completed", completed), ("mastered", current)):
+                state[key] = [u["id"] for u in group]
+            state["mastered_skills"] = sorted({skill for u in current for skill in u["skills"]})
+            state["practiced_skills"] = sorted({skill for u in completed for skill in u["skills"]})
+        data.update(data["tracks"][data["track"]])
+        return data
+
+    def list_units(self, track: str | None = None, *, snapshot=None) -> list[dict[str, Any]]:
+        data = snapshot if snapshot is not None else self.load_progress()
         track = track or data["track"]
         if track not in TRACKS:
             raise LearningError("track must be operator or engineer")
@@ -547,6 +564,7 @@ class LearningWorkspace:
                     "completed": ("practice" in req["earned"] or "project" in req["earned"]) if req else unit["id"] in completed,
                     "mastered": not req["missing"] if req else unit["id"] in mastered,
                     "needs_recheck": needs_recheck,
+                    "requirements": req,
                     "intro": unit.get("objective") or unit.get("operator_intro") or unit.get("engineer_intro") or "",
                     "skills": list(unit.get("skills") or []),
                 }
@@ -1461,7 +1479,8 @@ class LearningWorkspace:
         return {
             "root": str(self.root),
             "track": data["track"],
-            "completed": sum(bool(u["completed"]) for u in current),
+            "completed": sum(bool(u["completed"]) and (not u["needs_recheck"] or
+                             "practice" in u.get("requirements", {}).get("earned", {})) for u in units),
             "mastered": sum(bool(u["mastered"]) for u in current),
             "historical_mastered": len(state["mastered"]),
             "total": len([u for u in self.units.values() if data["track"] in u["tracks"]]),

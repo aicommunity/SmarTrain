@@ -424,7 +424,7 @@ class LearningService:
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, {"track": track, "units": service.workspace.list_units(track)})
                     elif path == "/api/progress":
-                        progress = service.workspace.load_progress()
+                        progress = service.workspace.public_progress()
                         progress["workspace_path"] = str(service.workspace.root)
                         progress["skill_names"] = service.workspace._catalog_data.get("skill_names", {})
                         self._json(200, progress)

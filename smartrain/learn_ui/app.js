@@ -121,6 +121,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   function setJobSummary(message, state = "neutral") {
     const summary = $("job-summary");
+    delete summary.dataset.source;
     summary.textContent = message;
     summary.className = `job-summary ${state}`;
   }
@@ -181,6 +182,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   // ------------------------------------------------------------------ editor (U15)
   function isDirty() { return editorController.isDirty(); }
   function updateDirty() {
+    if (isDirty() && $("job-summary").dataset.source === currentPath) {
+      setJobSummary("Код изменён после проверки. Проверьте функцию ещё раз.");
+    }
     setSaveState(isDirty() ? "Есть изменения" : codeMeta.editable ? "Сохранено" : "Без редактора");
     if (currentUnit) $("phase-badge").textContent = phaseLabel(currentUnit, isDirty());
     updateActionAvailability();
@@ -384,7 +388,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("btn-check").textContent = "Проверить задание";
     $("btn-hint").hidden = quiz && !unit.hints_total;
     $("first-step").textContent = unit.requirements?.upgrade ? "Предыдущая попытка" : unit.first_step || "";
-    renderRequirements(unit);
+    renderRequirements(unit, id => showSavedJob(id, loadSequence).catch(showError));
     $("result-location").textContent = unit.result_location || "";
     $("more-actions").open = false;
     if (quiz) { editorController.setContent("", { editable: false }); codeMeta = { editable: false, sha256: "", path: "" }; }
@@ -422,7 +426,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       try {
         currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
         $("phase-badge").textContent = phaseLabel(currentUnit);
-        renderAttempts(currentUnit);
+        renderAttempts(currentUnit); renderRequirements(currentUnit, id => showSavedJob(id, loadSequence).catch(showError));
         await refreshCatalog();
       } catch (_) { /* The save is committed; status refresh can happen on the next action. */ }
       return true;
@@ -549,6 +553,31 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const sameAttempt = job.unit_id === currentId && job.track === activeTrack && job.attempt_id === activeAttemptId;
     const summary = jobSummary(job, { sameAttempt, hasTransfer: currentUnit ? Boolean(currentUnit.has_transfer) : undefined });
     setJobSummary(summary.text, summary.state);
+    if (sameAttempt && !isRunning(job.state) && (job.kind === "probe" || job.kind === "check") &&
+        currentUnit.project?.editable_files?.includes("solution.py")) {
+      const match = /solution\.py:(\d+)/.exec(job.detail || "");
+      const isCode = job.kind === "probe" || match || /solution\.py/.test(job.detail || "");
+      if (isCode) $("job-summary").dataset.source = "solution.py";
+      if (match && !result.stale) {
+        const line = Number(match[1]);
+        const button = make("button", "secondary", "К строке " + line);
+        button.type = "button";
+        button.onclick = () => withActionLock(async () => {
+          const sequence = loadSequence;
+          if (!await prepareAction() || sequence !== loadSequence) return;
+          if (currentPath !== "solution.py") await loadCode("solution.py", sequence);
+          if (sequence !== loadSequence || currentPath !== "solution.py") return;
+          const rows = editor.value.split("\n");
+          if (line < 1 || line > rows.length) return;
+          const start = rows.slice(0, line-1).reduce((n, row) => n + row.length + 1, 0);
+          editor.focus();
+          editor.setSelectionRange(start, start + rows[line-1].length);
+          editor.scrollTop = Math.max(0, (line - 3) * parseFloat(getComputedStyle(editor).lineHeight));
+          editor.scrollIntoView({block: "center"});
+        }).catch(showError);
+        $("job-summary").append(" ", button);
+      }
+    }
     $("job-state").hidden = !isQuiz && (isRunning(job.state) || ["passed", "cancelled"].includes(job.state));
     if (sameAttempt && job.project_mode !== "full" && job.kind === "run" && job.state === "passed" && !job.artifacts_removed_at &&
         (!currentUnit.mastered || currentUnit.needs_recheck) && job.phase === currentUnit.phase) {
@@ -589,7 +618,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderAssignment(unit);
     await renderCheckpointChoices(unit, sequence);
     if (sequence !== loadSequence) return;
-    renderHints(unit); renderAttempts(unit); renderStarterUpdate(unit); renderRequirements(unit);
+    renderHints(unit); renderAttempts(unit); renderStarterUpdate(unit); renderRequirements(unit, id => showSavedJob(id, loadSequence).catch(showError));
     if (previousPhase !== unit.phase && !isDirty()) await loadCode(null, sequence);
     return previousPhase !== unit.phase;
   }

@@ -553,6 +553,13 @@ def test_programming_from_predict_and_project(tmp_path):
         expect(page.locator("#file-select")).to_have_value("solution.py")
         editor = page.locator("#editor")
         solution = _pilot_solution(uid)
+        editor.fill("def broken(:")
+        page.locator("#btn-probe").click()
+        page.get_by_role("button", name="К строке 1", exact=True).click(timeout=15000)
+        expect(editor).to_be_focused()
+        assert editor.evaluate("e => e.selectionStart === 0 && e.selectionEnd === e.value.length")
+        editor.fill(solution)
+        expect(page.locator("#job-summary")).to_contain_text("Код изменён")
         for source, msg, name in [(solution.replace("sum(not ids for ids in frames.values())", "9"),
                                    "Кадры без рамок", "predict-error"), (solution, "Функции проверены", "predict-ok")]:
             editor.fill(source)

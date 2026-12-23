@@ -121,10 +121,19 @@ export function requirementsText(unit) {
   return lines;
 }
 
-export function renderRequirements(unit) {
+export function renderRequirements(unit, viewSource) {
   const box = $("requirements");
   const lines = requirementsText(unit);
   box.replaceChildren(...lines.map(text => make("p", "", text)));
+  if (viewSource) {
+    for (const [phase, receipt] of Object.entries(unit.requirements?.earned || {})) {
+      if (receipt.source !== "0.0.13" || !receipt.job_id) continue;
+      const button = make("button", "secondary", phase === "practice" ? "Посмотреть прежнюю практику" : "Посмотреть прежний вариант");
+      button.type = "button";
+      button.onclick = () => viewSource(receipt.job_id);
+      box.append(button);
+    }
+  }
   box.hidden = !lines.length;
   const req = unit.requirements || {};
   const project = unit.id === "project_capstone";

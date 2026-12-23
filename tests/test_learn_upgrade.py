@@ -49,6 +49,9 @@ def test_transfer_of_receipts_and_recheck(tmp_path):
     import runpy
     w = LearningWorkspace(tmp_path)
     attempt, folder = old_attempt(w)
+    public = w.public_progress()
+    assert UNIT in public["historical_mastered"] and UNIT not in public["mastered"]
+    assert UNIT in w.load_progress()["tracks"]["operator"]["mastered"]
     source = folder / "setup_and_scan.py"
     before = digest(source)
     old_check(w, attempt, "practice")
@@ -64,6 +67,7 @@ def test_transfer_of_receipts_and_recheck(tmp_path):
     result = w.run_check(unit_id=UNIT)
     assert result["ok"], result
     assert LearningWorkspace(tmp_path).unit_view(UNIT)["mastered"]
+    assert UNIT in w.public_progress()["mastered"]
     assert digest(source) == before and transfer.exists()
     with pytest.raises(LearningError):
         w.upgrade(UNIT, "operator", attempt)
