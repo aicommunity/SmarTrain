@@ -65,9 +65,14 @@ export function bindLessonNavigation(onOpen) {
     if (nav.offsetHeight) document.documentElement.style.setProperty("--nav-height", nav.offsetHeight + "px");
   }).observe(nav);
 
-  function top() {
+  // Measure before changing the DOM. A shorter page may clamp scrollY immediately.
+  const lessonStart = () => nav.parentElement.getBoundingClientRect().top + window.scrollY;
+  const header = document.querySelector(".topbar");
+  const start = () => header.getBoundingClientRect().bottom <= 0 ? lessonStart() : window.scrollY;
+
+  function top(y = start()) {
     $("unit-title").focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: y, behavior: "instant" });
   }
 
   function select(name) {
@@ -81,11 +86,12 @@ export function bindLessonNavigation(onOpen) {
 
   function show(name, destination = null, block = "center") {
     if (name !== part) {
-      positions[part] = window.scrollY;
+      const y = start();
+      positions[part] = Math.max(0, window.scrollY - lessonStart());
       select(name);
       if (!destination) {
-        const start = nav.parentElement.getBoundingClientRect().top + window.scrollY;
-        window.scrollTo({ top: positions[part] ?? start, behavior: "instant" });
+        const offset = positions[part];
+        window.scrollTo({ top: offset ? lessonStart() + offset : y, behavior: "instant" });
         const target = name === "theory" && returnLink?.isConnected ? returnLink : $("part-" + name);
         target.focus({ preventScroll: true });
       }
@@ -130,9 +136,9 @@ export function bindLessonNavigation(onOpen) {
       show(["ArrowLeft", "Home"].includes(event.key) ? "theory" : "practice");
     };
   }
-  $("lesson-top").onclick = top;
+  $("lesson-top").onclick = () => top();
   $("to-practice").onclick = () => show("practice");
   $("jump-work").onclick = () => show("practice", $("workbench").hidden ? $("quiz").querySelector("input") : $("editor"));
   $("jump-results").onclick = () => show("practice", $("results-card"), "start");
-  return { setLesson, show, openPractice, top, contents, get part() { return part; } };
+  return { setLesson, show, openPractice, start, top, contents, get part() { return part; } };
 }

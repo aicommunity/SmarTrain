@@ -367,7 +367,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
   }
   async function loadUnit(id, track, sequence, {
-    focusTask = false, history = "push", focus = true, feedback = "",
+    start = navigation.start(), focusTask = false, history = "push", focus = true, feedback = "",
     part = id === currentId ? navigation.part : "theory",
   } = {}) {
     // Поздний ответ с кодом предыдущего урока не должен перерисовать новый редактор.
@@ -379,6 +379,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (sequence !== loadSequence) return;
     const unit = await api(`/api/unit?id=${encodeURIComponent(id)}&track=${encodeURIComponent(track)}`);
     if (sequence !== loadSequence) return;
+    // Settle at the incoming lesson's start before the old content is replaced.
+    if (focus && !focusTask && $("welcome").hidden) navigation.top(start);
     currentUnit = unit;
     if (history === "push" && unitFromHash() !== id) window.history.pushState({ unit: id }, "", unitHash(id));
     else if (history === "replace") window.history.replaceState({ unit: id }, "", unitHash(id));
@@ -425,7 +427,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (focusTask) {
       $("btn-check-quiz").focus({ preventScroll: true });
     } else if (focus) {
-      navigation.top();
+      navigation.top(start);
     }
     updateActionAvailability();
   }
@@ -478,11 +480,12 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     return true;
   }
   async function navigateToUnit(id, options = {}) {
+    const start = $("welcome").hidden ? navigation.start() : 0;
     navigation.contents.close();
     if (!$("welcome").hidden) hideWelcome();
     if (id === currentId) {
       if (options.history !== "none" && unitFromHash() !== id) window.history.pushState({ unit: id }, "", unitHash(id));
-      navigation.top();
+      navigation.top(start);
       return;
     }
     // From the click on, the previous lesson's buttons must not act: saving its draft is still in progress.
@@ -492,7 +495,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     try {
       if (!await prepareAction()) return;
       opened = true;
-      await openUnit(id, activeTrack, options);
+      await openUnit(id, activeTrack, { ...options, start });
     } finally {
       if (!opened && sequence === loadSequence) { setUnitLoading(false); updateActionAvailability(); }
     }

@@ -730,3 +730,50 @@ def test_preview_upgrade_and_solve_code(tmp_path):
         expect(page.locator("#phase-badge")).to_have_text("Навык подтверждён", timeout=30000)
         _capture(page, "upgraded")
         assert w.unit_view(uid)["mastered"]
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_navigation_retains_header_and_returns_to_reading(tmp_path, width):
+    with serve(LearningService(LearningWorkspace(tmp_path / "learn"))) as server, browser_page(
+        {"width": width, "height": 840}, classic=True
+    ) as (page, expect):
+        page.goto(url(server, "/#/unit/ult_02_train"), wait_until="networkidle")
+        lesson_ready(page, expect)
+        nav = page.locator("#lesson-nav")
+        header = page.locator(".topbar")
+        initial = nav.bounding_box()["y"]
+        assert initial > 0
+        page.locator("#part-practice").click()
+        assert nav.bounding_box()["y"] == pytest.approx(initial, abs=1)
+        page.evaluate("window.scrollTo(0, 900)")
+        y = page.evaluate("window.scrollY")
+        page.locator("#part-theory").click()
+        assert nav.bounding_box()["y"] == pytest.approx(0, abs=1)
+        expect(header).not_to_be_in_viewport()
+        expect(page.locator("#unit-title")).to_be_in_viewport()
+        page.locator("#part-practice").click()
+        assert page.evaluate("window.scrollY") == pytest.approx(y, abs=1)
+        page.evaluate("""() => {
+            window.headerSamples = [];
+            const measure = () => {
+                if (!window.headerSamples) return;
+                window.headerSamples.push(document.querySelector(".topbar").getBoundingClientRect().bottom);
+                requestAnimationFrame(measure);
+            };
+            measure();
+        }""")
+        page.locator("#lesson-next").click()
+        expect(page.locator("#unit-title")).to_have_text("Валидация и метрики")
+        lesson_ready(page, expect)
+        expect(page.locator("#unit-title")).to_be_in_viewport()
+        assert nav.bounding_box()["y"] == pytest.approx(0, abs=1)
+        page.go_back()
+        expect(page.locator("#unit-title")).to_have_text("Первое обучение Ultralytics")
+        lesson_ready(page, expect)
+        expect(page.locator("#practice")).to_be_visible()
+        assert page.evaluate("Math.max(...window.headerSamples)") <= 0
+        page.evaluate("window.headerSamples = null; window.scrollTo(0, 0)")
+        page.locator("#lesson-prev").click()
+        expect(page.locator("#lesson-top")).to_have_text("Урок 5 из 18")
+        lesson_ready(page, expect)
+        assert nav.bounding_box()["y"] == pytest.approx(initial, abs=1)
