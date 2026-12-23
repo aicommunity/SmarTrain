@@ -6,8 +6,8 @@ from pathlib import Path
 
 import yaml
 
+from smartrain import __version__
 from smartrain.core.runtime.workspace_paths import (
-    CLASS_NAMES_FILE,
     DATASETS_INFO_FILE,
     DATASETS_SCAN_SUMMARY_FILE,
     deploy_workspace,
@@ -78,6 +78,7 @@ def test_datasets_json_writes_scan_summary_and_diff(tmp_path: Path) -> None:
     passport_1 = tmp_path / "datasets" / "ds_a" / "dataset_passport.json"
     assert passport_1.is_file()
     p1 = json.loads(passport_1.read_text(encoding="utf-8"))
+    assert p1["tool_version"] == f"smartrain-{__version__}"
     assert p1["command"] == "scan"
     assert p1["parameters"]["kind"] == "initial"
     assert p1["stats_after"]["classes"] == 1

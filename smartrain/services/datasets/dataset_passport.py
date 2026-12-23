@@ -5,6 +5,7 @@ import os
 from datetime import datetime, timezone
 from typing import Any
 
+from smartrain import __version__
 from smartrain.core.runtime.path_portable import relativize_abs_paths_in_obj, relativize_if_under
 from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
 
@@ -56,7 +57,7 @@ def write_dataset_passport(
             "name": os.path.basename(os.path.normpath(output_dataset_dir)),
             "path": created_path,
         },
-        "tool_version": "smartrain-0.1.0",
+        "tool_version": f"smartrain-{__version__}",
         "parameters": norm_parameters,
         "transformations": transformations,
         "random_seed": random_seed,
