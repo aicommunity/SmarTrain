@@ -178,7 +178,7 @@ source = "ultralytics/ult_05_export.md"
 starter = "starters/ult_05_export"
 task = "ult_05_export_practice"
 transfer_task = "ult_05_export_transfer"
-transfer_prompt = "Экспортируйте модель с --imgsz 96. Какой вход теперь ожидает файл .onnx?"
+transfer_prompt = "В export.py у параметра --imgsz замените default=64 на default=96 и повторите экспорт. Какой вход теперь ожидает файл .onnx?"
 skills = ["ult_export"]
 operator_intro = "Получите .onnx из best.pt."
 engineer_intro = "Вызовите model.export(format='onnx')."
@@ -204,7 +204,7 @@ operator_intro = "Выполните smartrain deploy в папке урока."
 engineer_intro = "Изучите, за что отвечает каждый каталог рабочего пространства."
 self_check = "st_01_workspace_self"
 version = 2
-project = { interaction = "code", support_files = [], default_file = "README.md", editable_files = ["README.md"], run = { kind = "cli", args = ["deploy", "."] }, artifact_patterns = ["raw_data", "datasets", "runs"], first_step = "Ознакомьтесь со структурой и создайте layout учебного workspace.", result_location = "Каталоги появятся в файловом списке проекта.", input_patterns = [], check_clean_paths = ["raw_data", "datasets", "runs"] }
+project = { interaction = "code", support_files = [], default_file = "README.md", editable_files = ["README.md"], run = { kind = "cli", args = ["deploy", "."] }, artifact_patterns = ["raw_data", "datasets", "runs"], first_step = "Нажмите «Проверить задание», чтобы создать рабочее пространство в проверочной копии.", result_location = "На вкладке «Файлы» нажмите «Открыть папку результата», чтобы увидеть и пустые каталоги.", input_patterns = [], check_clean_paths = ["raw_data", "datasets", "runs"] }
 
 [[units]]
 id = "st_02_scan"
