@@ -95,6 +95,113 @@ def test_dark_theme_is_applied_readable_and_remembered(tmp_path) -> None:
         assert (light + 0.05) / (dark + 0.05) >= 4.5, (background, text)
 
 
+def test_parts_keep_scroll_draft_and_result_tab(tmp_path):
+    with serve(LearningService(LearningWorkspace(tmp_path / "learn"))) as server, browser_page(
+        {"width": 1366, "height": 768}, classic=True
+    ) as (page, expect):
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(url(server, "/#/unit/ult_02_train"), wait_until="networkidle")
+        lesson_ready(page, expect)
+        theory, practice = page.locator("#part-theory"), page.locator("#part-practice")
+        expect(page.locator("#practice")).to_be_hidden()
+        expect(page.locator("#lesson-top")).to_have_text("Урок 6 из 18")
+        page.locator("#contents").click()
+        expect(page.locator("#program")).to_be_hidden()
+        page.locator("#contents").click()
+        expect(page.locator("#program")).to_be_visible()
+
+        page.evaluate("window.scrollTo(0, 1200)")
+        expect(theory).to_be_in_viewport()
+        reading = page.evaluate("scrollY")
+        theory.press("ArrowRight")
+        expect(practice).to_be_focused()
+        expect(page.locator("#theory")).to_be_hidden()
+        assert page.locator("#practice").evaluate("e => getComputedStyle(e).overflowY") == "visible"
+        page.locator("#jump-work").click()
+        editor = page.locator("#editor")
+        expect(editor).to_be_focused()
+        draft = editor.input_value() + "\n# own draft"
+        editor.fill(draft)
+        page.locator("#jump-results").click()
+        page.locator("#tab-files").click()
+        working = page.evaluate("scrollY")
+        assert working > 300
+        theory.click()
+        assert abs(page.evaluate("scrollY") - reading) < 3
+        practice.click()
+        assert abs(page.evaluate("scrollY") - working) < 3
+        expect(page.locator("#tab-files")).to_have_attribute("aria-selected", "true")
+        expect(editor).to_have_value(draft)
+        expect(page.locator("#save-state")).to_have_text("Есть изменения")
+
+        theory.click()
+        link = page.locator("[data-lesson-action=metrics]").first
+        link.click()
+        expect(page.locator("#tab-metrics")).to_be_focused()
+        expect(page.locator("#result-metrics")).to_be_visible()
+        theory.click()
+        expect(link).to_be_focused()
+        expect(link).to_be_in_viewport()
+        page.locator("#to-practice").click()
+        page.locator("#lesson-next").click()
+        expect(page.locator("#unit-title")).to_have_text("Валидация и метрики")
+        lesson_ready(page, expect)
+        expect(theory).to_have_attribute("aria-pressed", "true")
+        page.go_back()
+        expect(page.locator("#unit-title")).to_have_text("Первое обучение Ultralytics")
+        lesson_ready(page, expect)
+        expect(editor).to_be_visible()
+        expect(editor).to_have_value(draft)
+
+        # A conflicting external edit must be actionable even if we navigated from the text.
+        editor.fill(draft + " changed")
+        theory.click()
+        path = Path(page.locator("#project-path").get_attribute("data-full")) / "solution.py"
+        assert path.is_relative_to(tmp_path)
+        path.write_text(draft + " external", encoding="utf-8")
+        page.locator("#lesson-prev").click()
+        expect(page.locator("#conflict-panel")).to_be_in_viewport()
+        expect(editor).to_have_value(draft + " changed")
+        assert path.read_text(encoding="utf-8") == draft + " external"
+        assert not errors
+
+
+def test_compact_program_and_quiz_switching(tmp_path):
+    with serve(LearningService(LearningWorkspace(tmp_path / "learn"))) as server, browser_page(
+        {"width": 390, "height": 844}, classic=True
+    ) as (page, expect):
+        page.goto(url(server), wait_until="networkidle")
+        page.locator("#welcome-contents").click()
+        expect(page.locator("#contents-dialog")).to_be_visible()
+        page.locator('[data-id="ml_01_neural_networks"]').click()
+        expect(page.locator("#contents-dialog")).to_be_hidden()
+        expect(page.locator("#lesson-prev")).to_be_disabled()
+        page.locator("[data-lesson-action=quiz]").click()
+        answer = page.locator("#quiz input").first
+        answer.check()
+        page.locator("#part-theory").click()
+        expect(answer).to_be_hidden()
+        page.locator("#part-practice").click()
+        expect(answer).to_be_checked()
+        page.locator("#contents").click()
+        page.keyboard.press("Escape")
+        expect(page.locator("#contents")).to_be_focused()
+        page.locator("#contents").click()
+        page.locator('[data-id="project_capstone"]').click()
+        expect(page.locator("#lesson-top")).to_have_text("Урок 18 из 18")
+        expect(page.locator("#lesson-next")).to_be_disabled()
+        page.locator("#lesson-prev").click()
+        expect(page.locator("#lesson-top")).to_have_text("Урок 17 из 18")
+        for width in (320, 390, 768, 900, 901, 960, 1280, 1920):
+            page.set_viewport_size({"width": width, "height": 768})
+            for part in ("practice", "theory"):
+                page.locator("#part-" + part).click()
+                expect(page.locator("#" + part)).to_be_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), (width, part)
+                expect(page.locator("#part-" + part)).to_be_in_viewport()
+
+
 def test_a_stopped_service_is_reported_and_keeps_the_page_blocked(tmp_path) -> None:
     service = LearningService(LearningWorkspace(tmp_path / "learn"))
     with serve(service) as server, browser_page() as (page, expect):
@@ -138,6 +245,7 @@ def test_metric_charts_draw_lines_for_a_multi_epoch_run(tmp_path) -> None:
     with serve(service) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/ult_02_train"), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         page.locator("#tab-metrics").click()
         charts = page.locator("#metric-summary .metric-chart")
         expect(charts).to_have_count(2)
@@ -161,6 +269,7 @@ def test_transfer_with_a_changed_parameter_is_confirmed_in_the_browser(tmp_path)
     with serve(service) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/lab_01_prep"), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         expect(page.locator("#phase-badge")).to_have_text("Новый вариант")
         expect(page.locator("#file-select")).to_have_value("prep.py")
         editor = page.locator("#editor")
@@ -198,6 +307,8 @@ def test_quiz_retry_and_optional_review(tmp_path):
         ]:
             page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
             lesson_ready(page, expect)
+            if panel == "#quiz":
+                page.locator("#part-practice").click()
             unit = w.get_unit(uid)
             questions = w.checks[unit.get("self_check") or unit["task"]]["questions"]
             container = page.locator(panel)
@@ -283,6 +394,7 @@ def test_file_preview_and_confirmed_cleanup(tmp_path):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         page.locator("#tab-files").click()
         dialog = page.locator("#artifact-dialog")
         for width, name, selector in [(1440, "test_15.txt", "ol"), (960, "comparison_runs.json", "ol"),
@@ -365,10 +477,12 @@ def test_finish_capstone_first_then_open_registry(tmp_path):
     with serve(service) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/project_capstone"), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         expect(page.locator("#next-unit")).to_contain_text("Как нейросеть видит изображение")
         expect(page.locator("#progress-count")).to_contain_text("1 / 18")
         page.locator('[data-id="st_06_test_registry"]').click()
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         page.locator("#tab-files").click()
         page.locator("#file-tools input").fill("training_metadata")
         page.locator("#file-list button").first.click()
@@ -383,6 +497,7 @@ def test_multi_error_links_and_reset(tmp_path):
     with serve(service) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         questions = w.checks[w.get_unit(uid)["task"]]["questions"]
         for index, q in enumerate(questions):
             answer = q["correct"]
@@ -430,6 +545,7 @@ def test_analyze_metrics_show_selected_pair_and_explain_zero_tie(tmp_path):
     with serve(service) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         page.locator("#tab-metrics").click()
         summary = page.locator("#metric-summary")
         expect(summary.locator("tr").first.locator("th")).to_have_text(["Метрика", "imgsz=64", "imgsz=96"])
@@ -563,6 +679,7 @@ def test_programming_from_predict_and_project(tmp_path):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         expect(page.locator("#file-select")).to_have_value("solution.py")
         editor = page.locator("#editor")
         solution = _pilot_solution(uid)
@@ -584,6 +701,7 @@ def test_programming_from_predict_and_project(tmp_path):
         assert not w.unit_view(uid)["mastered"]
         page.locator('[data-id="project_capstone"]').click()
         expect(page.locator("#file-select")).to_have_value("train_capstone.py")
+        page.locator("#part-practice").click()
         expect(page.locator("#btn-run")).to_contain_text("Обучить")
         expect(page.locator("#btn-analyze")).to_be_hidden()
         assert "import" not in editor.input_value()
@@ -602,6 +720,7 @@ def test_preview_upgrade_and_solve_code(tmp_path):
     with serve(LearningService(w)) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         page.on("dialog", lambda dialog: dialog.accept())
         page.locator("#btn-upgrade").click()
         expect(page.locator("#file-select")).to_have_value("solution.py")

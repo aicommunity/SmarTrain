@@ -1,4 +1,5 @@
 import "./lesson.js";
+import { bindLessonNavigation } from "./navigation.js";
 import { bindStoragePanel } from "./maintenance.js";
 import { renderLog as renderJobLog } from "./log.js";
 import { createMetricsRenderer } from "./metrics.js";
@@ -39,6 +40,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       setExternalStatus(status.textContent);
     }
   }});
+  const onOpen = (id) => navigateToUnit(id).catch(showError);
+  const navigation = bindLessonNavigation(onOpen);
   const resultFiles = createResultFiles({ token, api });
   const selfCheck = createSelfCheck({
     api, onError: showError,
@@ -83,6 +86,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     unitLoadingTimers.forEach(clearTimeout); unitLoadingTimers = [];
     const note = $("unit-loading");
     document.querySelector("#lesson").setAttribute("aria-busy", loading ? "true" : "false");
+    for (const id of ["part-theory", "part-practice", "to-practice", "jump-work", "jump-results"]) {
+      $(id).disabled = loading;
+    }
     if (!loading) { note.hidden = true; note.textContent = ""; return; }
     // A short delay keeps instant opens from flashing the indicator.
     unitLoadingTimers.push(setTimeout(() => { note.textContent = "Готовим урок…"; note.hidden = false; }, 250));
@@ -110,6 +116,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("file-select").disabled = busy || $("file-select").options.length < 2;
     editorController.setBusy(busy);
     $("btn-stop").disabled = !isRunning(activeJobState);
+    const practice = $("part-practice");
+    practice.classList.toggle("running", isRunning(activeJobState));
+    practice.title = isRunning(activeJobState) ? "Задание выполняется" : "";
     $("stdin-value").disabled = !(activeJobKind === "run" && activeJobState === "running");
     const submit = $("stdin-form").querySelector('button[type="submit"]');
     if (submit) submit.disabled = !(activeJobKind === "run" && activeJobState === "running");
@@ -136,7 +145,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   function scrollToLessonHeading(text) {
     const heading = Array.from(mdEl.querySelectorAll("h2")).find((node) => node.textContent.trim().startsWith(text));
-    if (heading) { heading.scrollIntoView({ block: "start", behavior: "smooth" }); heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
+    if (heading) navigation.show("theory", heading, "start");
   }
 
   // ------------------------------------------------------------------ catalog and sidebar (U9, U11)
@@ -146,13 +155,16 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     ]);
     lastProgress = progress; skillNames = progress.skill_names || skillNames;
     renderUnitList(unitsEl, data.units, { currentId, route: routeProgress(progress, activeTrack),
-      onOpen: (id) => navigateToUnit(id).catch(showError) });
+      onOpen });
     catalogUnits = data.units; renderNextUnit(); renderSkills(catalogUnits, skillNames); renderWelcomeBlocks(catalogUnits);
     return { units: data.units, progress };
   }
+  let welcomePosition = 0;
   function showWelcome() {
+    if ($("welcome").hidden) welcomePosition = window.scrollY;
     $("welcome").hidden = false; $("lesson").hidden = true;
     $("btn-welcome-close").hidden = !currentId;
+    window.scrollTo({ top: 0, behavior: "instant" });
     const heading = $("welcome-title"); heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true });
   }
   function hideWelcome() { $("welcome").hidden = true; $("lesson").hidden = false; }
@@ -344,6 +356,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
 
   async function openUnit(id, track = activeTrack, options = {}) {
+    $("lesson-error").hidden = true;
     const sequence = ++loadSequence;
     setUnitLoading(true); updateActionAvailability();
     try {
@@ -353,7 +366,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       if (sequence === loadSequence) { setUnitLoading(false); updateActionAvailability(); }
     }
   }
-  async function loadUnit(id, track, sequence, { focusTask = false, history = "push", focus = true, feedback = "" } = {}) {
+  async function loadUnit(id, track, sequence, {
+    focusTask = false, history = "push", focus = true, feedback = "",
+    part = id === currentId ? navigation.part : "theory",
+  } = {}) {
     // Поздний ответ с кодом предыдущего урока не должен перерисовать новый редактор.
     ++codeLoadSequence;
     currentId = id; currentPath = ""; currentConflict = null; codeMeta = { editable: false, sha256: "", path: "" };
@@ -371,7 +387,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("unit-meta").textContent = [categoryNames[unit.category] || unit.category, unit.duration_minutes ? `≈ ${unit.duration_minutes} мин.` : ""].filter(Boolean).join(" · ");
     $("phase-badge").textContent = phaseLabel(unit);
     $("task-title").textContent = unit.interaction === "quiz" ? "Проверьте понимание" : unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
-    const rendered = window.LearnLesson.renderMarkdown(mdEl, unit.markdown, { glossary: unit.glossary || {} });
+    // The catalog title already heads both parts. Keep the guided steps and links in the reading view.
+    const reading = unit.markdown.replace(/^# [^\n]+\n/, "").replace(/^## Практика$/m,
+      unit.interaction === "quiz" ? "## Как пройти тест" : "## Как выполнить задание");
+    const rendered = window.LearnLesson.renderMarkdown(mdEl, reading, { glossary: unit.glossary || {} });
     window.LearnLesson.renderToc($("lesson-toc"), rendered.toc);
     selfCheck.render(unit);
     renderAssignment(unit);
@@ -380,7 +399,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderHints(unit); renderQuiz(quizEl, unit); renderRunPreview(unit); renderModelStatus(unit); renderAttempts(unit); renderStarterUpdate(unit);
     const quiz = unit.interaction === "quiz";
     document.querySelector(".results-card").classList.toggle("quiz-result-mode", quiz);
-    $("return-to-text").hidden = true;
+    $("jump-work").textContent = quiz ? "К вопросам" : "К редактору";
     $("workbench").hidden = quiz;
     $("quiz-actions").hidden = !quiz;
     $("btn-run").hidden = quiz || unit.project.run.kind === "none";
@@ -396,6 +415,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (sequence !== loadSequence) return;
     await refreshCatalog();
     if (sequence !== loadSequence) return;
+    navigation.setLesson(id, catalogUnits, focusTask ? "practice" : part);
     await restoreUnitLatestJob(unit);
     if (sequence !== loadSequence) return;
     // The message is set once, by the open that finished last: an action's own result wins over the default.
@@ -405,8 +425,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (focusTask) {
       $("btn-check-quiz").focus({ preventScroll: true });
     } else if (focus) {
-      titleEl.setAttribute("tabindex", "-1"); titleEl.focus({ preventScroll: true });
-      document.querySelector("#lesson").scrollIntoView({ block: "start", behavior: "smooth" });
+      navigation.top();
     }
     updateActionAvailability();
   }
@@ -436,6 +455,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
         currentConflict = error.data; $("conflict-panel").hidden = false;
         $("conflict-message").textContent = `На диске сохранена другая версия файла «${error.data.path}». Черновик в редакторе оставлен без изменений.`;
         setSaveState("Конфликт сохранения");
+        navigation.contents.close();
+        hideWelcome();
+        navigation.show("practice", $("conflict-panel"));
         updateActionAvailability();
         if (allowConflict) return false;
       }
@@ -456,10 +478,11 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     return true;
   }
   async function navigateToUnit(id, options = {}) {
+    navigation.contents.close();
     if (!$("welcome").hidden) hideWelcome();
     if (id === currentId) {
       if (options.history !== "none" && unitFromHash() !== id) window.history.pushState({ unit: id }, "", unitHash(id));
-      titleEl.setAttribute("tabindex", "-1"); titleEl.focus({ preventScroll: true });
+      navigation.top();
       return;
     }
     // From the click on, the previous lesson's buttons must not act: saving its draft is still in progress.
@@ -711,6 +734,13 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   function showError(error) {
     if (error && error.offline) return;
     const message = error.message || String(error);
+    if (navigation.part === "theory") {
+      const alert = $("lesson-error");
+      alert.textContent = message;
+      alert.hidden = false;
+      alert.scrollIntoView({block: "nearest"});
+      return;
+    }
     if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
     else { setFeedback(""); setJobSummary(message, "failed"); }
     if (error.code === "dataset_profile_mismatch") {
@@ -783,7 +813,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const initial = known(fromHash) ? fromHash : known(saved) ? saved : (catalog.units[0] && catalog.units[0].id);
     const fresh = !fromHash && !saved && !(route.mastered || []).length && !(route.completed || []).length;
     if (fresh) showWelcome();
-    if (initial) await openUnit(initial, activeTrack, { history: "replace", focus: !fresh });
+    const part = history.state?.unit === initial ? history.state.part : undefined;
+    if (initial) await openUnit(initial, activeTrack, { history: "replace", focus: !fresh, part });
     if (startupJob) {
       renderJob(startupJob);
       if (isRunning(startupJob.state)) pollJob(startupJob.job_id);
@@ -805,12 +836,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       destination = $("tab-" + action);
     }
     if (!destination) return;
-    const back = $("return-to-text");
-    back.hidden = false;
-    back.onclick = () => {
-      button.focus({preventScroll:true}); button.scrollIntoView({block:"center"}); back.hidden = true;
-    };
-    destination.focus({preventScroll:true}); destination.scrollIntoView({block:"center"});
+    navigation.openPractice(destination, button);
   });
   $("btn-save").addEventListener("click", () => withActionLock(() => saveCode()).catch(showError));
   $("btn-probe").addEventListener("click", () => startJob("probe").catch(showError));
@@ -880,19 +906,18 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
 
   initTheme();
   $("btn-welcome").addEventListener("click", showWelcome);
-  $("btn-welcome-close").addEventListener("click", () => { hideWelcome(); titleEl.setAttribute("tabindex", "-1"); titleEl.focus(); });
+  $("btn-welcome-close").addEventListener("click", () => {
+    hideWelcome();
+    window.scrollTo({ top: welcomePosition, behavior: "instant" });
+    $("part-" + navigation.part).focus({preventScroll:true});
+  });
   $("btn-welcome-start").addEventListener("click", () => {
     const first = catalogUnits[0]; hideWelcome();
     if (first) navigateToUnit(first.id).catch(showError);
   });
-  document.querySelectorAll(".view-jump a").forEach((link) => link.addEventListener("click", (event) => {
-    event.preventDefault();
-    const target = document.querySelector(link.getAttribute("href"));
-    if (target) target.scrollIntoView({ block: "start", behavior: "smooth" });
-  }));
   window.addEventListener("popstate", () => {
     const id = unitFromHash();
-    if (id && catalogUnits.some((unit) => unit.id === id)) navigateToUnit(id, { history: "none" }).catch(showError);
+    if (id && catalogUnits.some((unit) => unit.id === id)) navigateToUnit(id, { history: "none", part: history.state?.part }).catch(showError);
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUnit) document.title = `${currentUnit.title} — ${BASE_TITLE}`; });
   window.addEventListener("beforeunload", (event) => { if (isDirty()) { event.preventDefault(); event.returnValue = ""; } });
