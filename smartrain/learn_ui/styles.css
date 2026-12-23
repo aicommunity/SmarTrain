@@ -465,3 +465,8 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 @media(max-width:480px){.conv-widget{padding:.4rem}}
 .checkpoint-choice { min-width: 0; overflow-wrap: anywhere; }
 .checkpoint-choice select { display: block; width: 100%; max-width: 100%; min-width: 0; padding: .5rem; margin-block: .5rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; }
+
+.requirements {padding:.6rem .8rem;border-inline-start:3px solid currentColor;overflow-wrap:anywhere}
+.requirements p {margin:.3rem 0}
+.requirements ul {padding-inline-start:1.2rem;margin:.25rem 0}
+.requirements li {margin-block:.2rem}

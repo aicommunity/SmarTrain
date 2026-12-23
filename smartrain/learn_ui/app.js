@@ -8,7 +8,7 @@ import { createServiceLink } from "./service.js";
 import { initTheme } from "./theme.js";
 import { categoryNames, nextUnitAfter, renderSkills, renderUnitList, renderWelcomeBlocks, routeProgress } from "./catalog.js";
 import { createSelfCheck, remainingText, quizAnswers, renderQuiz, renderQuizDiagnostics, renderQuizOutcome, showQuizNotice as showQuizNoticeIn } from "./quiz.js";
-import { phaseLabel, renderAttempts as renderAttemptsList, renderModelStatus as renderModelStatusBox, renderRunPreview } from "./assignment.js";
+import { renderRequirements, phaseLabel, renderAttempts as renderAttemptsList, renderModelStatus as renderModelStatusBox, renderRunPreview } from "./assignment.js";
 import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobContextText, jobMetaText, jobStateLabel, jobSummary, renderDemoReport, renderDiagnosis, renderProgress, showResultTab } from "./results.js";
 
 (() => {
@@ -93,7 +93,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   function updateActionAvailability() {
     const busy = isJobBusy() || unitLoading;
     $("btn-save").disabled = busy || !codeMeta.editable || !isDirty();
-    ["btn-run", "btn-retrain", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
+    ["btn-probe", "btn-upgrade", "btn-analyze", "btn-run", "btn-retrain", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
     ["btn-new-attempt", "btn-open-folder", "btn-open-editor"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden || !currentUnit || currentUnit.interaction === "quiz"; });
     $("btn-self-check").disabled = unitLoading || selfCheck.busy();
     quizEl.querySelectorAll("fieldset").forEach(field => { field.disabled = busy; });
@@ -208,7 +208,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     editorController.setContent(code.content || "", { editable: code.editable, targets: code.edit_targets || [] });
     renderProjectPath(currentUnit.project_dir || code.path || "");
     const select = $("file-select"); select.replaceChildren();
-    (code.files || []).filter((item) => item.editable).forEach((item) => {
+    (code.files || []).filter((item) => item.editable && item.exists !== false).forEach((item) => {
       const option = make("option", "", item.path); option.value = item.path;
       option.selected = item.path === currentPath; select.append(option);
     });
@@ -383,7 +383,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("btn-retrain").hidden = !unit.models?.length || quiz || unit.id === "st_04_train_cli" || Boolean(unit.selected_checkpoint);
     $("btn-check").textContent = "Проверить задание";
     $("btn-hint").hidden = quiz && !unit.hints_total;
-    $("first-step").textContent = unit.first_step || "";
+    $("first-step").textContent = unit.requirements?.upgrade ? "Предыдущая попытка" : unit.first_step || "";
+    renderRequirements(unit);
     $("result-location").textContent = unit.result_location || "";
     $("more-actions").open = false;
     if (quiz) { editorController.setContent("", { editable: false }); codeMeta = { editable: false, sha256: "", path: "" }; }
@@ -470,7 +471,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     }
   }
   // ------------------------------------------------------------------ jobs
-  async function startJob(kind, demoId = null, modelName = null, force = false) {
+  async function startJob(kind, demoId = null, modelName = null, force = false, mode = "full") {
     if (!currentId || unitLoading) return;
     if (kind === "check" && currentUnit && currentUnit.interaction === "quiz") {
       const questions = Array.from(quizEl.querySelectorAll("fieldset.quiz-question"));
@@ -490,6 +491,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       else setJobSummary(kind === "run" ? "Запускаем программу…" : "Подготовка…", "running");
       const body = { kind, id: currentId, track: activeTrack };
       if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(quizEl); }
+      if (kind === "run" && currentId === "project_capstone") {
+        body.project_mode = mode;
+        if (mode === "analyze") body.source_job_id = currentUnit.project_runs.full.job_id;
+      }
       if (force) body.force_retrain = true;
       if (kind === "demo") body.demo_id = demoId;
       if (kind === "prepare") body.model_name = modelName;
@@ -539,13 +544,13 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderLog(job.log || (job.detail || "Ожидание вывода…"), isQuiz);
     const quizUnit = Boolean(currentUnit && currentUnit.interaction === "quiz");
     renderProgress(job, { isQuiz: quizUnit });
-    $("stdin-form").hidden = !(job.kind === "run" && job.state === "running");
+    $("stdin-form").hidden = Boolean(job.project_mode) || !(job.kind === "run" && job.state === "running");
     const activeAttemptId = currentUnit && (currentUnit.attempts || []).find((item) => item.active)?.id;
     const sameAttempt = job.unit_id === currentId && job.track === activeTrack && job.attempt_id === activeAttemptId;
     const summary = jobSummary(job, { sameAttempt, hasTransfer: currentUnit ? Boolean(currentUnit.has_transfer) : undefined });
     setJobSummary(summary.text, summary.state);
     $("job-state").hidden = !isQuiz && (isRunning(job.state) || ["passed", "cancelled"].includes(job.state));
-    if (sameAttempt && job.kind === "run" && job.state === "passed" && !job.artifacts_removed_at &&
+    if (sameAttempt && job.project_mode !== "full" && job.kind === "run" && job.state === "passed" && !job.artifacts_removed_at &&
         (!currentUnit.mastered || currentUnit.needs_recheck) && job.phase === currentUnit.phase) {
       const check = make("button", "secondary", "Проверить задание");
       check.type = "button";
@@ -584,7 +589,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderAssignment(unit);
     await renderCheckpointChoices(unit, sequence);
     if (sequence !== loadSequence) return;
-    renderHints(unit); renderAttempts(unit); renderStarterUpdate(unit);
+    renderHints(unit); renderAttempts(unit); renderStarterUpdate(unit); renderRequirements(unit);
     if (previousPhase !== unit.phase && !isDirty()) await loadCode(null, sequence);
     return previousPhase !== unit.phase;
   }
@@ -605,6 +610,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
           currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
           renderModelStatus(currentUnit);
         }
+        if (job.project_mode && job.unit_id === currentId && job.track === activeTrack) {
+          await refreshCurrentUnitAfterCheck();
+          updateActionAvailability();
+        }
         let phaseChanged = false;
         if (job.kind === "check") {
           await refreshCatalog();
@@ -619,7 +628,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
             phaseChanged = await refreshCurrentUnitAfterCheck();
           }
         }
-        if (phaseChanged) {
+        if (phaseChanged && !currentUnit.mastered) {
           setJobSummary("Практика пройдена.", "passed");
           const jump = make("button", "secondary", "Открыть новый вариант"); jump.type = "button";
           jump.addEventListener("click", () => document.querySelector(".task-card").scrollIntoView({ block: "start", behavior: "smooth" }));
@@ -775,6 +784,22 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     destination.focus({preventScroll:true}); destination.scrollIntoView({block:"center"});
   });
   $("btn-save").addEventListener("click", () => withActionLock(() => saveCode()).catch(showError));
+  $("btn-probe").addEventListener("click", () => startJob("probe").catch(showError));
+  $("btn-analyze").addEventListener("click", () => startJob("run", null, null, false, "analyze").catch(showError));
+  $("btn-upgrade").addEventListener("click", () => withActionLock(async () => {
+    if (!await prepareAction()) return;
+    const seq = loadSequence;
+    const body = {id: currentId, track: activeTrack, attempt_id: currentUnit.attempts.find(a => a.active)?.id};
+    const request = extra => api("/api/attempts/upgrade", {method:"POST", body:JSON.stringify({...body, ...extra})});
+    const plan = await request({preview:true});
+    if (seq !== loadSequence) return;
+    const rows = currentId === "project_capstone" ? ["Напишите собственную программу с двумя режимами."] :
+      ["practice", "transfer"].map((key, index) => (index ? "Новый вариант" : "Практика") +
+        (plan.earned[key] ? " — зачтено" : " — повторить. " + plan.missing[key]));
+    if (!window.confirm([...rows, "Начать обновлённое задание в новой попытке? История сохранится."].join("\n"))) return;
+    await request({preview:false, plan:plan.plan});
+    if (seq === loadSequence) await openUnit(currentId, activeTrack, {history:"none", feedback:"Открыто обновлённое задание."});
+  }).catch(showError));
   $("btn-retrain").addEventListener("click", () => startJob("run", null, null, true).catch(showError));
   $("btn-run").addEventListener("click", () => startJob("run").catch(showError));
   $("btn-check").addEventListener("click", () => startJob("check").catch(showError));

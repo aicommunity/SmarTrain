@@ -66,6 +66,9 @@ export function jobSummary(job, { sameAttempt, hasTransfer }) {
   if (job.state === "passed" && result.stale) return { state: "failed", text: "Файл изменён после проверки." };
   if (job.state === "passed" && job.kind === "experiment") return { state: "passed", text: "Сравните метрики и изображения обеих моделей." };
   if (job.state === "passed" && job.kind === "prepare") return { state: "passed", text: "Модель готова." };
+  if ((job.kind === "probe" || job.project_mode) && ["passed", "failed"].includes(job.state)) {
+    return {state: job.state === "passed" ? "neutral" : "failed", text: job.detail || result.detail};
+  }
   if (job.state === "passed" && job.kind === "run") return { state: "neutral", text: "Запуск завершён." };
   if (job.state === "passed" && job.kind === "demo") return { state: "passed", text: "Сведения о модели сохранены." };
   if (job.state === "passed" && job.kind === "check") {

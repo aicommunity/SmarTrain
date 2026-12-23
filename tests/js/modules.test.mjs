@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { attemptStatus, phaseLabel, runCommandText } from "../../smartrain/learn_ui/assignment.js";
+import { requirementsText, attemptStatus, phaseLabel, runCommandText } from "../../smartrain/learn_ui/assignment.js";
 import { lessonCountText, nextUnitAfter, routeProgress, unitState } from "../../smartrain/learn_ui/catalog.js";
 import { quizFeedbackText, quizOutcomeText } from "../../smartrain/learn_ui/quiz.js";
 import {
@@ -115,4 +115,14 @@ test("theme: a saved choice wins over the system preference", () => {
   assert.equal(initialTheme("dark", false), "dark");
   assert.equal(initialTheme(null, true), "dark");
   assert.equal(initialTheme("weird", false), "light");
+});
+
+test("independent code and archived checks are distinct", () => {
+  const earned = {practice: {source:"0.0.13", source_attempt:"operator:x:attempt-2"}};
+  const text = requirementsText({requirements:{earned, missing:["code", "transfer"]}}).join(" ");
+  assert.match(text, /попытке 2/);
+  assert.match(text, /Свой код/);
+  assert.match(text, /Новый вариант/);
+  assert.deepEqual(requirementsText({}), []);
+  assert.match(jobSummary({kind:"probe",state:"passed",detail:"Три примера"},{}).text, /Три примера/);
 });
