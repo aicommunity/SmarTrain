@@ -25,7 +25,13 @@ from smartrain.services.learn.catalog import load_catalog, load_checks, load_glo
 from smartrain.services.learn.checking import STATUS_OK, STATUS_SKIPPED, _evaluate_quiz, check_task
 from smartrain.services.learn.edit_targets import edit_targets
 from smartrain.services.learn.lesson_markup import glossary_refs
-from smartrain.services.learn.progress import ProgressError, default_progress, load_progress, save_progress
+from smartrain.services.learn.progress import (
+    ProgressError,
+    default_progress,
+    load_progress,
+    save_progress,
+    write_atomic,
+)
 from smartrain.services.learn.resources import course_resource, course_resource_path
 from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir, path_budget
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction, manifest_glob
@@ -250,6 +256,36 @@ class LearningWorkspace:
                     state[skills] = [s for s in state[skills] if s not in lost]
         if changed:
             self.save_progress(data)
+
+    @staticmethod
+    def _profile(data: dict[str, Any]) -> dict[str, str]:
+        name, email = data.get("name"), data.get("email", "")
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or not name.isprintable():
+            raise LearningError("Введите имя длиной до 80 символов.")
+        if not isinstance(email, str) or len(email.strip()) > 120 or not email.isprintable():
+            raise LearningError("Укажите почту длиной до 120 символов или оставьте поле пустым.")
+        if email.strip() and not re.fullmatch(r"[^@\s]+@[^@\s]+", email.strip()):
+            raise LearningError("Проверьте адрес электронной почты.")
+        return {"name": name.strip(), "email": email.strip()}
+
+    def learner_profile(self) -> dict[str, str] | None:
+        with self.lock:
+            path = self.state_dir / "profile.json"
+            if is_link_or_junction(path):
+                raise LearningError("Профиль должен храниться в учебной папке.")
+            if not path.exists():
+                return None
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                return self._profile(data) if isinstance(data, dict) else None
+            except (ValueError, LearningError):
+                return None  # The learner can replace an invalid profile at first sign-in.
+
+    def save_learner_profile(self, data: dict[str, Any]) -> dict[str, str]:
+        profile = self._profile(data)
+        with self.lock:
+            write_atomic(self.state_dir / "profile.json", json.dumps(profile, ensure_ascii=False))
+        return profile
 
     def reset_progress(self) -> dict:
         from smartrain.services.learn.jobs import WorkspaceJobLease

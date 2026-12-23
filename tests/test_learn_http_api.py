@@ -28,6 +28,25 @@ def test_http_catalog_and_auth(tmp_path) -> None:
     thread.start()
     try:
         conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        headers = {"Host": "127.0.0.1", "X-ST-Token": service.token, "Origin": httpd.origin}
+        conn.request("GET", "/api/profile", headers={"Host": "127.0.0.1"})
+        assert conn.getresponse().status == 403
+        conn.request("GET", "/api/profile", headers=headers)
+        assert json.load(conn.getresponse()) == {"profile": None}
+        conn.request("POST", "/api/profile", "{}", headers={**headers, "Origin": "http://attacker.invalid"})
+        assert conn.getresponse().status == 403
+        for invalid in [{}, {"name": "  "}, {"name": 1}, {"name": "x"*81}, {"name": "А", "email": "oops"},
+                        {"name": "А", "email": "a@b" + "c"*118}]:
+            conn.request("POST", "/api/profile", json.dumps(invalid), headers=headers)
+            assert conn.getresponse().status == 400
+        profile = {"name": "Проверка", "email": "a@example.org"}
+        conn.request("POST", "/api/profile", json.dumps({**profile, "name": " Проверка "}), headers=headers)
+        assert json.load(conn.getresponse()) == {"profile": profile}
+        conn.request("GET", "/api/profile", headers=headers)
+        assert json.load(conn.getresponse()) == {"profile": profile}
+        assert profile["email"] not in json.dumps(ws.public_progress())
+        ws.reset_progress()
+        assert LearningWorkspace(ws.root).learner_profile() == profile
         conn.request("GET", "/api/catalog", headers={"Host": "127.0.0.1", "X-ST-Token": "bad"})
         response = conn.getresponse()
         assert response.status == 403

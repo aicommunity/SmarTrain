@@ -423,6 +423,8 @@ class LearningService:
                     if path == "/api/catalog":
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, {"track": track, "units": service.workspace.list_units(track)})
+                    elif path == "/api/profile":
+                        self._json(200, {"profile": service.workspace.learner_profile()})
                     elif path == "/api/progress":
                         progress = service.workspace.public_progress()
                         progress["workspace_path"] = str(service.workspace.root)
@@ -533,7 +535,9 @@ class LearningService:
                 path = urlsplit(self.path).path
                 try:
                     body = self._read_json()
-                    if path == "/api/progress/reset":
+                    if path == "/api/profile":
+                        self._json(200, {"profile": service.workspace.save_learner_profile(body)})
+                    elif path == "/api/progress/reset":
                         if body.get("confirm") is not True:
                             raise LearningError("Подтвердите сброс прогресса.")
                         with service.jobs._lock:

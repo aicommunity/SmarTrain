@@ -208,10 +208,15 @@ def _save_progress(path: Path, data: dict[str, Any], *, backup: bool = True) -> 
             shutil.copy2(path, path.with_suffix(".json.bak"))
         except OSError:
             pass
+    write_atomic(path, payload)
+
+
+def write_atomic(path: Path, payload: str) -> None:
+    """Replace a complete local state file under the caller's lock."""
     temp = None
     try:
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent,
-                                         prefix=".progress-", suffix=".tmp", delete=False) as handle:
+                                         prefix=f".{path.stem}-", suffix=".tmp", delete=False) as handle:
             temp = Path(handle.name)
             handle.write(payload)
             handle.flush()
