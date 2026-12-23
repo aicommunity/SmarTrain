@@ -108,3 +108,13 @@ result = root / "datasets" / OUTPUT_NAME / "data.yaml"
 if not result.is_file():
     raise RuntimeError(f"balance did not create {result.relative_to(root)}")
 print(f"PREP_OK strategy={STRATEGY}")
+
+# Сравниваем кадры с жилетом в исходном и полученном train.
+import json
+from solution import frame_share
+from smartrain.services.learn.practice_data import frame_labels
+
+shares = {name: frame_share(frame_labels(root / dataset), 1)
+          for name, dataset in [("before", "raw_data/prep_source"), ("after", "datasets/prep_demo")]}
+(root / "shares.json").write_text(json.dumps(shares, indent=2), encoding="utf-8")
+print(shares)

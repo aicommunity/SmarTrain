@@ -229,6 +229,14 @@ def validate_catalog_integrity() -> list[str]:
 
     for unit in units.values():
         problems.extend(_model_requirement_problems(unit, PINNED_MODELS))
+        from .practice import FUNCTIONS
+        if unit["id"] in FUNCTIONS:
+            spec = unit.get("programming") or {}
+            if (spec.get("functions") != FUNCTIONS[unit["id"]] or spec.get("version") != 1
+                    or spec.get("file") != "solution.py" or "solution.py" not in unit["project"]["editable_files"]
+                    or any(checks.get(unit[k], {}).get("programming_unit") != unit["id"]
+                           for k in ("task", "transfer_task"))):
+                problems.append(f"{unit['id']}: проверьте контракт задания по Python")
         self_check = unit.get("self_check")
         if self_check:
             if self_check not in checks:

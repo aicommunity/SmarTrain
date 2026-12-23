@@ -116,9 +116,51 @@ def _predict(parameters: dict) -> dict:
             "weights_sha256": hashlib.sha256(weights.read_bytes()).hexdigest()}
 
 
+def check_metrics(payload, metrics, rows):
+    for key, actual in metrics.items():
+        value = payload["metrics"][key]
+        if type(value) not in (int, float) or not math.isclose(value, actual, abs_tol=0.0005):
+            raise ValueError(f"{key}: ожидалось {actual:.5f}, получено {value}")
+    supplied = {row["class_id"]: row for row in payload["per_class"]}
+    if len(supplied) != len(rows) or len(payload["per_class"]) != len(rows):
+        raise ValueError("Различаются классы в отчёте и в отдельной оценке")
+    for row in rows:
+        claimed = supplied[row["class_id"]]
+        for key, actual in row.items():
+            value = claimed[key]
+            if isinstance(actual, float):
+                if type(value) in (float, int) and math.isclose(actual, value, abs_tol=0.0005):
+                    continue
+            elif type(actual) is type(value) and actual == value:
+                continue
+            raise ValueError(f"{row['name']}.{key}: ожидалось {actual}, получено {value}")
+
+
+def _validation(parameters):
+    import tempfile
+
+    import torch
+    from ultralytics import YOLO
+
+    from smartrain.services.learn.exercise_support import detection_summary
+
+    torch.set_num_threads(2)
+    report = json.loads(Path(parameters["report"]).read_text(encoding="utf-8"))
+    results = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, payload in (("weights", report), ("reference", report["reference"])):
+            model = YOLO(parameters[name])
+            values = model.val(data=parameters["data"], imgsz=parameters["imgsz"], device=parameters["device"],
+                               split="val", project=tmp, name=name, plots=False, verbose=False)
+            summary, rows = detection_summary(values, model.names)
+            check_metrics(payload, summary, rows)
+            results[name] = summary
+    return results
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--kind", choices=("checkpoint", "onnx", "onnx_structure", "predict"), required=True)
+    parser.add_argument("--kind", choices=("checkpoint", "onnx", "onnx_structure", "predict", "validation", "project"), required=True)
     parser.add_argument("--parameters", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -126,6 +168,11 @@ def main() -> int:
         parameters = json.loads(args.parameters)
         if args.kind == "checkpoint":
             result = _checkpoint(parameters)
+        elif args.kind == "validation":
+            result = _validation(parameters)
+        elif args.kind == "project":
+            from smartrain.services.learn.capstone import validate_analysis
+            result = validate_analysis(parameters)
         elif args.kind == "onnx_structure":
             import onnx
 

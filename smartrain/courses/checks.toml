@@ -277,7 +277,8 @@ success = "Строка разметки жилета рассчитана ве�
 
 [[checks]]
 id = "ult_02_train_practice"
-version = 5
+version = 6
+programming_unit = "ult_02_train"
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -293,7 +294,8 @@ success = "Обучение завершено, best.pt найден."
 
 [[checks]]
 id = "ult_02_train_transfer"
-version = 5
+version = 6
+programming_unit = "ult_02_train"
 kind = "script_and_artifacts"
 script = "train.py"
 timeout_sec = 900
@@ -309,7 +311,8 @@ success = "Повторное обучение с другим imgsz прошл�
 
 [[checks]]
 id = "ult_03_val_practice"
-version = 5
+version = 6
+programming_unit = "ult_03_val"
 kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
@@ -328,7 +331,8 @@ success = "Валидация сформировала четыре конечн
 
 [[checks]]
 id = "ult_03_val_transfer"
-version = 5
+version = 6
+programming_unit = "ult_03_val"
 kind = "script_and_artifacts"
 script = "val.py"
 timeout_sec = 600
@@ -347,7 +351,8 @@ success = "Валидация с изменённым imgsz сформирова
 
 [[checks]]
 id = "ult_04_predict_practice"
-version = 6
+version = 7
+programming_unit = "ult_04_predict"
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
@@ -360,7 +365,8 @@ success = "Три predict-прогона на общих test-кадрах со�
 
 [[checks]]
 id = "ult_04_predict_transfer"
-version = 6
+version = 7
+programming_unit = "ult_04_predict"
 kind = "script_and_artifacts"
 script = "predict.py"
 timeout_sec = 600
@@ -420,7 +426,8 @@ success = "Карта в README совпадает с созданной стр�
 
 [[checks]]
 id = "st_02_scan_practice"
-version = 2
+version = 3
+programming_unit = "st_02_scan"
 kind = "script_and_artifacts"
 script = "setup_and_scan.py"
 timeout_sec = 180
@@ -430,7 +437,8 @@ success = "scan обновил каталог."
 
 [[checks]]
 id = "st_02_scan_transfer"
-version = 2
+version = 3
+programming_unit = "st_02_scan"
 kind = "script_and_artifacts"
 script = "setup_and_scan.py"
 timeout_sec = 180
@@ -501,20 +509,22 @@ success = "CLI обучение завершилось и сохранило met
 
 [[checks]]
 id = "st_05_analyze_practice"
-version = 5
+version = 6
+programming_unit = "st_05_analyze"
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
 expect_files = ["analytics/runs_summary.csv", "analytics/comparison_runs.json"]
 conditions = [
-  { kind = "analysis_comparison_contract", require_answer = false },
+  { kind = "analysis_comparison_contract", require_answer = true },
   { kind = "learn_execution_profile_contract", dataset_manifest = "raw_data/learn_demo/dataset_manifest.json", run_paths_file = "analytics/comparison_runs.json", minimum_args_files = 2 },
 ]
 success = "analyze создал артефакты."
 
 [[checks]]
 id = "st_05_analyze_transfer"
-version = 5
+version = 6
+programming_unit = "st_05_analyze"
 kind = "script_and_artifacts"
 script = "setup_and_analyze.py"
 timeout_sec = 900
@@ -560,7 +570,8 @@ success = "Тест модели создал метрики."
 
 [[checks]]
 id = "lab_01_prep_practice"
-version = 2
+version = 3
+programming_unit = "lab_01_prep"
 kind = "script_and_artifacts"
 script = "prep.py"
 timeout_sec = 600
@@ -573,7 +584,8 @@ success = "copy сохранил распределение train; val и test �
 
 [[checks]]
 id = "lab_01_prep_transfer"
-version = 2
+version = 3
+programming_unit = "lab_01_prep"
 kind = "script_and_artifacts"
 script = "prep.py"
 timeout_sec = 600
@@ -586,7 +598,8 @@ success = "oversample увеличил число примеров vest в train
 
 [[checks]]
 id = "lab_02_knobs_practice"
-version = 5
+version = 6
+programming_unit = "lab_02_knobs"
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200
@@ -603,7 +616,8 @@ success = "Новые прогоны 64/96 созданы; параметры, C
 
 [[checks]]
 id = "lab_02_knobs_transfer"
-version = 5
+version = 6
+programming_unit = "lab_02_knobs"
 kind = "script_and_artifacts"
 script = "compare_knobs.py"
 timeout_sec = 1200

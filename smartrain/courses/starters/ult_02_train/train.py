@@ -22,19 +22,14 @@ def main() -> None:
     print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
     from ultralytics import YOLO
     # YOLO загружает стартовую модель, затем train запускает короткое обучение.
-    model = YOLO(starting_weights(execution))
-    train_or_reuse(model.train,
-        # Размер изображения задаётся параметром выше; остальные условия закреплены.
-        data=str(ds / "data.yaml"),
-        epochs=execution["epochs"],
-        imgsz=args.imgsz,
-        batch=execution.get("batch", 1), seed=execution.get("seed", 0),
-        device=device,
-        project=str(root / "runs" / "detect"),
-        name="learn_train",
-        exist_ok=True,
-        verbose=False,
+    from solution import train_model
+    options = dict(
+        data=str(ds / "data.yaml"), epochs=execution["epochs"], imgsz=args.imgsz,
+        batch=execution.get("batch", 1), seed=execution.get("seed", 0), device=device,
+        project=str(root / "runs" / "detect"), name="learn_train", exist_ok=True, verbose=False,
     )
+    seconds = train_model({"weights": starting_weights(execution), "options": options}, YOLO, train_or_reuse)
+    print(f"Обучение: {seconds:.2f} с")
     print("TRAIN_OK")
 
 

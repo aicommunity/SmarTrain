@@ -591,28 +591,7 @@ def _learn_execution_profile_contract(
 
 
 def _knob_runs_contract(check: dict[str, Any], project: Path, run_context: dict[str, Any]) -> tuple[bool, str]:
-    script_rel = str(check.get("script") or "compare_knobs.py")
-    script_path = _safe_project_file(project, script_rel)
-    try:
-        tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=script_path.name)
-    except (OSError, SyntaxError) as exc:
-        return False, f"Не удалось прочитать параметры {script_rel}: {exc}"
-    configured: dict[str, int] = {}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Assign):
-            continue
-        for target in node.targets:
-            if isinstance(target, ast.Name) and target.id in {"SIZE_A", "SIZE_B"}:
-                try:
-                    configured[target.id] = int(ast.literal_eval(node.value))
-                except (ValueError, TypeError):
-                    configured.pop(target.id, None)
-    expected_sizes = [int(value) for value in check.get("expected_sizes") or []]
-    if len(expected_sizes) != 2 or [configured.get("SIZE_A"), configured.get("SIZE_B")] != expected_sizes:
-        return False, (f"В {script_rel} оставьте SIZE_A={expected_sizes[0] if expected_sizes else '?'}, "
-                       f"а SIZE_B задайте {expected_sizes[1] if len(expected_sizes) > 1 else '?'}; "
-                       f"найдено {configured!r}")
-
+    expected_sizes = [int(v) for v in check["expected_sizes"]]
     report_rel = str(check.get("report") or "runs/detect/knob_comparison.json")
     report_path = _safe_project_file(project, report_rel)
     try:

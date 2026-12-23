@@ -115,14 +115,15 @@ source = "ultralytics/ult_02_train.md"
 starter = "starters/ult_02_train"
 task = "ult_02_train_practice"
 transfer_task = "ult_02_train_transfer"
-transfer_prompt = "Повторите обучение с imgsz=96 и снова получите best.pt."
+transfer_prompt = "Укажите 96 вместо 64 в train.py. Повторите обучение и проверьте imgsz в args.yaml."
 skills = ["ult_train"]
 operator_intro = "Запустите готовый train.py и дождитесь весов."
 engineer_intro = "Проследите параметры вызова train: data, epochs, imgsz, device."
 self_check = "ult_02_train_self"
-version = 6
+version = 7
+programming = { version = 1, functions = ["train_model"], file = "solution.py" }
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", support_files = [], default_file = "train.py", editable_files = ["train.py"], run = { kind = "python", target = "train.py" }, artifact_patterns = ["runs/detect/*/training-source.json", "runs/detect/learn_train/weights/best.pt", "runs/detect/learn_train/results.csv", "runs/detect/learn_train/args.yaml", "runs/detect/experiment*.json", "runs/detect/experiment*/*.jpg", "runs/detect/experiment*/*.png"], first_step = "Посмотрите параметры и запустите однократное обучение.", result_location = "Вывод появится в журнале; веса и метрики — во вкладках файлов и метрик.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "train.py" }, editable_files = ["solution.py", "train.py"], run = { kind = "python", target = "train.py" }, artifact_patterns = ["runs/detect/*/training-source.json", "runs/detect/learn_train/weights/best.pt", "runs/detect/learn_train/results.csv", "runs/detect/learn_train/args.yaml", "runs/detect/experiment*.json", "runs/detect/experiment*/*.jpg", "runs/detect/experiment*/*.png"], first_step = "Откройте solution.py. Создайте модель из config['weights']. Передайте метод обучения и config['options'] в train_or_reuse. Верните время.", result_location = "Вывод появится в журнале; веса и метрики — во вкладках файлов и метрик.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "ult_03_val"
@@ -135,14 +136,15 @@ source = "ultralytics/ult_03_val.md"
 starter = "starters/ult_03_val"
 task = "ult_03_val_practice"
 transfer_task = "ult_03_val_transfer"
-transfer_prompt = "Измените default у --imgsz в val.py с 64 на 96, сохраните и запустите снова. Сравните обе модели на том же val split."
+transfer_prompt = "Измените размер оценки в val.py с 64 на 96. Сравните результаты на тех же весах."
 skills = ["ult_val"]
 operator_intro = "Прогоните валидацию на только что обученных весах."
 engineer_intro = "Снимите map50 (или 0.0) из объекта results."
 self_check = "ult_03_val_self"
-version = 7
+version = 8
+programming = { version = 1, functions = ["evaluate", "class_metrics"], file = "solution.py" }
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", support_files = [], default_file = "val.py", editable_files = ["val.py"], run = { kind = "python", target = "val.py" }, artifact_patterns = ["runs/detect/*/training-source.json", "runs/detect/**/*.csv", "runs/detect/learn_val/validation_report.json", "runs/detect/learn_reference_val/*.png", "runs/detect/learn_reference_val/*.jpg"], first_step = "Запустите оценивание ученической и упакованной эталонной модели на одном val-наборе.", result_location = "Четыре метрики и результаты по классам обеих моделей появятся в validation_report.json.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "inputs/**", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "val.py" }, editable_files = ["solution.py", "val.py"], run = { kind = "python", target = "val.py" }, artifact_patterns = ["runs/detect/*/training-source.json", "runs/detect/**/*.csv", "runs/detect/learn_val/validation_report.json", "runs/detect/learn_reference_val/*.png", "runs/detect/learn_reference_val/*.jpg"], first_step = "Откройте solution.py. Вызовите val с настройками config. Во второй функции сопоставьте позиции метрик с ID классов.", result_location = "Четыре метрики и результаты по классам обеих моделей появятся в validation_report.json.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "inputs/**", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "ult_04_predict"
@@ -155,14 +157,15 @@ source = "ultralytics/ult_04_predict.md"
 starter = "starters/ult_04_predict"
 task = "ult_04_predict_practice"
 transfer_task = "ult_04_predict_transfer"
-transfer_prompt = "Измените default у --conf в predict.py с 0.25 на 0.01, сохраните и запустите снова. Сравните учебную и эталонную модели на тех же test-кадрах."
+transfer_prompt = "В predict.py задайте conf=0.01 и сравните число рамок с порогом 0.25."
 skills = ["ult_predict"]
 operator_intro = "Запустите predict.py на картинках датасета."
 engineer_intro = "Настройте conf и project/name для сохранения."
 self_check = "ult_04_predict_self"
-version = 8
+version = 9
+programming = { version = 1, functions = ["predict_frames", "summarize"], file = "solution.py" }
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", support_files = [], default_file = "predict.py", editable_files = ["predict.py"], run = { kind = "python", target = "predict.py" }, artifact_patterns = ["runs/detect/*/training-source.json", "runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_reference/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"], first_step = "Сравните предсказания ученической и эталонной моделей на тех же test-кадрах.", result_location = "Три набора изображений и prediction_report.json появятся среди результатов.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "inputs/**", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "predict.py" }, editable_files = ["solution.py", "predict.py"], run = { kind = "python", target = "predict.py" }, artifact_patterns = ["runs/detect/*/training-source.json", "runs/detect/learn_predict_conf025/*.jpg", "runs/detect/learn_predict_selected/*.jpg", "runs/detect/learn_predict_reference/*.jpg", "runs/detect/learn_predict_comparison/prediction_report.json"], first_step = "Откройте solution.py. Получите предсказания. Затем посчитайте пустые кадры и рамки по каждому классу.", result_location = "Три набора изображений и prediction_report.json появятся среди результатов.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "inputs/**", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "ult_05_export"
@@ -214,13 +217,14 @@ source = "smartrain/st_02_scan.md"
 starter = "starters/st_02_scan"
 task = "st_02_scan_practice"
 transfer_task = "st_02_scan_transfer"
-transfer_prompt = "Измените DATASET_NAME на learn_transfer и повторите scan. Сверьте число кадров, классы и оба пути для нового ключа."
+transfer_prompt = "Измените DATASET_NAME на learn_transfer в setup_and_scan.py. Найдите его в индексе."
 skills = ["st_scan"]
 operator_intro = "Добавьте демо-датасет и выполните scan в рабочем пространстве урока."
 engineer_intro = "Свяжите структуру raw_data с записью в каталоге датасетов."
 self_check = "st_02_scan_self"
-version = 5
-project = { interaction = "code", support_files = [], default_file = "setup_and_scan.py", editable_files = ["setup_and_scan.py"], run = { kind = "python", target = "setup_and_scan.py" }, artifact_patterns = ["datasets/datasets_info.json", "datasets/class_names.json", "datasets/datasets_scan_summary.json", "datasets/**/dataset_passport.json", "raw_data/**/dataset_manifest.json"], first_step = "Запустите подготовку выбранного набора и scan каталога.", result_location = "Индекс, сводка scan, паспорт и манифест генератора появятся в файлах проекта.", input_patterns = ["raw_data/**"], check_clean_paths = ["datasets"] }
+version = 6
+programming = { version = 1, functions = ["read_dataset"], file = "solution.py" }
+project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "setup_and_scan.py" }, editable_files = ["solution.py", "setup_and_scan.py"], run = { kind = "python", target = "setup_and_scan.py" }, artifact_patterns = ["scan_answer.json", "datasets/datasets_info.json", "datasets/class_names.json", "datasets/datasets_scan_summary.json", "datasets/**/dataset_passport.json", "raw_data/**/dataset_manifest.json"], first_step = "Откройте solution.py. Прочитайте индекс по пути index_path и найдите запись dataset_name.", result_location = "Индекс, сводка scan, паспорт и манифест генератора появятся в файлах проекта.", input_patterns = ["raw_data/**"], check_clean_paths = ["datasets"] }
 
 [[units]]
 id = "st_03_merge"
@@ -272,14 +276,15 @@ source = "smartrain/st_05_analyze.md"
 starter = "starters/st_05_analyze"
 task = "st_05_analyze_practice"
 transfer_task = "st_05_analyze_transfer"
-transfer_prompt = "Сравните запуски 64/96 по train_best_metrics/mAP50-95(B) и заполните analysis_answer.json: выберите максимальное значение и укажите run, размер и источник."
+transfer_prompt = "Проверьте выбор на другой таблице. Лучший запуск определяет select_run, файл analysis_answer.json записывается автоматически."
 skills = ["st_analyze"]
 operator_intro = "Запустите analyze по последнему запуску."
 engineer_intro = "Свяжите артефакты runs/ с отчётом."
 self_check = "st_05_analyze_self"
-version = 6
+version = 7
+programming = { version = 1, functions = ["select_run"], file = "solution.py" }
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", edit_fields = { "analysis_answer.json" = ["selected_run", "imgsz", "metric_value"] }, support_files = [], default_file = "setup_and_analyze.py", default_by_phase = { transfer = "analysis_answer.json" }, editable_files = ["setup_and_analyze.py", "analysis_answer.json"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/runs_summary.csv", "analytics/comparison_runs.json", "analysis_answer.json", "runs/learn_demo/*/train-ultralytics/results.csv", "runs/learn_demo/*/train-ultralytics/args.yaml", "runs/learn_demo/*/training_metadata.json"], first_step = "Сначала нажмите «Запустить». Скрипт подготовит два реальных коротких запуска с imgsz=64 и 96, затем обновит таблицу analyze.", result_location = "Сводная таблица и карта сравнимых запусков появятся в analytics/; ответ заполните в analysis_answer.json.", input_patterns = ["raw_data/learn_demo/**", "runs/**", "analytics/comparison_runs.json"], check_clean_paths = ["datasets", "analytics"] }
+project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "solution.py" }, editable_files = ["solution.py", "setup_and_analyze.py"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/runs_summary.csv", "analytics/comparison_runs.json", "analysis_answer.json", "runs/learn_demo/*/train-ultralytics/results.csv", "runs/learn_demo/*/train-ultralytics/args.yaml", "runs/learn_demo/*/training_metadata.json"], first_step = "Откройте solution.py. Выберите имя лучшего сопоставимого запуска по указанному столбцу.", result_location = "Таблица в analytics/runs_summary.csv, выбор программы в analysis_answer.json.", input_patterns = ["raw_data/learn_demo/**", "runs/**", "analytics/comparison_runs.json"], check_clean_paths = ["datasets", "analytics"] }
 
 [[units]]
 id = "st_06_test_registry"
