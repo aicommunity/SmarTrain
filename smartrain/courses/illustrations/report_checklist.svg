@@ -18,11 +18,11 @@
   <rect x="80" y="226" width="820" height="44" fill="#fff" rx="8" stroke="#cbd5e1" stroke-width="2" />
   <text x="110" y="254" font-size="20" font-weight="400" fill="#166534" text-anchor="start">☐</text>
   <text x="145" y="254" font-size="16" font-weight="700" fill="#0f172a" text-anchor="start">Результаты</text>
-  <text x="360" y="254" font-size="14" font-weight="400" fill="#475569" text-anchor="start">где лежит best.pt, какие метрики и на какой части данных</text>
+  <text x="360" y="254" font-size="14" font-weight="400" fill="#475569" text-anchor="start">последняя эпоха в CSV и отдельная оценка best.pt на val</text>
   <rect x="80" y="280" width="820" height="44" fill="#fff" rx="8" stroke="#cbd5e1" stroke-width="2" />
   <text x="110" y="308" font-size="20" font-weight="400" fill="#166534" text-anchor="start">☐</text>
   <text x="145" y="308" font-size="16" font-weight="700" fill="#0f172a" text-anchor="start">Ограничения</text>
   <text x="360" y="308" font-size="14" font-weight="400" fill="#475569" text-anchor="start">чего результат не доказывает и какие проверки нужны дальше</text>
   <text x="490" y="36" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Хороший отчёт позволяет другому человеку повторить работу</text>
-  <text x="490" y="346" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Каждое число в README должно совпадать с args.yaml и файлами запуска.</text>
+  <text x="490" y="346" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Сверьте args.yaml, results.csv и анализ одних весов в обоих режимах.</text>
 </svg>
