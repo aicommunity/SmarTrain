@@ -17,7 +17,9 @@ pytestmark = pytest.mark.learn_ui
 
 
 @contextlib.contextmanager
-def serve(service: LearningService) -> Iterator[ThreadingHTTPServer]:
+def serve(service: LearningService, *, onboarded=True) -> Iterator[ThreadingHTTPServer]:
+    if onboarded and not service.workspace.learner_profile():
+        service.workspace.save_learner_profile({"name": "Ученик"})
     server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"  # type: ignore[attr-defined]
     server.origin = "http://127.0.0.1"  # type: ignore[attr-defined]
@@ -777,3 +779,55 @@ def test_navigation_retains_header_and_returns_to_reading(tmp_path, width):
         expect(page.locator("#lesson-top")).to_have_text("Урок 5 из 18")
         lesson_ready(page, expect)
         assert nav.bounding_box()["y"] == pytest.approx(initial, abs=1)
+
+
+@pytest.mark.parametrize("width, direct", [(390, False), (1280, True)])
+def test_first_profile_blocks_lesson_then_survives_reload_and_edits(tmp_path, width, direct):
+    ws = LearningWorkspace(tmp_path / "learn")
+    uid = "ult_02_train"
+    if direct:
+        ws.create_project(uid)
+    with serve(LearningService(ws), onboarded=False) as server, browser_page(
+        {"width": width, "height": 780}, classic=True
+    ) as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid if direct else "/"), wait_until="networkidle")
+        dialog, name = page.locator("#profile-dialog"), page.locator("#learner-name")
+        expect(dialog).to_be_visible()
+        expect(name).to_be_focused()
+        expect(page.locator("#units")).to_be_empty()
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_visible()
+        name.fill("   ")
+        page.locator("#profile-save").click()
+        expect(page.locator("#profile-error")).to_be_visible()
+        name.fill("Ирина")
+        page.locator("#learner-email").fill("invalid")
+        page.locator("#profile-save").click()
+        expect(dialog).to_be_visible()
+        page.locator("#learner-email").fill("")
+        page.locator("#profile-save").click()
+        lesson_ready(page, expect)
+        if not direct:
+            page.locator("#btn-welcome-start").click()
+        else:
+            expect(page.locator("#unit-title")).to_have_text("Первое обучение Ultralytics")
+        button = page.locator("#learner")
+        expect(button).to_have_text("Ирина")
+        before = page.locator("#lesson-nav").bounding_box()["y"]
+        button.click()
+        name.fill("Отмена")
+        page.keyboard.press("Escape")
+        expect(button).to_be_focused()
+        button.click()
+        expect(name).to_have_value("Ирина")
+        name.fill("Имя" * 25)
+        page.locator("#learner-email").fill("learner@example.org")
+        page.locator("#profile-save").click()
+        expect(button).to_have_text("Имя" * 25)
+        assert page.locator("#lesson-nav").bounding_box()["y"] == pytest.approx(before, abs=1)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.reload(wait_until="networkidle")
+        lesson_ready(page, expect)
+        expect(dialog).to_be_hidden()
+        expect(button).to_have_text("Имя" * 25)
+        assert ws.learner_profile()["email"] == "learner@example.org"

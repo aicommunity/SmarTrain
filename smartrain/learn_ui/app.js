@@ -1,3 +1,4 @@
+import { bindProfile } from "./profile.js";
 import "./lesson.js";
 import { bindLessonNavigation } from "./navigation.js";
 import { bindStoragePanel } from "./maintenance.js";
@@ -781,6 +782,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   };
 
   async function initialize() {
+    await bindProfile(api);
     const progress = await api("/api/progress"); activeTrack = progress.track || "operator";
     skillNames = progress.skill_names || {};
     const status = await api("/api/status"); service.instance = status.instance_id || "";
@@ -915,7 +917,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("part-" + navigation.part).focus({preventScroll:true});
   });
   $("btn-welcome-start").addEventListener("click", () => {
-    const first = catalogUnits[0]; hideWelcome();
+    const first = catalogUnits[0];
     if (first) navigateToUnit(first.id).catch(showError);
   });
   window.addEventListener("popstate", () => {

@@ -13,8 +13,19 @@
   <a class="skip-link" href="#main">Перейти к уроку</a>
   <header class="topbar">
     <div><p class="eyebrow">SMART TRAIN LEARN</p><h1>Практикум по компьютерному зрению</h1></div>
-    <div class="topbar-actions"><button id="btn-welcome" type="button" class="secondary">О курсе</button><button id="btn-theme" type="button" class="secondary" aria-pressed="false">Тёмная тема</button></div>
+    <div class="topbar-actions"><button id="learner" type="button" class="secondary" aria-haspopup="dialog" hidden></button><button id="btn-welcome" type="button" class="secondary">О курсе</button><button id="btn-theme" type="button" class="secondary" aria-pressed="false">Тёмная тема</button></div>
   </header>
+  <dialog id="profile-dialog" class="learn-dialog" aria-labelledby="profile-title" aria-describedby="profile-note">
+    <form id="profile-form">
+      <h2 id="profile-title">Знакомство</h2>
+      <p id="profile-note">Имя и почта сохраняются на этом компьютере в учебной папке. Для другого слушателя выберите отдельную папку.</p>
+      <label>Имя<input id="learner-name" required maxlength="80" autocomplete="name" autofocus></label>
+      <label>Электронная почта · необязательно<input id="learner-email" type="email" maxlength="120" autocomplete="email"></label>
+      <p id="profile-error" class="feedback error" role="alert" hidden></p>
+      <div><button id="profile-save" type="submit">Начать</button>
+        <button id="profile-cancel" type="button" class="secondary" hidden>Отмена</button></div>
+    </form>
+  </dialog>
   <div class="layout">
     <aside id="program" class="sidebar" aria-label="Программа курса">
       <h2>Программа <span id="progress-count" class="progress-count"></span></h2>

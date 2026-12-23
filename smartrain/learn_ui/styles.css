@@ -53,7 +53,18 @@ code{font-family:Consolas,"Courier New",monospace}
 
 /* ---- Frame ---- */
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:1.5rem;padding:1rem clamp(1rem,3vw,2rem);background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 2px 10px #173a2b0a}
-.topbar-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.topbar-actions{display:flex;gap:.5rem;flex:none;align-items:center}
+#learner{width:clamp(7rem,15vw,22ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent;color:var(--ink-soft)}
+#learner:hover{background:var(--panel-mute)}
+#profile-dialog{width:min(90vw,30rem)}
+#profile-form{display:grid;gap:.75rem;grid-template-columns:minmax(0,1fr)}
+#profile-form :is(h2,p){margin:0}
+#profile-form label{display:grid;gap:.25rem;font-weight:550}
+#profile-form input{width:100%;min-width:0;padding:.5rem;color:var(--ink);background:var(--panel-soft);border:1px solid var(--line);border-radius:.4rem;font-weight:400}
+@media(max-width:900px){
+  .topbar-actions{flex-wrap:wrap}
+  #learner{min-width:5rem;flex:1}
+}
 .topbar-actions button{padding:.45rem .75rem;font-size:.86rem}
 .layout{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);min-height:calc(100vh - 90px)}
 .sidebar{position:sticky;top:0;align-self:start;max-height:100vh;padding:1rem;background:var(--panel-soft);border-right:1px solid var(--line);overflow:auto}

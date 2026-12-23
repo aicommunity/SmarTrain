@@ -28,6 +28,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
     expect = playwright_api.expect
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"
@@ -222,6 +223,7 @@ def test_browser_yolo_info_demo_shows_report_without_changing_lesson_progress(tm
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
     before = workspace.status()
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     monkeypatch.setattr(workspace, "available_demos", lambda _unit: [{
         "id": "yolo_info", "title": "Посмотреть сведения о готовой модели", "ready": True,
@@ -285,6 +287,7 @@ def test_browser_can_view_and_activate_registered_attempts(tmp_path) -> None:
     expect = playwright_api.expect
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     original_path = workspace.create_project("st_02_scan", "operator")
     original_attempt = workspace.load_progress()["active_attempts"]["operator:st_02_scan"]
@@ -361,6 +364,7 @@ def test_browser_renders_persisted_server_metric_comparison(tmp_path) -> None:
     expect = playwright_api.expect
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     project = workspace.create_project("ult_02_train", "operator")
     attempt_id = workspace.load_progress()["active_attempts"]["operator:ult_02_train"]
@@ -428,6 +432,7 @@ def test_browser_can_explicitly_compare_metrics_across_attempts(tmp_path) -> Non
     expect = playwright_api.expect
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     first_project = workspace.create_project("ult_02_train", "operator")
     first_attempt = workspace.load_progress()["active_attempts"]["operator:ult_02_train"]
@@ -517,6 +522,7 @@ def test_browser_late_code_response_cannot_replace_the_selected_lesson(tmp_path)
     expect = playwright_api.expect
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     delayed_code = threading.Event()
     release_code = threading.Event()
