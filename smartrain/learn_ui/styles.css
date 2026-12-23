@@ -1,5 +1,7 @@
 /* SmarTrain Learn. Colours come from variables so the dark theme only overrides :root. */
 :root{
+  color-scheme:light;
+  --scroll-thumb:#81948c;--scroll-track:#ebf1ee;--button-hover:var(--accent-dark);
   --bg:#f2f5f4;--bg-grad:#e8f0ed;--panel:#fff;--panel-soft:#f8faf9;--panel-mute:#edf2ef;--ink:#1c2826;--ink-soft:#35433f;--muted:#596966;
   --accent:#087354;--accent-dark:#075b44;--accent-soft:#e5f4ee;--accent-ink:#fff;--line:#d7e1dc;--shadow:0 6px 24px #173a2b0b;
   --ok-bg:#e8f7ef;--ok-line:#a6d9c1;--ok-ink:#135f43;--bad-bg:#fff0ee;--bad-line:#e6aaa6;--bad-ink:#8f2f28;
@@ -8,22 +10,33 @@
   --danger:#9b1c1c;--stop:#87534f;--stop-dark:#70413e;--focus:#08735488;
 }
 :root[data-theme="dark"]{
+  color-scheme:dark;
+  --scroll-thumb:#67867b;--scroll-track:#15201c;--button-hover:#3cbf93;
   --bg:#111816;--bg-grad:#0d1412;--panel:#18221f;--panel-soft:#1c2724;--panel-mute:#23302c;--ink:#e3ece8;--ink-soft:#cad6d1;--muted:#9fb1ab;
   --accent:#2fa57d;--accent-dark:#7fd3b2;--accent-soft:#1d3a31;--accent-ink:#06130f;--line:#2e3d38;--shadow:0 6px 24px #0006;
   --ok-bg:#16352a;--ok-line:#2e6b52;--ok-ink:#9be3c3;--bad-bg:#3a1f1c;--bad-line:#7a3b35;--bad-ink:#f3b4ad;
   --info-bg:#172a38;--info-line:#2f5573;--info-ink:#a9d2f0;--warn-bg:#33290f;--warn-line:#7a6125;--warn-ink:#f0d28b;
   --mark-bg:#4a3b12;--mark-line:#8f7424;--mark-ink:#ffe7a6;--code-bg:#0b1310;--log-bg:#0a0f14;--danger:#f08a80;--stop:#a0625d;--stop-dark:#b8746e;--focus:#7fd3b2aa;
 }
+/* The root paints the viewport scrollbar. Descendant scrollers inherit the same pair. */
+@media (forced-colors:none){
+  :root{scrollbar-color:var(--scroll-thumb) var(--scroll-track)}
+  @supports not (scrollbar-color:auto){
+    ::-webkit-scrollbar{width:14px;height:14px}
+    ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:var(--scroll-track)}
+    ::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border:3px solid var(--scroll-track);border-radius:1rem}
+    ::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+  }
+}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;color:var(--ink);background:linear-gradient(160deg,var(--bg-grad),var(--bg) 42rem);min-height:100vh;font-family:"Segoe UI","IBM Plex Sans",sans-serif}
 button,input,textarea,select{font:inherit}
 button{color:var(--accent-ink);border:0;border-radius:.42rem;background:var(--accent);padding:.62rem .9rem;cursor:pointer}
-button:hover{background:var(--accent-dark)}
-:root[data-theme="dark"] button:hover{background:#3cbf93}
+button:hover{background:var(--button-hover)}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .secondary{color:var(--accent-dark);background:var(--accent-soft)}
-.secondary:hover,:root[data-theme="dark"] .secondary:hover{background:var(--panel-mute);color:var(--accent-dark)}
+.secondary:hover{background:var(--panel-mute);color:var(--accent-dark)}
 .danger{color:#fff;background:var(--stop)}.danger:hover{background:var(--stop-dark)}
 .danger:disabled{color:var(--muted);background:var(--panel-mute)}
 .link-button{padding:.15rem .35rem;color:var(--accent-dark);background:transparent;text-decoration:underline;font-size:.82rem}
@@ -309,11 +322,10 @@ dialog.service-offline code{padding:.1rem .35rem;border-radius:.25rem;background
 .markdown code{padding:.12rem .32rem;border-radius:.25rem;background:var(--panel-mute)}
 .markdown pre{overflow:auto;padding:.9rem 1rem;border-radius:.5rem;color:var(--code-ink);background:var(--code-bg)}
 .markdown pre code{padding:0;color:inherit;background:transparent}
-.markdown figure{margin:1rem auto;padding:.8rem;border:1px solid var(--line);border-radius:.6rem;background:#fbfdfc;text-align:center}
+.markdown figure{margin:1rem auto;padding:.8rem;border:1px solid var(--line);border-radius:.6rem;background:var(--panel-soft);text-align:center}
 .markdown figure img{display:block;width:min(100%,850px);max-height:430px;margin:auto;object-fit:contain;cursor:zoom-in;border-radius:.35rem}
 .markdown figure img:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
-:root[data-theme="dark"] .markdown figure{background:#e9efec}
-:root[data-theme="dark"] .markdown figcaption{color:#3d4d48}
+:root[data-theme="dark"] .markdown figure img{background:#e9efec;border-radius:.35rem}
 .markdown figcaption{margin-top:.5rem;color:var(--muted);font-size:.84rem}
 .markdown a{color:var(--accent-dark)}
 .markdown blockquote{margin:1rem 0;padding:.4rem 1rem;border-left:4px solid var(--line);color:var(--ink-soft);background:var(--panel-soft)}
@@ -361,10 +373,10 @@ details.more[open]>summary{border-bottom:1px solid var(--line)}
 .self-check h3{margin:.3rem 0 .4rem}
 .self-check-result{margin:.6rem 0 0;font-weight:650}
 .self-check-result.passed{color:var(--ok-ink)}.self-check-result.partial{color:var(--warn-ink)}
-dialog.lightbox{max-width:min(96vw,1400px);padding:1rem;border:0;border-radius:.7rem;background:#fff;box-shadow:0 20px 60px #0006}
+dialog.lightbox{max-width:min(96vw,1400px);padding:1rem;border:0;border-radius:.7rem;background:var(--panel);color:var(--ink);box-shadow:0 20px 60px #0006}
 dialog.lightbox::backdrop{background:#0d1a16cc}
 dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
-.lightbox-caption{margin:.6rem 0;color:#596966;text-align:center}
+.lightbox-caption{margin:.6rem 0;color:var(--muted);text-align:center}
 .lightbox-close{display:block;margin:.4rem auto 0}
 
 /* ---- Responsive ---- */
@@ -408,7 +420,7 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
   button{border:1px solid ButtonText}
 }
 
-.storage-panel { grid-column: 1 / -1; padding: 1rem; background: var(--surface, #fff); color: var(--text, #172b32); }
+.storage-panel { grid-column: 1 / -1; padding: 1rem; background: var(--panel); color: var(--ink); }
 
 .learn-dialog{box-sizing:border-box;width:min(90vw,70rem);max-height:90dvh;overflow:auto;overscroll-behavior:contain;color:var(--ink);background:var(--panel);padding:clamp(.8rem,2vw,1.6rem);border:1px solid var(--line);border-radius:1rem;overflow-wrap:anywhere}
 .learn-dialog::backdrop{background:#0d191db0}

@@ -64,7 +64,7 @@ def relative_luminance(css_color: str) -> float:
 
 def test_dark_theme_is_applied_readable_and_remembered(tmp_path) -> None:
     service = LearningService(LearningWorkspace(tmp_path / "learn"))
-    with serve(service) as server, browser_page() as (page, expect):
+    with serve(service) as server, browser_page(classic=True) as (page, expect):
         page.goto(url(server, "/#/unit/ult_01_dataset"), wait_until="networkidle")
         lesson_ready(page, expect)
         page.locator("#btn-theme").click()
@@ -75,6 +75,19 @@ def test_dark_theme_is_applied_readable_and_remembered(tmp_path) -> None:
         page.reload(wait_until="networkidle")
         lesson_ready(page, expect)
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        # Override the browser's light OS preference, including native widgets and nested scrollbars.
+        for selector in ("html", "#program", "#editor", "#log", "#artifact-dialog", "#storage-dialog"):
+            scheme, colors = page.locator(selector).evaluate(
+                "e => [getComputedStyle(e).colorScheme, getComputedStyle(e).scrollbarColor]"
+            )
+            assert scheme == "dark"
+            assert colors != "auto"
+            assert relative_luminance(colors[colors.rindex("rgb"):]) < 0.1
+        _capture(page, "dark-scrollbars")
+        page.emulate_media(color_scheme="dark")
+        page.locator("#btn-theme").click()
+        assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == "light"
+        page.locator("#btn-theme").click()
         background = page.evaluate("getComputedStyle(document.body).backgroundColor")
         text = page.evaluate("getComputedStyle(document.querySelector('#unit-title')).color")
         dark, light = sorted((relative_luminance(background), relative_luminance(text)))
