@@ -15,11 +15,14 @@ from smartrain.core.runtime.workspace_paths import deploy_workspace
 STRATEGY = "copy"  # learn-edit:strategy ИЗМЕНИТЬ: для переноса задайте "oversample".
 DATASET_NAME = "prep_source"
 OUTPUT_NAME = "prep_demo"
+# Каска вместе с козырьком занимает (41, 31)–(87, 50), жилет — (39, 34)–(89, 98).
+BOXES = ("0.5 0.31640625 0.359375 0.1484375", "0.5 0.515625 0.390625 0.5")
 
 
 def _draw_sample(path: Path, class_id: int, index: int, *, split: str) -> None:
     # Seed даёт повторяемые картинки: один и тот же пример всегда получает тот же фон.
-    rng = random.Random(23_000 + index + class_id * 100 + (0 if split == "train" else 10_000))
+    split_offset = {"train": 0, "val": 10_000, "test": 20_000}[split]
+    rng = random.Random(23_000 + index + class_id * 100 + split_offset)
     background = (rng.randrange(175, 235), rng.randrange(180, 230), rng.randrange(185, 240))
     image = Image.new("RGB", (128, 128), background)
     draw = ImageDraw.Draw(image)
@@ -55,7 +58,7 @@ def prepare_source(root: Path) -> Path:
     for index, (class_id, variation) in enumerate(train_specs):
         stem = f"train_{index:02d}"
         _draw_sample(source / "train" / "images" / f"{stem}.jpg", class_id, variation, split="train")
-        box = "0.5 0.359375 0.328125 0.234375" if class_id == 0 else "0.5 0.515625 0.390625 0.5"
+        box = BOXES[class_id]
         (source / "train" / "labels" / f"{stem}.txt").write_text(
             f"{class_id} {box}\n", encoding="utf-8"
         )
@@ -65,7 +68,7 @@ def prepare_source(root: Path) -> Path:
         for class_id in (0, 1):
             stem = f"{split}_{class_id}"
             _draw_sample(source / split / "images" / f"{stem}.jpg", class_id, class_id, split=split)
-            box = "0.5 0.359375 0.328125 0.234375" if class_id == 0 else "0.5 0.515625 0.390625 0.5"
+            box = BOXES[class_id]
             (source / split / "labels" / f"{stem}.txt").write_text(
                 f"{class_id} {box}\n", encoding="utf-8"
             )

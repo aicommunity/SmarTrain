@@ -415,9 +415,11 @@ def test_prep_lab_requires_strategy_change_and_real_rare_class_growth(tmp_path) 
     solutions = runpy.run_path(str(Path(__file__).with_name("learn_pilot_solutions.py")))["SOLUTIONS"]
     (project / "solution.py").write_text(solutions["lab_01_prep"], encoding="utf-8")
 
-    practice = check_task("lab_01_prep_practice", project, device="cpu")
+    practice = check_task("lab_01_prep_practice", project, device="cpu", workdir=tmp_path / "out")
     assert practice["ok"] is True, practice["detail"]
     assert "vest 2→2" in practice["detail"]
+    frames = list((tmp_path / "out/project/raw_data/prep_source").glob("*/images/*.jpg"))
+    assert len(frames) == len({hashlib.sha256(p.read_bytes()).digest() for p in frames}) == 24
 
     unchanged = check_task("lab_01_prep_transfer", project, device="cpu")
     assert unchanged["ok"] is False
