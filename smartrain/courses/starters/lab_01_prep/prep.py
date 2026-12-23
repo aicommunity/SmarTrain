@@ -111,7 +111,9 @@ print(f"PREP_OK strategy={STRATEGY}")
 
 # Сравниваем кадры с жилетом в исходном и полученном train.
 import json
+
 from solution import frame_share
+
 from smartrain.services.learn.practice_data import frame_labels
 
 shares = {name: frame_share(frame_labels(root / dataset), 1)

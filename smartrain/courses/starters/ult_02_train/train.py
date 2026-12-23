@@ -20,9 +20,9 @@ def main() -> None:
     ds = seed_demo_into_project(root, force=False, dataset_name="dataset")
     device = execution["device"]
     print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']} epochs={execution['epochs']} device={device}")
-    from ultralytics import YOLO
     # YOLO загружает стартовую модель, затем train запускает короткое обучение.
     from solution import train_model
+    from ultralytics import YOLO
     options = dict(
         data=str(ds / "data.yaml"), epochs=execution["epochs"], imgsz=args.imgsz,
         batch=execution.get("batch", 1), seed=execution.get("seed", 0), device=device,

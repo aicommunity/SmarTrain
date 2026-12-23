@@ -18,8 +18,8 @@ def test_manifest_selects_explicit_editor_file_and_run_command(tmp_path) -> None
     workspace = LearningWorkspace(tmp_path / "learn")
     view = workspace.unit_view("st_02_scan", "operator")
     code = workspace.read_code("st_02_scan", "operator")
-    assert view["default_file"] == "setup_and_scan.py"
-    assert code["relative_path"] == "setup_and_scan.py"
+    assert view["default_file"] == "solution.py"
+    assert code["relative_path"] == "solution.py"
     assert code["editable"] is True
     assert workspace.run_argv("st_02_scan", "operator")[-1].endswith("setup_and_scan.py")
 
@@ -133,13 +133,13 @@ def test_save_is_atomic_and_external_edit_returns_conflict(tmp_path) -> None:
 def test_conflict_branch_creates_separate_attempt_and_preserves_old_project(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     original = workspace.read_code("st_02_scan", "operator")
-    original_bytes = (workspace.root / "work/operator/st_02_scan/setup_and_scan.py").read_bytes()
+    original_bytes = (workspace.root / "work/operator/st_02_scan/solution.py").read_bytes()
     browser_text = original["content"] + "\n# learner draft\n"
-    attempt = workspace.new_attempt("st_02_scan", "operator", "setup_and_scan.py", browser_text)
+    attempt = workspace.new_attempt("st_02_scan", "operator", original["relative_path"], browser_text)
     assert attempt["branched"] is True
     assert attempt["code"]["content"] == browser_text
     assert workspace.project_dir("st_02_scan", "operator") == workspace.root / "work/operator/st_02_scan/attempts/02"
-    assert (workspace.root / "work/operator/st_02_scan/setup_and_scan.py").read_bytes() == original_bytes
+    assert (workspace.root / "work/operator/st_02_scan/solution.py").read_bytes() == original_bytes
 
 
 def test_registered_attempt_can_be_activated_without_moving_its_files(tmp_path) -> None:

@@ -140,7 +140,8 @@ def test_transfer_with_a_changed_parameter_is_confirmed_in_the_browser(tmp_path)
     workspace = LearningWorkspace(tmp_path / "learn")
     service = LearningService(workspace)
     unit = workspace.get_unit("lab_01_prep")
-    workspace.create_project("lab_01_prep", "operator")
+    (workspace.create_project("lab_01_prep", "operator") / "solution.py").write_text(
+        _pilot_solution("lab_01_prep"), encoding="utf-8")
     practice = workspace.run_check(unit["task"], device="cpu", track="operator", unit_id="lab_01_prep")
     assert practice["ok"], practice.get("detail")
 
@@ -334,6 +335,9 @@ def test_finish_capstone_first_then_open_registry(tmp_path):
         "task_id": unit["task"], "check_version": w.checks[unit["task"]].get("version", 1),
         "input_fingerprint": w._source_fingerprint(folder, unit), "phase": "practice",
     }
+    p["requirements"][p["active_attempts"][key]] = {"project": {
+        "version": w.checks[unit["task"]]["version"], "unit_version": unit["version"],
+        "fingerprint": w._source_fingerprint(folder, unit), "source": "current"}}
     w.save_progress(p)
     uid = "st_06_test_registry"
     project = w.create_project(uid)
@@ -512,7 +516,7 @@ def test_lesson_guides_tables_and_scrolled_editor(tmp_path):
         expect(editor).to_be_focused()
         text = editor.input_value() + "\n# " + "x" * 170 + "\n" + "\n".join(f"# row {i}" for i in range(90))
         editor.fill(text)
-        for width in (1366, 960, 390):
+        for width in (1366, 1280, 1279, 960, 390):
             page.set_viewport_size({"width": width, "height": 768})
             editor.evaluate("e => {e.scrollTop=e.scrollHeight; e.scrollLeft=35}")
             page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
@@ -531,3 +535,59 @@ def test_lesson_guides_tables_and_scrolled_editor(tmp_path):
               {key:'ы',code:'KeyS',ctrlKey:true,cancelable:true,bubbles:true}))""")
         assert w.read_code("ult_02_train", "operator")["content"].strip().endswith("# row 89")
         assert not errors
+
+
+def _pilot_solution(unit):
+    import runpy
+    return runpy.run_path(str(Path(__file__).with_name("learn_pilot_solutions.py")))["SOLUTIONS"][unit]
+
+
+def test_programming_from_predict_and_project(tmp_path):
+    w = LearningWorkspace(tmp_path / "course")
+    uid = "ult_04_predict"
+    with serve(LearningService(w)) as server, browser_page() as (page, expect):
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        expect(page.locator("#file-select")).to_have_value("solution.py")
+        editor = page.locator("#editor")
+        solution = _pilot_solution(uid)
+        for source, msg, name in [(solution.replace("sum(not ids for ids in frames.values())", "9"),
+                                   "Кадры без рамок", "predict-error"), (solution, "Функции проверены", "predict-ok")]:
+            editor.fill(source)
+            page.locator("#btn-probe").click()
+            expect(page.locator("#job-summary")).to_contain_text(msg, timeout=30000)
+            _capture(page, name)
+        page.reload(wait_until="networkidle")
+        expect(editor).to_have_value(solution)
+        assert not w.unit_view(uid)["mastered"]
+        page.locator('[data-id="project_capstone"]').click()
+        expect(page.locator("#file-select")).to_have_value("train_capstone.py")
+        expect(page.locator("#btn-run")).to_contain_text("Обучить")
+        expect(page.locator("#btn-analyze")).to_be_hidden()
+        assert "import" not in editor.input_value()
+        _capture(page, "project-start")
+        assert not errors
+
+
+def test_preview_upgrade_and_solve_code(tmp_path):
+    import runpy
+    legacy = runpy.run_path(str(Path(__file__).with_name("test_learn_upgrade.py")))
+    w = LearningWorkspace(tmp_path / "course")
+    uid = legacy["UNIT"]
+    attempt, _ = legacy["old_attempt"](w)
+    for phase in ["practice", "transfer"]:
+        legacy["old_check"](w, attempt, phase)
+    with serve(LearningService(w)) as server, browser_page() as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.locator("#btn-upgrade").click()
+        expect(page.locator("#file-select")).to_have_value("solution.py")
+        expect(page.locator("#btn-run")).to_be_hidden()
+        page.locator("#editor").fill(_pilot_solution(uid))
+        page.locator("#btn-check").click()
+        expect(page.locator("#phase-badge")).to_have_text("Навык подтверждён", timeout=30000)
+        _capture(page, "upgraded")
+        assert w.unit_view(uid)["mastered"]

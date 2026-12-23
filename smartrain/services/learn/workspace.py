@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from . import credits
-
 import hashlib
 import importlib.util
 import json
@@ -32,6 +30,8 @@ from smartrain.services.learn.resources import course_resource, course_resource_
 from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir, path_budget
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction, manifest_glob
 from smartrain.services.learn.state_lock import StateLock
+
+from . import credits
 
 
 class LearningError(RuntimeError):
@@ -537,7 +537,7 @@ class LearningWorkspace:
             )
             req = self._requirements(unit, data, key, track)
             if req:
-                needs_recheck = bool(has_history and req["missing"])
+                needs_recheck = bool(req["missing"] and (req["upgrade"] or unit["id"] in mastered) and has_history)
             result.append(
                 {
                     "id": unit["id"],
@@ -598,7 +598,7 @@ class LearningWorkspace:
         )
         req = self._requirements(unit, data, key, track)
         if req:
-            needs_recheck = bool(has_history and req["missing"])
+            needs_recheck = bool(req["missing"] and (req["upgrade"] or ident in state["mastered"]) and has_history)
             in_transfer = "practice" in req["earned"]
             if req["upgrade"] and ident in credits.LEGACY:
                 manifest = dict(manifest, default_file=manifest["run"]["target"], default_by_phase={})

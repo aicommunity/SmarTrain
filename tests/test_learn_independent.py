@@ -36,3 +36,11 @@ def test_example_and_starter(unit, tmp_path):
     (tmp_path / "solution.py").write_text(solutions[unit], encoding="utf-8")
     ok, detail = probe(unit, tmp_path)
     assert ok, detail
+
+
+def test_direct_training_bypasses_cache(tmp_path):
+    (tmp_path / "solution.py").write_text(
+        "def train_model(config, model_factory, train_or_reuse):\n"
+        "    return model_factory(config['weights']).train(**config['options'])\n",
+        encoding="utf-8")
+    assert not probe("ult_02_train", tmp_path)[0]

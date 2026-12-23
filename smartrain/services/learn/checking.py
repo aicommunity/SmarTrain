@@ -397,7 +397,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         index = _read_json(index_path)
         entry = index.get(expected_name) if isinstance(index, dict) else None
         if not isinstance(entry, dict):
-            return False, f"В индексе отсутствует новый ключ {expected_name!r}"
+            return False, f"В индексе отсутствует новый ключ {expected_name!r}. Проверьте DATASET_NAME в setup_and_scan.py."
         if entry.get("classes") != {"helmet": 0, "vest": 1}:
             return False, f"Индекс {expected_name}: ожидаются classes helmet=0, vest=1; получено {entry.get('classes')!r}"
         if int(entry.get("elements_count") or 0) <= 0:
@@ -1222,8 +1222,9 @@ def check_task(
                 from smartrain.services.learn.practice_data import real_cases
                 try:
                     phase = "transfer" if task_id.endswith("_transfer") else "practice"
-                    ok, detail = probe(programming, work, extra=real_cases(programming, work, phase),
-                                       cancel_event=cancel_event)
+                    ok, message = probe(programming, work, extra=real_cases(programming, work, phase),
+                                        cancel_event=cancel_event)
+                    detail = f"{detail} {message}".strip() if ok else message
                 except (KeyError, ValueError, TypeError, OSError) as exc:
                     ok, detail = False, f"Проверьте результаты программы: {exc}"
             if ok and kind == "metrics_threshold":

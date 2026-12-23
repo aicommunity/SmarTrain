@@ -127,7 +127,7 @@ class JobManager:
               device: str | None = None, answers: dict[str, Any] | None = None,
               demo_id: str | None = None, model_name: str | None = None, force_retrain: bool = False,
               project_mode: str | None = None, source_job_id: str | None = None) -> dict[str, Any]:
-        from .credits import PROJECT, LEGACY
+        from .credits import LEGACY, PROJECT
         if kind == "probe" and unit_id not in LEGACY:
             raise LearningError("В этом уроке нет быстрой проверки.")
         if kind == "run" and unit_id == PROJECT:

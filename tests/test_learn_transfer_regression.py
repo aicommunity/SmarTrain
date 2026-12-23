@@ -53,6 +53,11 @@ def test_transfer_check_is_not_a_copy_of_the_practice_check(unit_id: str) -> Non
 
 
 def _apply_practice_solution(workspace: LearningWorkspace, unit_id: str) -> None:
+    if workspace.get_unit(unit_id).get("programming"):
+        import runpy
+        group = runpy.run_path(str(Path(__file__).with_name("learn_pilot_solutions.py")))
+        code = workspace.read_code(unit_id, "operator", "solution.py")
+        workspace.save_code(unit_id, group["SOLUTIONS"][unit_id], code["sha256"], "operator", "solution.py")
     for key, (old, new) in PRACTICE_SOLUTIONS.get(unit_id, {}).items():
         rel = key.split("#", 1)[0]
         code = workspace.read_code(unit_id, "operator", rel)

@@ -36,7 +36,8 @@ if not weights.is_file():
     raise RuntimeError("Обучение не создало runs/detect/learn_train/weights/best.pt")
 
 # Сначала измеряем решение ученика на выбранном размере входа.
-from solution import class_metrics as extract_classes, evaluate
+from solution import class_metrics as extract_classes
+from solution import evaluate
 
 config = dict(data=str(ds / "data.yaml"), imgsz=args.imgsz, device=device,
               project=str(root / "runs" / "detect"), name="learn_val", exist_ok=True, verbose=False)

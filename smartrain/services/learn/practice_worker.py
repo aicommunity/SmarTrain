@@ -23,7 +23,7 @@ def invoke(ns, case):
 
     def train(**params):
         events.append(["train", params])
-        return 2.5
+        return None
 
     def val(**params):
         events.append(["val", params])
@@ -34,7 +34,13 @@ def invoke(ns, case):
         return ["frame"]
 
     if op == "train_model":
-        value = fn(*args, factory, lambda method, **kwargs: method(**kwargs))
+        def controlled_training(method, **kwargs):
+            if method is not train:
+                raise ValueError("Передайте метод train полученной модели")
+            method(**kwargs)
+            return 2.5
+
+        value = fn(*args, factory, controlled_training)
     elif op == "evaluate":
         value = fn(*args, factory)
     elif op == "predict_frames":

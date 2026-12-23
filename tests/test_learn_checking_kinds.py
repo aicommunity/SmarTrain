@@ -246,7 +246,9 @@ def test_predict_transfer_requires_edited_conf_and_real_test_frame_provenance(tm
     assert not _evaluate_static(condition, tmp_path, {})[0]
 
 
-def test_reference_model_comparison_requires_same_contract_and_finite_metrics(tmp_path) -> None:
+def test_reference_model_comparison_requires_same_contract_and_finite_metrics(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("smartrain.services.learn.checking.verify_model", lambda *args: (True, "worker verified"))
+    (tmp_path / "owned.pt").write_bytes(b"fixture")
     from smartrain.core.training.course_reference_model import reference_model_path
     from smartrain.services.learn.checking import _evaluate_static
 
@@ -271,6 +273,7 @@ def test_reference_model_comparison_requires_same_contract_and_finite_metrics(tm
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "imgsz": 64,
+        "checkpoint": "owned.pt", "checkpoint_sha256": hashlib.sha256(b"fixture").hexdigest(),
         "result_dir": "runs/detect/learn_val",
         "metrics": metrics,
         "per_class": per_class,
@@ -362,6 +365,10 @@ def test_scan_transfer_requires_a_new_dataset_key_not_just_a_repeat_scan(tmp_pat
 
     project = tmp_path / "project"
     shutil.copytree(course_resource_path("starters/st_02_scan"), project)
+    import runpy
+    from pathlib import Path
+    solutions = runpy.run_path(str(Path(__file__).with_name("learn_pilot_solutions.py")))["SOLUTIONS"]
+    (project / "solution.py").write_text(solutions["st_02_scan"], encoding="utf-8")
     starter = project / "setup_and_scan.py"
     unchanged = check_task("st_02_scan_transfer", project, device="cpu")
     assert unchanged["ok"] is False
@@ -403,6 +410,10 @@ def test_prep_lab_requires_strategy_change_and_real_rare_class_growth(tmp_path) 
 
     project = tmp_path / "project"
     shutil.copytree(course_resource_path("starters/lab_01_prep"), project)
+    import runpy
+    from pathlib import Path
+    solutions = runpy.run_path(str(Path(__file__).with_name("learn_pilot_solutions.py")))["SOLUTIONS"]
+    (project / "solution.py").write_text(solutions["lab_01_prep"], encoding="utf-8")
 
     practice = check_task("lab_01_prep_practice", project, device="cpu")
     assert practice["ok"] is True, practice["detail"]

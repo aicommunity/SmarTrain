@@ -36,6 +36,7 @@ print("SCAN_OK")
 
 # Записываем извлечённые поля, чтобы можно было сравнить их с исходным индексом.
 import json
+
 from solution import read_dataset
 
 row = read_dataset(root / "datasets/datasets_info.json", DATASET_NAME)

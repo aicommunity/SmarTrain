@@ -64,7 +64,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
                 "images => images.every(image => image.complete && image.naturalWidth > 0)"
             )
             expect(page.locator("#markdown h2", has_text="Изображение — это таблица чисел")).to_have_count(1)
-            expect(page.locator("#lesson-toc")).to_contain_text("Слои ищут узоры: свёртка")
+            expect(page.locator("#lesson-toc")).to_contain_text("Как свёртка находит край")
             expect(page.locator("#markdown aside.callout").first).to_be_visible()
             expect(page.locator("#markdown table").first).to_be_visible()
             expect(page.locator("#markdown details.more")).to_have_count(1)
@@ -541,11 +541,11 @@ def test_browser_late_code_response_cannot_replace_the_selected_lesson(tmp_path)
             assert delayed_code.wait(timeout=3), "dataset code request did not start"
             page.locator('[data-id="ult_02_train"]').click()
             expect(page.locator("#unit-title")).to_have_text("Первое обучение Ultralytics")
-            expect(page.locator("#file-select")).to_have_value("train.py")
-            expect(page.locator("#editor")).to_have_value(re.compile("TRAIN_IMGSZ"))
+            expect(page.locator("#file-select")).to_have_value("solution.py")
+            expect(page.locator("#editor")).to_have_value(re.compile("def train_model"))
             release_code.set()
             expect(page.locator("#editor")).not_to_have_value(re.compile("REPLACE_ME"))
-            expect(page.locator("#file-select")).to_have_value("train.py")
+            expect(page.locator("#file-select")).to_have_value("solution.py")
             expect(page.locator("#editor-highlights .target-line")).to_have_count(1)
             browser.close()
     finally:

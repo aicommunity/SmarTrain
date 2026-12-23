@@ -145,6 +145,7 @@ print("ANALYZE_COMPARISON_OK")
 
 # В таблице оставляем только текущую пару и проверяем источник выбранного значения.
 import csv
+
 from solution import select_run
 
 with report.open(encoding="utf-8-sig", newline="") as stream:

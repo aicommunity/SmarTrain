@@ -175,6 +175,7 @@ def main(argv: list[str] | None = None) -> None:
             return
         if cmd in ("run", "probe"):
             import time
+
             from smartrain.services.learn.jobs import JobManager
             from smartrain.services.learn.run_session import RunSession
             manager = JobManager(ws, RunSession(ws.state_dir / "inspector.json"))
