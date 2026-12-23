@@ -617,7 +617,9 @@ class LearningService:
                                                         task_id=body.get("task_id"), device=body.get("device"),
                                                         answers=body.get("answers"), demo_id=body.get("demo_id"),
                                                         model_name=body.get("model_name"),
-                                                        force_retrain=body.get("force_retrain", False))
+                                                        force_retrain=body.get("force_retrain", False),
+                                                        project_mode=body.get("project_mode"),
+                                                        source_job_id=body.get("source_job_id"))
                             self._json(202, result)
                         except LearningError as exc:
                             self._json(exc.status, {"code": exc.code, "error": str(exc)})

@@ -975,6 +975,10 @@ def check_task(
         result["diagnostics"] = diagnostics
         return result
 
+    if task_id == "project_capstone_review":
+        return _result(task_id, check, resolved, STATUS_FAIL, False,
+                       "Для итоговой проверки откройте проект в Learn и выполните оба режима.",
+                       {"exit_code": 1}, None)
     project = Path(project_dir).resolve()
     kind = check["kind"]
     timeout = float(timeout_sec if timeout_sec is not None else check.get("timeout_sec") or 120)

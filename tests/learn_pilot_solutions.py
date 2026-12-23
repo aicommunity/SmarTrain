@@ -53,3 +53,36 @@ def summarize(frames):
     (output_dir/"series.json").write_text(json.dumps(rows),encoding="utf-8")
 ''',
 }
+
+PROJECT_SOLUTION = """
+import json
+from pathlib import Path
+from ultralytics import YOLO
+
+if MODE == 'full':
+    model = YOLO(START_WEIGHTS)
+    model.train(data=DATA, epochs=EPOCHS, batch=BATCH, seed=SEED, imgsz=IMGSZ,
+                device=DEVICE, project=str(Path(PROJECT).resolve()), name=RUN_NAME,
+                exist_ok=True, verbose=False, workers=0)
+
+model = YOLO(CHECKPOINT)
+v = model.val(data=DATA, imgsz=IMGSZ, device=DEVICE, split='val', verbose=False)
+metrics = dict(precision=v.box.mp, recall=v.box.mr, map50=v.box.map50, map50_95=v.box.map)
+rows = []
+for i, k in enumerate(v.box.ap_class_index):
+    rows.append(dict(class_id=int(k), name=model.names[k], **dict(zip(metrics, v.box.class_result(i)))))
+frames = {}
+counts = {}
+for r in model.predict(source=TEST_IMAGES, imgsz=IMGSZ, device=DEVICE, conf=CONF,
+                       iou=IOU, batch=1, save=True, verbose=False):
+    by_class = {}
+    for value in r.boxes.cls.tolist():
+        key = str(int(value))
+        by_class[key] = by_class.get(key, 0) + 1
+        counts[key] = counts.get(key, 0) + 1
+    frames[Path(r.path).name] = by_class
+summary = dict(total=sum(counts.values()), empty=sum(not classes for classes in frames.values()), classes=counts)
+report = dict(checkpoint=CHECKPOINT, val_split="val", predict_split="test", imgsz=IMGSZ, conf=CONF,
+              metrics=metrics, per_class=rows, frames=frames, summary=summary)
+Path(REPORT).write_text(json.dumps(report, default=float), encoding="utf-8")
+"""

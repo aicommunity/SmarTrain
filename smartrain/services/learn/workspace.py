@@ -662,6 +662,7 @@ class LearningWorkspace:
             "transfer_prompt": unit.get("transfer_prompt"),
             "has_transfer": bool(unit.get("transfer_task")),
             "requirements": req,
+            "project_runs": data.get("project_runs", {}).get(active_attempt_id, {}),
             "historical_mastered": ident in state["mastered"],
             "completed": ("practice" in req["earned"] or "project" in req["earned"]) if req else ident in state["completed"],
             "mastered": not req["missing"] if req else ident in state["mastered"],
@@ -1276,7 +1277,14 @@ class LearningWorkspace:
         code_only = req.get("code_only", False)
         if req.get("upgrade"):
             raise LearningError("Откройте обновлённое задание в новой попытке.", status=409)
-        if code_only:
+        if ident == credits.PROJECT:
+            from .capstone import grade
+            try:
+                result = grade(self, folder, attempt_id, result_dir, self.checks[task_id], cancel_event, output_callback)
+            except (KeyError, TypeError, ValueError, OSError) as exc:
+                result = dict(ok=False, status=1, exit_code=1, kind="project", detail=str(exc))
+            result.update(task_id=task_id, check_version=self.checks[task_id]["version"])
+        elif code_only:
             ok, detail = credits.check_code_only(self, unit, folder, track, req, cancel_event)
             result = dict(status=STATUS_OK if ok else 1, ok=ok, detail=detail, task_id=task_id,
                           kind="code", exit_code=0 if ok else 1, check_version=self.checks[task_id]["version"])

@@ -44,7 +44,7 @@ id = "project_capstone"
 title = "Итоговый проект: свой мини-пайплайн"
 category = "project"
 duration_minutes = 50
-objective = "Собрать свой мини-пайплайн и кратко описать его."
+objective = "Написать скрипт обучения и анализа с отдельным режимом отладки на своих весах."
 tracks = ["operator", "engineer"]
 source = "labs/project_capstone.md"
 starter = "starters/project_capstone"
@@ -54,6 +54,6 @@ skills = ["project"]
 operator_intro = "Обучите модель любым путём и заполните README."
 engineer_intro = "Свяжите Ultralytics API и/или SmarTrain CLI в одном отчёте."
 self_check = "project_capstone_self"
-version = 6
+version = 7
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", support_files = [], default_file = "README.md", editable_files = ["README.md", "train_capstone.py"], run = { kind = "python", target = "train_capstone.py" }, artifact_patterns = ["runs/detect/*/training-source.json", "runs/**/weights/*.pt", "runs/detect/capstone/args.yaml", "runs/detect/capstone/results.csv"], first_step = "Опишите задачу и план мини-пайплайна в README, затем запустите обучение.", result_location = "Описание останется в README; веса и журнал появятся в результатах.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+project = { interaction = "code", support_files = [], default_file = "train_capstone.py", editable_files = ["README.md", "train_capstone.py"], run = { kind = "python", target = "train_capstone.py" }, artifact_patterns = ["analysis.json", "debug.json", "runs/**/*.jpg", "runs/detect/*/training-source.json", "runs/**/weights/*.pt", "runs/detect/capstone/args.yaml", "runs/detect/capstone/results.csv"], first_step = "Напишите программу с режимами full и analyze в train_capstone.py. Затем сверьте README с файлами запуска.", result_location = "Описание останется в README; веса и журнал появятся в результатах.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }

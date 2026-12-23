@@ -635,7 +635,7 @@ success = "Новые прогоны 64/128 созданы; прочие усл�
 
 [[checks]]
 id = "project_capstone_review"
-version = 5
+version = 6
 kind = "script_and_artifacts"
 script = "train_capstone.py"
 timeout_sec = 900
