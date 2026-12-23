@@ -38,16 +38,21 @@
 Фрагмент ниже — валидный JSON, поэтому пояснения вынесены в таблицу сразу после него: комментарии внутри JSON изменили бы формат и сделали пример неисполняемым.
 
 ```json
-"learn_demo": {
-  "classes": {"helmet": 0, "vest": 1},
-  "structure": "split",
-  "elements_count": 36,
-  "data_path": "datasets/learn_demo",
-  "source_signature": "<16 символов>",
-  "source_hash": "e242c3be",
-  "source_ref": "raw_data/learn_demo",
-  "dataset_hash": "e242c3be",
-  "modified": false
+{
+  "learn_demo": {
+    "classes": {
+      "helmet": 0,
+      "vest": 1
+    },
+    "structure": "split",
+    "elements_count": 36,
+    "data_path": "datasets/learn_demo",
+    "source_signature": "<16 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432>",
+    "source_hash": "ef34b8e6",
+    "source_ref": "raw_data/learn_demo",
+    "dataset_hash": "ef34b8e6",
+    "modified": false
+  }
 }
 ```
 
@@ -83,7 +88,7 @@
   "source_dataset": [{
     "name": "raw_data/learn_demo",
     "path": "raw_data/learn_demo",
-    "dataset_hash": "e242c3be",
+    "dataset_hash": "ef34b8e6",
     "source_signature": "<16 символов>"
   }],
   "created_dataset": {"name": "learn_demo", "path": "datasets/learn_demo"},
@@ -93,7 +98,7 @@
     "source_ref": "raw_data/learn_demo",
     "structure": "split"
   }],
-  "stats_after": {"classes": 2, "dataset_hash": "e242c3be"}
+  "stats_after": {"classes": 2, "dataset_hash": "ef34b8e6"}
 }
 ```
 
@@ -104,11 +109,17 @@
 Ниже — итоговый JSON команды. Поля `added` и `removed` описывают изменение индекса между запусками.
 
 ```json
-"datasets": {
-  "final": ["learn_demo"],
-  "count": 1,
-  "added": ["learn_demo"],
-  "removed": []
+{
+  "datasets": {
+    "final": [
+      "learn_demo"
+    ],
+    "count": 1,
+    "added": [
+      "learn_demo"
+    ],
+    "removed": []
+  }
 }
 ```
 

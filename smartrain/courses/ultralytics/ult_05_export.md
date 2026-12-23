@@ -29,8 +29,13 @@ ONNX (Open Neural Network Exchange) — открытый формат, опис�
 Для best.onnx ещё нужно подтвердить размеры и способ подготовки входа.
 
 ```python
+from ultralytics import YOLO
+
 model = YOLO("runs/detect/learn_train/weights/best.pt")
-onnx_path = model.export(format="onnx", imgsz=64)
+onnx_path = model.export(
+    format="onnx", imgsz=64, dynamic=False, simplify=False,
+    nms=False, half=False, device="cpu",
+)
 print(onnx_path)   # путь к созданному файлу: рядом с best.pt
 ```
 
@@ -76,7 +81,9 @@ Ultralytics умеет запускать экспортированную мо�
 import onnxruntime as ort
 
 # Создаём сессию ONNX и выбираем CPU-провайдер для воспроизводимой проверки.
-session = ort.InferenceSession("best.onnx", providers=["CPUExecutionProvider"])
+session = ort.InferenceSession(
+    "runs/detect/learn_train/weights/best.onnx", providers=["CPUExecutionProvider"]
+)
 # Читаем имена и формы входа/выхода, чтобы проверить контракт модели.
 inp = session.get_inputs()[0]
 print(inp.name, inp.shape)          # images [1, 3, 64, 64]

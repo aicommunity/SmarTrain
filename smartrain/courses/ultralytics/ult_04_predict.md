@@ -82,16 +82,18 @@
 ## Вызов и параметры
 
 ```python
-# Используем checkpoint конкретного запуска, а не базовые случайные веса.
+from ultralytics import YOLO
+
+# Используем checkpoint конкретного запуска, а не исходные веса.
 model = YOLO("runs/detect/learn_train/weights/best.pt")
 # predict возвращает отдельный объект результата для каждого обработанного кадра.
 results = model.predict(
-    source="dataset/train/images",  # файл, папка, glob, видео, URL или номер камеры
+    source="dataset/test/images",   # файл, папка, glob, видео, URL или номер камеры
     conf=0.25,                       # порог уверенности
     iou=0.7,                         # порог IoU для NMS
     imgsz=64,                        # тот же размер, что при обучении
     save=True,                       # сохранить картинки с нарисованными рамками
-    project="runs/detect", name="learn_predict",
+    project="runs/detect", name="learn_predict_conf025",
 )
 for result in results:
     # Класс, уверенность и координаты можно прочитать у каждой найденной рамки.

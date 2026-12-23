@@ -83,6 +83,8 @@ IoU равен 1, если рамки совпадают полностью, и 
 ## Валидация в Ultralytics
 
 ```python
+from ultralytics import YOLO
+
 model = YOLO("runs/detect/learn_train/weights/best.pt")
 results = model.val(data="dataset/data.yaml", imgsz=64, device="cpu")
 print(results.box.mp, results.box.mr)        # средние precision и recall

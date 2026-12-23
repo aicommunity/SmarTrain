@@ -35,7 +35,7 @@ profile = configure_learn_execution(training=True)
 model = YOLO(starting_weights(profile))
 # Параметры обучения передаются явно, чтобы их можно было сопоставить с результатом.
 model.train(
-    data="dataset/data.yaml",  # паспорт набора из прошлого урока
+    data="dataset/data.yaml",  # набор текущего проекта, подготовленный train.py
     epochs=3,                  # пример короткого CPU-профиля; Learn может выбрать 20 для CUDA
     imgsz=64,                  # сторона входа в пикселях
     batch=4,                   # кадров в одном шаге
