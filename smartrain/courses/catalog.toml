@@ -276,7 +276,7 @@ source = "smartrain/st_05_analyze.md"
 starter = "starters/st_05_analyze"
 task = "st_05_analyze_practice"
 transfer_task = "st_05_analyze_transfer"
-transfer_prompt = "Проверьте выбор на другой таблице. Лучший запуск определяет select_run, файл analysis_answer.json записывается автоматически."
+transfer_prompt = "В setup_and_analyze.py смените train_best_metrics на train_last_metrics для той же метрики. Сравните лидеров по лучшей и последней эпохам."
 skills = ["st_analyze"]
 operator_intro = "Запустите analyze по последнему запуску."
 engineer_intro = "Свяжите артефакты runs/ с отчётом."
@@ -284,7 +284,7 @@ self_check = "st_05_analyze_self"
 version = 7
 programming = { version = 1, functions = ["select_run"], file = "solution.py" }
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "solution.py" }, editable_files = ["solution.py", "setup_and_analyze.py"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/runs_summary.csv", "analytics/comparison_runs.json", "analysis_answer.json", "runs/learn_demo/*/train-ultralytics/results.csv", "runs/learn_demo/*/train-ultralytics/args.yaml", "runs/learn_demo/*/training_metadata.json"], first_step = "Откройте solution.py. Выберите имя лучшего сопоставимого запуска по указанному столбцу.", result_location = "Таблица в analytics/runs_summary.csv, выбор программы в analysis_answer.json.", input_patterns = ["raw_data/learn_demo/**", "runs/**", "analytics/comparison_runs.json"], check_clean_paths = ["datasets", "analytics"] }
+project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "setup_and_analyze.py" }, editable_files = ["solution.py", "setup_and_analyze.py"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/runs_summary.csv", "analytics/comparison_runs.json", "analysis_answer.json", "runs/learn_demo/*/train-ultralytics/results.csv", "runs/learn_demo/*/train-ultralytics/args.yaml", "runs/learn_demo/*/training_metadata.json"], first_step = "Откройте solution.py. Выберите имя лучшего сопоставимого запуска по указанному столбцу.", result_location = "Таблица в analytics/runs_summary.csv, выбор программы в analysis_answer.json.", input_patterns = ["raw_data/learn_demo/**", "runs/**", "analytics/comparison_runs.json"], check_clean_paths = ["datasets", "analytics"] }
 
 [[units]]
 id = "st_06_test_registry"

@@ -76,7 +76,8 @@ def real_cases(unit, root: Path, phase, *, archived=False):
         if len(rows) != 2 or len({r["dataset_hash"] for r in rows}) != 1:
             raise ValueError("Нужны два запуска одного набора")
         digest = rows[0]["dataset_hash"]
-        yield "select_run", [rows, METRIC, digest], best(rows, METRIC, digest), []
+        metric = METRIC.replace("best", "last") if transfer else METRIC
+        yield "select_run", [rows, metric, digest], best(rows, metric, digest), []
     if unit == "lab_01_prep":
         for key, path in [("before", "raw_data/prep_source"), ("after", "datasets/prep_demo")]:
             labels = frame_labels(root / path)

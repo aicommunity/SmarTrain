@@ -149,7 +149,7 @@ from solution import select_run
 
 with report.open(encoding="utf-8-sig", newline="") as stream:
     rows = [r for r in csv.DictReader(stream) if r["run_name"] in {p.name for p in runs_by_imgsz.values()}]
-metric = "train_best_metrics/mAP50-95(B)"
+metric = "train_best_metrics/mAP50-95(B)"  # learn-edit:metric ИЗМЕНИТЬ — источник для нового варианта
 winner = select_run(rows, metric, dataset_hash)
 if winner not in {r["run_name"] for r in rows}:
     raise ValueError("select_run должна вернуть run_name одного из двух подходящих запусков")

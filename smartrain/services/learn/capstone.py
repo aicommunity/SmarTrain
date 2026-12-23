@@ -143,7 +143,7 @@ def validate_analysis(params):
 
 
 def grade(workspace, folder, attempt, directory, check, cancel, callback):
-    from .checking import _evaluate_static
+    from .checking import _evaluate_static, _rebase_project_paths
     unit = workspace.get_unit(credits.PROJECT)
     entries = snapshots(workspace.load_progress(), attempt)
     full, debug = entries.get("full"), entries.get("analyze")
@@ -156,8 +156,9 @@ def grade(workspace, folder, attempt, directory, check, cancel, callback):
             or debug["device"] != full["device"]):
         raise ValueError("Оба режима должны использовать одну модель и устройство.")
     source(workspace, attempt, full["job_id"], data)
-    root = directory / "p"
-    root.mkdir(parents=True)
+    root = copy_project(folder, directory, project_dirname="p",
+                        include_patterns=[SCRIPT, "README.md", *unit["project"]["input_patterns"]])
+    _rebase_project_paths(folder, root)
     for record in (full, debug):
         old = root_for(workspace, record)
         for rel, sha in record["files"].items():
@@ -172,9 +173,6 @@ def grade(workspace, folder, attempt, directory, check, cancel, callback):
         if (Path(report["checkpoint"]).as_posix() != expected or report["val_split"] != "val"
                 or report["predict_split"] != "test" or report["imgsz"] != 64 or report["conf"] != 0.25):
             raise ValueError("В analysis.json проверьте checkpoint, val, test, imgsz и conf.")
-    for rel in ("README.md", SCRIPT, "dataset/dataset_manifest.json"):
-        (root / rel).parent.mkdir(exist_ok=True, parents=True)
-        shutil.copyfile(credits._file(folder, rel), root / rel)
     (root / WEIGHTS).parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source(workspace, attempt, full["job_id"], data), root / WEIGHTS)
     context = dict(learn_execution=dict(full["profile"], device=full["device"]), cancel_event=cancel, output_callback=callback)
@@ -185,7 +183,7 @@ def grade(workspace, folder, attempt, directory, check, cancel, callback):
         ok, detail = _evaluate_static(condition, root, context)
         if not ok:
             raise ValueError(detail)
-    ok, detail = verify("project", root, dict(weights=str(root / WEIGHTS), data=str(folder / "dataset/data.yaml"),
+    ok, detail = verify("project", root, dict(weights=str(root / WEIGHTS), data=str(root / "dataset/data.yaml"),
                        device=full["device"], reports=[str(root / REPORT), str(root / "debug.json")]), context)
     if not ok:
         raise ValueError(detail)

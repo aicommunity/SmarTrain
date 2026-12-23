@@ -530,7 +530,7 @@ script = "setup_and_analyze.py"
 timeout_sec = 900
 expect_files = ["analytics/runs_summary.csv", "analytics/comparison_runs.json"]
 conditions = [
-  { kind = "analysis_comparison_contract", require_answer = true },
+  { kind = "analysis_comparison_contract", require_answer = true, last_epoch = true },
   { kind = "learn_execution_profile_contract", dataset_manifest = "raw_data/learn_demo/dataset_manifest.json", run_paths_file = "analytics/comparison_runs.json", minimum_args_files = 2 },
 ]
 success = "Analyze сформировал таблицу результатов."

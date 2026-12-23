@@ -152,7 +152,8 @@ def _analysis_comparison_contract(check: dict[str, Any], project: Path) -> tuple
     answer_rel = str(check.get("answer") or "analysis_answer.json")
     report_rel = str(check.get("report") or "analytics/runs_summary.csv")
     index_rel = str(check.get("index") or "analytics/comparison_runs.json")
-    metric_name = "train_best_metrics/mAP50-95(B)"
+    last_epoch = bool(check.get("last_epoch"))
+    metric_name = ("train_last_metrics" if last_epoch else "train_best_metrics") + "/mAP50-95(B)"
     metric_source = f"{report_rel}:{metric_name}"
     report_path = _safe_project_file(project, report_rel)
     index_path = _safe_project_file(project, index_rel)
@@ -230,7 +231,7 @@ def _analysis_comparison_contract(check: dict[str, Any], project: Path) -> tuple
             except (OSError, csv.Error):
                 continue
             values = []
-            for row in result_rows:
+            for row in (result_rows[-1:] if last_epoch else result_rows):
                 try:
                     value = float(row.get("metrics/mAP50-95(B)", ""))
                 except (TypeError, ValueError):
@@ -314,7 +315,7 @@ def _analysis_comparison_contract(check: dict[str, Any], project: Path) -> tuple
     if not math.isfinite(answer_metric) or not math.isclose(answer_metric, expected_metric, rel_tol=0.0, abs_tol=1e-6):
         return False, f"analysis_metric_mismatch — в {answer_rel} metric_value не совпадает со строкой выбранного run ({expected_metric:g})"
     if answer_metric < max(data["metric"] for data in runs_by_size.values()) - 1e-6:
-        return False, "analysis_not_best — выберите запуск с максимальным train_best_metrics/mAP50-95(B); при равенстве допустим любой"
+        return False, f"analysis_not_best — выберите запуск с максимальным {metric_name}; при равенстве допустим любой"
     return True, f"Выбран {selected_run}: imgsz={selected}, {metric_name}={answer_metric:g}; источник сверён"
 
 
