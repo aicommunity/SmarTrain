@@ -236,47 +236,13 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
                         return False, f"Нет числовой метрики {label} модели для класса {row.get('name')!r}: {name}"
                     if not math.isfinite(value) or not 0 <= value <= 1:
                         return False, f"Метрика {label} модели для класса {row.get('name')!r}: {name} должна быть в диапазоне 0..1"
-        script_rel = str(check.get("script") or "val.py")
-        try:
-            tree = ast.parse(_safe_project_file(project, script_rel).read_text(encoding="utf-8"), filename=script_rel)
-        except (OSError, SyntaxError) as exc:
-            return False, f"Не удалось проверить скрипт сравнения {script_rel}: {exc}"
-        resolves_reference = _loads_packaged_reference_model(tree)
-        evaluates_reference = any(
-            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "val"
-            and isinstance(node.func.value, ast.Name) and node.func.value.id == "reference_model"
-            for node in ast.walk(tree)
-        )
-        imgsz_default = None
-        val_inputs: dict[str, tuple[str, str]] = {}
-        for node in ast.walk(tree):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "add_argument" and node.args):
-                try:
-                    if ast.literal_eval(node.args[0]) == "--imgsz":
-                        default = next((kw.value for kw in node.keywords if kw.arg == "default"), None)
-                        if default is not None:
-                            imgsz_default = int(ast.literal_eval(default))
-                except (ValueError, TypeError):
-                    pass
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "val" and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id in {"model", "reference_model"}):
-                keywords = {kw.arg: kw.value for kw in node.keywords}
-                image_size = keywords.get("imgsz")
-                data = keywords.get("data")
-                device = keywords.get("device")
-                if (isinstance(image_size, ast.Attribute) and isinstance(image_size.value, ast.Name)
-                        and image_size.value.id == "args" and image_size.attr == "imgsz"
-                        and data is not None and device is not None):
-                    val_inputs[node.func.value.id] = (ast.dump(data), ast.dump(device))
-        if imgsz_default != expected_imgsz:
-            return False, f"{script_rel}: default --imgsz должен быть {expected_imgsz}, получен {imgsz_default!r}"
-        if not resolves_reference or not evaluates_reference or "model" not in val_inputs:
-            return False, f"{script_rel} должен загружать обе модели и выполнить model.val для ученической и эталонной"
-        if val_inputs.get("model") != val_inputs.get("reference_model"):
-            return False, "Обе модели должны оцениваться с одинаковыми data и device и использовать args.imgsz"
-        return True, f"Две модели сверены на одном val-наборе при imgsz={expected_imgsz}; SHA эталона подтверждён"
+        checkpoint = _safe_project_file(project, str(payload.get("checkpoint") or ""))
+        if not checkpoint.is_file() or _file_sha256(checkpoint) != payload.get("checkpoint_sha256"):
+            return False, "Не совпадает checkpoint в отчёте валидации"
+        return verify_model("validation", project, {"report": str(project / report_rel),
+                            "weights": str(checkpoint), "reference": str(reference_path),
+                            "data": str(project / "dataset/data.yaml"), "imgsz": expected_imgsz,
+                            "device": str(report.get("learn_execution", {}).get("device") or "cpu")}, report)
     if kind == "prediction_comparison":
         report_rel = str(check.get("report") or "runs/detect/learn_predict_comparison/prediction_report.json")
         report_path = _safe_project_file(project, report_rel)
@@ -350,21 +316,6 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             if (reference.get("checkpoint_sha256") != reference_hash
                     or reference.get("checkpoint") != "course:assets/learn_reference/checkpoint/smartrain-learn-reference.pt"):
                 return False, "эталонный checkpoint в отчёте не совпадает с упакованной моделью курса"
-            source = _safe_project_file(project, str(check.get("script") or "predict.py"))
-            tree = ast.parse(source.read_text(encoding="utf-8"), filename=source.name)
-            configured_conf = None
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument" and node.args:
-                    try:
-                        flag = ast.literal_eval(node.args[0])
-                    except (ValueError, TypeError):
-                        flag = None
-                    if flag == "--conf":
-                        keyword = next((kw for kw in node.keywords if kw.arg == "default"), None)
-                        if keyword is not None:
-                            configured_conf = float(ast.literal_eval(keyword.value))
-            if configured_conf != expected_conf:
-                return False, f"default параметра --conf в predict.py={configured_conf!r}; ожидается {expected_conf:g}"
             for group in (baseline, selected, reference):
                 output_dir = _safe_project_file(project, str(group.get("output_dir") or ""))
                 saved = [path for path in output_dir.glob("*") if path.is_file() and path.suffix.casefold() in {".jpg", ".jpeg", ".png"}] if output_dir.is_dir() else []
@@ -440,27 +391,13 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             return False, f"ONNX parity report is incomplete or invalid: {exc}"
     if kind == "scan_index_contract":
         expected_name = str(check.get("expected_name") or "")
-        script_rel = str(check.get("script") or "setup_and_scan.py")
-        script_path = _safe_project_file(project, script_rel)
-        tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=script_path.name)
-        configured_name = None
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Assign):
-                continue
-            if any(isinstance(target, ast.Name) and target.id == "DATASET_NAME" for target in node.targets):
-                try:
-                    configured_name = ast.literal_eval(node.value)
-                except (ValueError, TypeError):
-                    pass
-        if configured_name != expected_name:
-            return False, f"В {script_rel} DATASET_NAME={configured_name!r}; ожидается {expected_name!r}"
         index_path = _safe_project_file(project, "datasets/datasets_info.json")
         if not index_path.is_file():
             return False, "scan не создал datasets/datasets_info.json"
         index = _read_json(index_path)
         entry = index.get(expected_name) if isinstance(index, dict) else None
         if not isinstance(entry, dict):
-            return False, f"В индексе отсутствует новый ключ {expected_name!r}"
+            return False, f"В индексе отсутствует новый ключ {expected_name!r}. Проверьте DATASET_NAME в setup_and_scan.py."
         if entry.get("classes") != {"helmet": 0, "vest": 1}:
             return False, f"Индекс {expected_name}: ожидаются classes helmet=0, vest=1; получено {entry.get('classes')!r}"
         if int(entry.get("elements_count") or 0) <= 0:
@@ -497,21 +434,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
     if kind == "knob_runs_contract":
         return _knob_runs_contract(check, project, report)
     if kind == "balance_strategy_contract":
-        script_rel = str(check.get("script") or "prep.py")
-        script_path = _safe_project_file(project, script_rel)
-        tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=script_path.name)
-        configured_strategy = None
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Assign):
-                continue
-            if any(isinstance(target, ast.Name) and target.id == "STRATEGY" for target in node.targets):
-                try:
-                    configured_strategy = ast.literal_eval(node.value)
-                except (ValueError, TypeError):
-                    pass
         expected_strategy = str(check.get("expected_strategy") or "")
-        if configured_strategy != expected_strategy:
-            return False, f"В {script_rel} STRATEGY={configured_strategy!r}; ожидается {expected_strategy!r}"
 
         source_rel = str(check.get("source") or "raw_data/prep_source")
         output_rel = str(check.get("output") or "datasets/prep_demo")
@@ -1052,6 +975,10 @@ def check_task(
         result["diagnostics"] = diagnostics
         return result
 
+    if task_id == "project_capstone_review":
+        return _result(task_id, check, resolved, STATUS_FAIL, False,
+                       "Для итоговой проверки откройте проект в Learn и выполните оба режима.",
+                       {"exit_code": 1}, None)
     project = Path(project_dir).resolve()
     kind = check["kind"]
     timeout = float(timeout_sec if timeout_sec is not None else check.get("timeout_sec") or 120)
@@ -1075,6 +1002,12 @@ def check_task(
         work = copy_project(project, Path(workdir) if workdir is not None else None,
                             clean_paths=clean_paths, project_dirname=project_dirname, include_patterns=include_patterns)
         _rebase_project_paths(project, work)
+        programming = check.get("programming_unit")
+        if programming:
+            from smartrain.services.learn.practice import probe
+            ok, reason = probe(programming, work, cancel_event=cancel_event)
+            if not ok:
+                return _result(task_id, check, resolved, STATUS_FAIL, False, reason, report, work)
         if task_id.startswith("st_05_analyze_"):
             from smartrain.services.learn.training_inputs import analysis_pair
 
@@ -1285,6 +1218,15 @@ def check_task(
                     ok, detail = False, files_detail
                 elif not detail:
                     detail = files_detail
+            if ok and programming:
+                from smartrain.services.learn.practice_data import real_cases
+                try:
+                    phase = "transfer" if task_id.endswith("_transfer") else "practice"
+                    ok, message = probe(programming, work, extra=real_cases(programming, work, phase),
+                                        cancel_event=cancel_event)
+                    detail = f"{detail} {message}".strip() if ok else message
+                except (KeyError, ValueError, TypeError, OSError) as exc:
+                    ok, detail = False, f"Проверьте результаты программы: {exc}"
             if ok and kind == "metrics_threshold":
                 metrics_glob = str(check.get("metrics_glob") or "runs/**/results.csv")
                 matched = list(work.glob(metrics_glob))

@@ -1,11 +1,24 @@
 from __future__ import annotations
 
+import json
+import re
+
 import pytest
 
 from scripts.learn.quiz_audit import audit
+from smartrain.services.learn.catalog import load_catalog
 from smartrain.services.learn.http_service import LearningService, public_payload
 from smartrain.services.learn.preview import text_preview
+from smartrain.services.learn.resources import course_resource
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace
+
+
+@pytest.mark.learn
+def test_lesson_json_examples_are_parseable():
+    for unit in load_catalog()[1].values():
+        markdown = course_resource(unit["source"])
+        for snippet in re.findall(r"^```json\n(.*?)^```", markdown, re.M | re.S):
+            assert isinstance(json.loads(snippet), (list, dict)), unit["id"]
 
 
 def test_quiz_quality_budget():

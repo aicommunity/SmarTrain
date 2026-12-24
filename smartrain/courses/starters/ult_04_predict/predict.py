@@ -52,15 +52,18 @@ checkpoint_hash = hashlib.sha256(weights.read_bytes()).hexdigest()
 frame_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in frames}
 
 
+from solution import predict_frames, summarize
+
+
 def predict_at(selected_model, confidence: float, name: str) -> dict:
     # Сохраняем картинку и считаем предсказания по кадрам и классам до агрегации.
-    results = selected_model.predict(
-        source=str(source), conf=confidence, imgsz=64, device=device,
+    results = predict_frames(selected_model, str(source), dict(
+        conf=confidence, imgsz=64, device=device,
         batch=1, iou=0.7, max_det=300, agnostic_nms=False, half=False,
         project=str(root / "runs" / "detect"), name=name, exist_ok=True,
         # На маленьких кадрах подписи закрыли бы объекты. Числа по классам есть под кадром.
         save=True, line_width=1, show_labels=False, verbose=False,
-    )
+    ))
     per_frame = []
     for result in results:
         frame_name = Path(result.path).name
@@ -77,7 +80,8 @@ def predict_at(selected_model, confidence: float, name: str) -> dict:
             "boxes": [{"class_id": int(row[5]), "confidence": float(row[4]), "xyxy": row[:4]}
                       for row in result.boxes.data.cpu().tolist()] if result.boxes is not None else [],
         })
-    return {"conf": confidence, "imgsz": 64, "frames": per_frame, "output_dir": f"runs/detect/{name}"}
+    inputs = {f["name"]: [b["class_id"] for b in f["boxes"]] for f in per_frame}
+    return {"summary": summarize(inputs), "conf": confidence, "imgsz": 64, "frames": per_frame, "output_dir": f"runs/detect/{name}"}
 
 
 # Базовый порог неизменен; второй прогон использует значение, выбранное учеником.

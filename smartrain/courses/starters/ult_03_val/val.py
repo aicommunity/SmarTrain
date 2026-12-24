@@ -36,13 +36,14 @@ if not weights.is_file():
     raise RuntimeError("Обучение не создало runs/detect/learn_train/weights/best.pt")
 
 # Сначала измеряем решение ученика на выбранном размере входа.
-model = YOLO(str(weights))
-results = model.val(
-    data=str(ds / "data.yaml"), imgsz=args.imgsz, device=device,
-    project=str(root / "runs" / "detect"), name="learn_val", exist_ok=True, verbose=False,
-)
-# Библиотека только оформляет метрики и не превращает отсутствующее значение в ноль.
-metric_values, class_metrics = detection_summary(results, model.names)
+from solution import class_metrics as extract_classes
+from solution import evaluate
+
+config = dict(data=str(ds / "data.yaml"), imgsz=args.imgsz, device=device,
+              project=str(root / "runs" / "detect"), name="learn_val", exist_ok=True, verbose=False)
+results = evaluate(str(weights), config, YOLO)
+metric_values, _ = detection_summary(results, results.names)
+class_metrics = extract_classes(results.box, results.names)
 
 try:
     run_dir = Path(results.save_dir).resolve()

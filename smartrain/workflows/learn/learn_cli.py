@@ -38,6 +38,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
     check.add_argument("task_id", nargs="?", default=None)
     check.add_argument("--device", default=None, help="cpu|0|cuda:0|auto")
     check.add_argument("--answers", default=None, help="JSON file mapping question IDs to option IDs")
+    for action in ("upgrade", "probe", "run"):
+        action_p = sub.add_parser(action, help={"upgrade": "Перезачёт прежних этапов",
+                                  "probe": "Быстрая проверка функций", "run": "Запуск программы"}[action])
+        _add_common(action_p)
+        action_p.add_argument("unit_id")
+        if action == "upgrade":
+            action_p.add_argument("--apply", action="store_true", help="Создать обновлённую попытку")
+        if action == "run":
+            action_p.add_argument("--mode", choices=["full", "analyze"])
+            action_p.add_argument("--source-job")
+            action_p.add_argument("--device", default="cpu")
     hint = sub.add_parser("hint", help="Reveal next hint for current unit")
     _add_common(hint)
     track = sub.add_parser("track", help="Select a saved progress profile (operator or engineer). Both use the same course.")
@@ -152,6 +163,35 @@ def main(argv: list[str] | None = None) -> None:
                     start_learning_ui(ws, port=8765, open_browser=True, bind="127.0.0.1")
                     return
             _print(ws.status(), as_json)
+            return
+        if cmd == "upgrade":
+            progress = ws.load_progress()
+            track = progress["track"]
+            attempt = progress["active_attempts"].get(f"{track}:{args.unit_id}")
+            plan = ws.upgrade(args.unit_id, track, attempt)
+            if args.apply:
+                plan = ws.upgrade(args.unit_id, track, attempt, preview=False, expected=plan["plan"])
+            _print(plan, as_json)
+            return
+        if cmd in ("run", "probe"):
+            import time
+
+            from smartrain.services.learn.jobs import JobManager
+            from smartrain.services.learn.run_session import RunSession
+            manager = JobManager(ws, RunSession(ws.state_dir / "inspector.json"))
+            job = manager.start(cmd, args.unit_id, ws.load_progress()["track"],
+                                project_mode=getattr(args, "mode", None), device=getattr(args, "device", "cpu"),
+                                source_job_id=getattr(args, "source_job", None))
+            try:
+                while job["state"] in ("running", "queued"):
+                    time.sleep(0.25)
+                    job = manager.get(job["job_id"])
+            except KeyboardInterrupt:
+                manager.cancel(job["job_id"])
+                raise
+            _print(job if as_json else f"{job['job_id']} {job['detail']}", as_json)
+            if job["state"] != "passed":
+                raise SystemExit(1)
             return
         if cmd == "list":
             units = ws.list_units()

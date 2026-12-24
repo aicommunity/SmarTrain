@@ -1,5 +1,7 @@
 /* SmarTrain Learn. Colours come from variables so the dark theme only overrides :root. */
 :root{
+  color-scheme:light;
+  --scroll-thumb:#81948c;--scroll-track:#ebf1ee;--button-hover:var(--accent-dark);
   --bg:#f2f5f4;--bg-grad:#e8f0ed;--panel:#fff;--panel-soft:#f8faf9;--panel-mute:#edf2ef;--ink:#1c2826;--ink-soft:#35433f;--muted:#596966;
   --accent:#087354;--accent-dark:#075b44;--accent-soft:#e5f4ee;--accent-ink:#fff;--line:#d7e1dc;--shadow:0 6px 24px #173a2b0b;
   --ok-bg:#e8f7ef;--ok-line:#a6d9c1;--ok-ink:#135f43;--bad-bg:#fff0ee;--bad-line:#e6aaa6;--bad-ink:#8f2f28;
@@ -8,22 +10,36 @@
   --danger:#9b1c1c;--stop:#87534f;--stop-dark:#70413e;--focus:#08735488;
 }
 :root[data-theme="dark"]{
+  color-scheme:dark;
+  --scroll-thumb:#67867b;--scroll-track:#15201c;--button-hover:#3cbf93;
   --bg:#111816;--bg-grad:#0d1412;--panel:#18221f;--panel-soft:#1c2724;--panel-mute:#23302c;--ink:#e3ece8;--ink-soft:#cad6d1;--muted:#9fb1ab;
   --accent:#2fa57d;--accent-dark:#7fd3b2;--accent-soft:#1d3a31;--accent-ink:#06130f;--line:#2e3d38;--shadow:0 6px 24px #0006;
   --ok-bg:#16352a;--ok-line:#2e6b52;--ok-ink:#9be3c3;--bad-bg:#3a1f1c;--bad-line:#7a3b35;--bad-ink:#f3b4ad;
   --info-bg:#172a38;--info-line:#2f5573;--info-ink:#a9d2f0;--warn-bg:#33290f;--warn-line:#7a6125;--warn-ink:#f0d28b;
   --mark-bg:#4a3b12;--mark-line:#8f7424;--mark-ink:#ffe7a6;--code-bg:#0b1310;--log-bg:#0a0f14;--danger:#f08a80;--stop:#a0625d;--stop-dark:#b8746e;--focus:#7fd3b2aa;
 }
+/* The root paints the viewport scrollbar. Descendant scrollers inherit the same pair. */
+@media (forced-colors:none){
+  :root{scrollbar-color:var(--scroll-thumb) var(--scroll-track)}
+  @supports not (scrollbar-color:auto){
+    ::-webkit-scrollbar{width:14px;height:14px}
+    ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:var(--scroll-track)}
+    ::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border:3px solid var(--scroll-track);border-radius:1rem}
+    ::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+  }
+}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
+/* Offset lesson targets, never the pinned controls themselves when the keyboard moves focus. */
+.lesson-pages :is(h2,h3,button,input,textarea,select,a,summary,[tabindex]),#lesson-error{
+  scroll-margin-top:calc(var(--nav-height,4rem) + .75rem)
+}
 body{margin:0;color:var(--ink);background:linear-gradient(160deg,var(--bg-grad),var(--bg) 42rem);min-height:100vh;font-family:"Segoe UI","IBM Plex Sans",sans-serif}
 button,input,textarea,select{font:inherit}
 button{color:var(--accent-ink);border:0;border-radius:.42rem;background:var(--accent);padding:.62rem .9rem;cursor:pointer}
-button:hover{background:var(--accent-dark)}
-:root[data-theme="dark"] button:hover{background:#3cbf93}
+button:hover{background:var(--button-hover)}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .secondary{color:var(--accent-dark);background:var(--accent-soft)}
-.secondary:hover,:root[data-theme="dark"] .secondary:hover{background:var(--panel-mute);color:var(--accent-dark)}
+.secondary:hover{background:var(--panel-mute);color:var(--accent-dark)}
 .danger{color:#fff;background:var(--stop)}.danger:hover{background:var(--stop-dark)}
 .danger:disabled{color:var(--muted);background:var(--panel-mute)}
 .link-button{padding:.15rem .35rem;color:var(--accent-dark);background:transparent;text-decoration:underline;font-size:.82rem}
@@ -37,7 +53,18 @@ code{font-family:Consolas,"Courier New",monospace}
 
 /* ---- Frame ---- */
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:1.5rem;padding:1rem clamp(1rem,3vw,2rem);background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 2px 10px #173a2b0a}
-.topbar-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.topbar-actions{display:flex;gap:.5rem;flex:none;align-items:center}
+#learner{width:clamp(7rem,15vw,22ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent;color:var(--ink-soft)}
+#learner:hover{background:var(--panel-mute)}
+#profile-dialog{width:min(90vw,30rem)}
+#profile-form{display:grid;gap:.75rem;grid-template-columns:minmax(0,1fr)}
+#profile-form :is(h2,p){margin:0}
+#profile-form label{display:grid;gap:.25rem;font-weight:550}
+#profile-form input{width:100%;min-width:0;padding:.5rem;color:var(--ink);background:var(--panel-soft);border:1px solid var(--line);border-radius:.4rem;font-weight:400}
+@media(max-width:900px){
+  .topbar-actions{flex-wrap:wrap}
+  #learner{min-width:5rem;flex:1}
+}
 .topbar-actions button{padding:.45rem .75rem;font-size:.86rem}
 .layout{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);min-height:calc(100vh - 90px)}
 .sidebar{position:sticky;top:0;align-self:start;max-height:100vh;padding:1rem;background:var(--panel-soft);border-right:1px solid var(--line);overflow:auto}
@@ -64,9 +91,9 @@ code{font-family:Consolas,"Courier New",monospace}
 .skills-list li{display:flex;justify-content:space-between;gap:.5rem;padding:.3rem 0;border-bottom:1px solid var(--line)}
 .skills-list .skill-state{color:var(--muted);font-size:.76rem;white-space:nowrap}
 .skills-list .skill-state.done{color:var(--ok-ink);font-weight:650}
-main{min-width:0;padding:clamp(1rem,3vw,2rem)}
+main{min-width:0;padding:1rem clamp(1rem,2.4vw,2rem) 2rem}
 main:focus{outline:none}
-#lesson{max-width:1180px;margin:0 auto}
+#lesson{min-height:100vh;max-width:62rem;margin:0 auto;container-type:inline-size}
 #lesson[hidden]{display:none}
 .lesson-heading,.workbench-head,.results-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
 .lesson-heading h2{margin:.35rem 0}
@@ -76,23 +103,48 @@ main:focus{outline:none}
 @keyframes unit-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.unit-loading::before{animation:none}}
 .badge{display:inline-flex;align-items:center;white-space:nowrap;padding:.35rem .65rem;border-radius:99px;background:var(--panel-mute);color:var(--ink-soft);font-size:.75rem;font-weight:700}
-.view-jump{position:sticky;top:0;z-index:15;display:flex;gap:.4rem;margin:0 0 .5rem;padding:.4rem 0;background:linear-gradient(var(--bg) 70%,transparent)}
-.view-jump a{padding:.3rem .7rem;border:1px solid var(--line);border-radius:99px;background:var(--panel);color:var(--accent-dark);font-size:.82rem;text-decoration:none}
-.view-jump a:hover{background:var(--accent-soft)}
-.lesson-columns{display:grid;grid-template-columns:minmax(0,1fr)}
-@media(max-width:1279.98px){
-  .theory-col{display:contents}
-  .self-check{order:2}
-  .practice-col,#results-card{scroll-margin-top:3.5rem}
+/* One scroll position per lesson part. The program can collapse independently. */
+.layout.program-collapsed{grid-template-columns:minmax(0,1fr)}
+.program-collapsed>.sidebar,#welcome-contents{display:none}
+.lesson-nav,.lesson-location,.part-switch,.lesson-steps,.practice-links{display:flex;align-items:center;gap:.4rem}
+.lesson-nav{position:sticky;top:0;z-index:15;justify-content:space-between;flex-wrap:wrap;
+  padding:.5rem;margin-bottom:1.35rem;border:1px solid var(--line);border-radius:.85rem;
+  background:var(--panel);box-shadow:var(--shadow);font-size:.9rem}
+.lesson-location,.lesson-steps{flex:1}
+.lesson-steps{justify-content:flex-end}
+.lesson-nav button{min-height:2.5rem;padding:.45rem .7rem;white-space:nowrap;line-height:1.2;font-weight:600}
+.lesson-nav .nav-button,.part-switch [aria-pressed="false"]{color:var(--ink-soft);background:transparent}
+:root .lesson-nav .nav-button:enabled:hover,:root .part-switch [aria-pressed="false"]:hover{color:var(--accent-dark);background:var(--accent-soft)}
+#lesson-top{font-variant-numeric:tabular-nums}
+#lesson-top::after{content:" ↑";color:var(--muted)}
+.part-switch{padding:.2rem;gap:.15rem;background:var(--panel-mute);border-radius:.65rem}
+.part-switch button{min-width:7rem}
+.part-switch .running::after{content:"";display:inline-block;width:.5rem;height:.5rem;border-radius:50%;margin-left:.4rem;background:currentColor}
+.theory-end,.practice-links{display:flex;justify-content:flex-end;gap:.6rem;flex-wrap:wrap}
+.practice-links{font-size:.88rem}
+#practice:has(.quiz-result-mode) #jump-results{display:none}
+#contents-dialog{padding:.6rem;width:min(94vw,28rem);overflow:hidden}
+#contents-dialog form{text-align:right}
+#contents-dialog .sidebar{position:static;max-height:calc(87dvh - 4rem);background:inherit;border:0;padding:.6rem;overscroll-behavior:contain}
+body:has(#contents-dialog[open]){overflow:hidden}
+@container (max-width:51rem){
+  #contents span+span,.lesson-steps button span:not([aria-hidden]){display:none}
+  .lesson-steps button,#contents{min-width:2.6rem;font-size:1.1rem}
 }
-/* Wide screens: theory on the left, a sticky practice column on the right (U12). */
-@media(min-width:1280px){
-  #lesson{max-width:1900px}
-  .view-jump{display:none}
-  .lesson-columns{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:1.5rem;align-items:start}
-  .practice-col{position:sticky;top:0;max-height:100vh;overflow:auto;padding:0 .4rem 1rem 0;overscroll-behavior:contain}
-  .practice-col .task-card{grid-template-columns:1fr}
-  .practice-col>:first-child{margin-top:1rem}
+@container (max-width:37rem){
+  .lesson-nav{gap:.2rem;padding:.28rem;margin-bottom:.8rem}
+  .lesson-location,.lesson-steps{flex:auto;gap:.1rem}
+  .part-switch{order:3;flex:0 0 100%}
+  .part-switch button{flex:1;min-width:0}
+  .lesson-heading{flex-direction:column;gap:0}
+  .badge{white-space:normal}
+}
+@container (min-width:21rem) and (max-width:37rem){
+  #contents span+span{display:inline;font-size:.82rem}
+  .lesson-nav button{padding-inline:.4rem}
+}
+@media (forced-colors:active){
+  .part-switch [aria-pressed="true"]{border:3px solid Highlight}
 }
 
 /* ---- Welcome (U8) ---- */
@@ -108,7 +160,8 @@ main:focus{outline:none}
 
 /* ---- Cards ---- */
 .markdown,.task-card,.hints-card,.workbench,.results-card{margin:1rem 0;padding:clamp(1rem,2.5vw,1.5rem);border:1px solid var(--line);border-radius:.8rem;background:var(--panel);box-shadow:var(--shadow)}
-.task-card{display:grid;grid-template-columns:minmax(180px,.5fr) minmax(0,1.5fr);align-items:start;gap:.2rem 1rem;border-left:4px solid var(--accent)}
+.task-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.task-card{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:.45rem;border-left:4px solid var(--accent)}
 .task-card h3,.workbench h3,.results-card h3{margin:.3rem 0 .5rem}
 .assignment{margin:.35rem 0;color:var(--ink-soft);line-height:1.55}
 .assignment>:first-child{margin-top:0}.assignment>:last-child{margin-bottom:0}
@@ -298,22 +351,21 @@ dialog.service-offline code{padding:.1rem .35rem;border-radius:.25rem;background
 .markdown{line-height:1.65;overflow-wrap:anywhere;font-size:1.02rem}
 .markdown>:first-child{margin-top:0}
 .markdown h1{font-size:1.65rem}
-.markdown h2{margin-top:1.65rem;padding-bottom:.35rem;border-bottom:1px solid var(--line);font-size:1.2rem;scroll-margin-top:3rem}
-.markdown h3{margin-top:1.2rem;font-size:1.05rem;scroll-margin-top:3rem}
+.markdown h2{margin-top:1.65rem;padding-bottom:.35rem;border-bottom:1px solid var(--line);font-size:1.2rem}
+.markdown h3{margin-top:1.2rem;font-size:1.05rem}
 .markdown h4{margin:1rem 0 .3rem;font-size:.98rem}
 .markdown p{margin:.65rem 0}
-.markdown>p,.markdown>ul,.markdown>ol,.markdown .more-body>p{max-width:75ch}
+.markdown>p,.markdown>ul,.markdown>ol,.markdown .more-body>p{max-width:86ch}
 .markdown ul,.markdown ol{padding-left:1.45rem}
 .markdown li+li{margin-top:.25rem}
 .markdown li>ul,.markdown li>ol{margin:.25rem 0}
 .markdown code{padding:.12rem .32rem;border-radius:.25rem;background:var(--panel-mute)}
 .markdown pre{overflow:auto;padding:.9rem 1rem;border-radius:.5rem;color:var(--code-ink);background:var(--code-bg)}
 .markdown pre code{padding:0;color:inherit;background:transparent}
-.markdown figure{margin:1rem auto;padding:.8rem;border:1px solid var(--line);border-radius:.6rem;background:#fbfdfc;text-align:center}
+.markdown figure{margin:1rem auto;padding:.8rem;border:1px solid var(--line);border-radius:.6rem;background:var(--panel-soft);text-align:center}
 .markdown figure img{display:block;width:min(100%,850px);max-height:430px;margin:auto;object-fit:contain;cursor:zoom-in;border-radius:.35rem}
 .markdown figure img:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
-:root[data-theme="dark"] .markdown figure{background:#e9efec}
-:root[data-theme="dark"] .markdown figcaption{color:#3d4d48}
+:root[data-theme="dark"] .markdown figure img{background:#e9efec;border-radius:.35rem}
 .markdown figcaption{margin-top:.5rem;color:var(--muted);font-size:.84rem}
 .markdown a{color:var(--accent-dark)}
 .markdown blockquote{margin:1rem 0;padding:.4rem 1rem;border-left:4px solid var(--line);color:var(--ink-soft);background:var(--panel-soft)}
@@ -361,22 +413,22 @@ details.more[open]>summary{border-bottom:1px solid var(--line)}
 .self-check h3{margin:.3rem 0 .4rem}
 .self-check-result{margin:.6rem 0 0;font-weight:650}
 .self-check-result.passed{color:var(--ok-ink)}.self-check-result.partial{color:var(--warn-ink)}
-dialog.lightbox{max-width:min(96vw,1400px);padding:1rem;border:0;border-radius:.7rem;background:#fff;box-shadow:0 20px 60px #0006}
+dialog.lightbox{max-width:min(96vw,1400px);padding:1rem;border:0;border-radius:.7rem;background:var(--panel);color:var(--ink);box-shadow:0 20px 60px #0006}
 dialog.lightbox::backdrop{background:#0d1a16cc}
 dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
-.lightbox-caption{margin:.6rem 0;color:#596966;text-align:center}
+.lightbox-caption{margin:.6rem 0;color:var(--muted);text-align:center}
 .lightbox-close{display:block;margin:.4rem auto 0}
 
 /* ---- Responsive ---- */
 @media(max-width:900px){
   .topbar{align-items:stretch;flex-direction:column;gap:.6rem}
-  .layout{grid-template-columns:1fr}
-  .sidebar{position:relative;max-height:300px;border-right:0;border-bottom:1px solid var(--line)}
-  .unit-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .layout>.sidebar{display:none}
+  #welcome-contents{display:inline-block}
   .unit-group{margin:.4rem 0}
 }
 @media(max-width:560px){
-  .task-card{grid-template-columns:1fr}.quiz{grid-column:auto}
+  .practice-links{justify-content:flex-start}
   .quiz-stimulus{grid-template-columns:1fr}.quiz-stimulus img{max-height:220px}
   .quiz-stimulus-table{font-size:.77rem}.quiz-stimulus-table th,.quiz-stimulus-table td{padding:.25rem}
   .file-row{align-items:stretch}.file-row select{min-width:100%}.file-row button{flex:1}
@@ -408,7 +460,7 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
   button{border:1px solid ButtonText}
 }
 
-.storage-panel { grid-column: 1 / -1; padding: 1rem; background: var(--surface, #fff); color: var(--text, #172b32); }
+.storage-panel { grid-column: 1 / -1; padding: 1rem; background: var(--panel); color: var(--ink); }
 
 .learn-dialog{box-sizing:border-box;width:min(90vw,70rem);max-height:90dvh;overflow:auto;overscroll-behavior:contain;color:var(--ink);background:var(--panel);padding:clamp(.8rem,2vw,1.6rem);border:1px solid var(--line);border-radius:1rem;overflow-wrap:anywhere}
 .learn-dialog::backdrop{background:#0d191db0}
@@ -454,8 +506,6 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 .prediction-pair button{display:flex;flex-direction:column;align-items:center;gap:.45rem;white-space:normal;height:auto;padding:.6rem;font-size:.84rem}
 .prediction-pair img{image-rendering:auto;aspect-ratio:1}
 
-#return-to-text{position:sticky;top:.35rem;z-index:5}
-@media(max-width:1279.98px){#return-to-text{top:3.1rem}}
 .conv-widget{padding:1rem;background:var(--panel-mute);border-radius:.7rem;max-width:100%;margin-bottom:1rem}
 .markdown .conv-widget table{table-layout:fixed;font-size:clamp(.65rem,2.4vw,.93rem)}
 .markdown .conv-widget td,.conv-grid span{padding:.35rem 0;text-align:center;border:1px solid var(--line);font-variant-numeric:tabular-nums}
@@ -465,3 +515,8 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 @media(max-width:480px){.conv-widget{padding:.4rem}}
 .checkpoint-choice { min-width: 0; overflow-wrap: anywhere; }
 .checkpoint-choice select { display: block; width: 100%; max-width: 100%; min-width: 0; padding: .5rem; margin-block: .5rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; }
+
+.requirements {padding:.6rem .8rem;border-inline-start:3px solid currentColor;overflow-wrap:anywhere}
+.requirements p {margin:.3rem 0}
+.requirements ul {padding-inline-start:1.2rem;margin:.25rem 0}
+.requirements li {margin-block:.2rem}

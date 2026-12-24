@@ -33,3 +33,12 @@ ensure_workspace(root, DATASET_NAME)
 run_st(root, ["scan"])
 print(f"SCAN_DATASET={DATASET_NAME}")
 print("SCAN_OK")
+
+# Записываем извлечённые поля, чтобы можно было сравнить их с исходным индексом.
+import json
+
+from solution import read_dataset
+
+row = read_dataset(root / "datasets/datasets_info.json", DATASET_NAME)
+(root / "scan_answer.json").write_text(json.dumps(row, ensure_ascii=False), encoding="utf-8")
+print(row)

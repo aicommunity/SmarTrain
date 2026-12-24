@@ -44,6 +44,7 @@
 ## 4) Development
 
 - [Архитектура и диаграммы](development/architecture.md)
+- [Самостоятельное программирование в Learn — восемь заданий, проверка и рост сложности](development/learn-programming.md)
 - [Тестирование](development/testing.md)
 - [Расширение проекта](development/extension-guide.md)
 - [Разработка новых внешних провайдеров](development/provider-development.md)

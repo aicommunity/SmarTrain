@@ -17,7 +17,9 @@ pytestmark = pytest.mark.learn_ui
 
 
 @contextlib.contextmanager
-def serve(service: LearningService) -> Iterator[ThreadingHTTPServer]:
+def serve(service: LearningService, *, onboarded=True) -> Iterator[ThreadingHTTPServer]:
+    if onboarded and not service.workspace.learner_profile():
+        service.workspace.save_learner_profile({"name": "Ученик"})
     server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"  # type: ignore[attr-defined]
     server.origin = "http://127.0.0.1"  # type: ignore[attr-defined]
@@ -64,7 +66,7 @@ def relative_luminance(css_color: str) -> float:
 
 def test_dark_theme_is_applied_readable_and_remembered(tmp_path) -> None:
     service = LearningService(LearningWorkspace(tmp_path / "learn"))
-    with serve(service) as server, browser_page() as (page, expect):
+    with serve(service) as server, browser_page(classic=True) as (page, expect):
         page.goto(url(server, "/#/unit/ult_01_dataset"), wait_until="networkidle")
         lesson_ready(page, expect)
         page.locator("#btn-theme").click()
@@ -75,11 +77,131 @@ def test_dark_theme_is_applied_readable_and_remembered(tmp_path) -> None:
         page.reload(wait_until="networkidle")
         lesson_ready(page, expect)
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        # Override the browser's light OS preference, including native widgets and nested scrollbars.
+        for selector in ("html", "#program", "#editor", "#log", "#artifact-dialog", "#storage-dialog"):
+            scheme, colors = page.locator(selector).evaluate(
+                "e => [getComputedStyle(e).colorScheme, getComputedStyle(e).scrollbarColor]"
+            )
+            assert scheme == "dark"
+            assert colors != "auto"
+            assert relative_luminance(colors[colors.rindex("rgb"):]) < 0.1
+        _capture(page, "dark-scrollbars")
+        page.emulate_media(color_scheme="dark")
+        page.locator("#btn-theme").click()
+        assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == "light"
+        page.locator("#btn-theme").click()
         background = page.evaluate("getComputedStyle(document.body).backgroundColor")
         text = page.evaluate("getComputedStyle(document.querySelector('#unit-title')).color")
         dark, light = sorted((relative_luminance(background), relative_luminance(text)))
         assert relative_luminance(background) < 0.2, background
         assert (light + 0.05) / (dark + 0.05) >= 4.5, (background, text)
+
+
+def test_parts_keep_scroll_draft_and_result_tab(tmp_path):
+    with serve(LearningService(LearningWorkspace(tmp_path / "learn"))) as server, browser_page(
+        {"width": 1366, "height": 768}, classic=True
+    ) as (page, expect):
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(url(server, "/#/unit/ult_02_train"), wait_until="networkidle")
+        lesson_ready(page, expect)
+        theory, practice = page.locator("#part-theory"), page.locator("#part-practice")
+        expect(page.locator("#practice")).to_be_hidden()
+        expect(page.locator("#lesson-top")).to_have_text("Урок 6 из 18")
+        page.locator("#contents").click()
+        expect(page.locator("#program")).to_be_hidden()
+        page.locator("#contents").click()
+        expect(page.locator("#program")).to_be_visible()
+
+        page.evaluate("window.scrollTo(0, 1200)")
+        expect(theory).to_be_in_viewport()
+        reading = page.evaluate("scrollY")
+        theory.press("ArrowRight")
+        expect(practice).to_be_focused()
+        expect(page.locator("#theory")).to_be_hidden()
+        assert page.locator("#practice").evaluate("e => getComputedStyle(e).overflowY") == "visible"
+        page.locator("#jump-work").click()
+        editor = page.locator("#editor")
+        expect(editor).to_be_focused()
+        draft = editor.input_value() + "\n# own draft"
+        editor.fill(draft)
+        page.locator("#jump-results").click()
+        page.locator("#tab-files").click()
+        working = page.evaluate("scrollY")
+        assert working > 300
+        theory.click()
+        assert abs(page.evaluate("scrollY") - reading) < 3
+        practice.click()
+        assert abs(page.evaluate("scrollY") - working) < 3
+        expect(page.locator("#tab-files")).to_have_attribute("aria-selected", "true")
+        expect(editor).to_have_value(draft)
+        expect(page.locator("#save-state")).to_have_text("Есть изменения")
+
+        theory.click()
+        link = page.locator("[data-lesson-action=metrics]").first
+        link.click()
+        expect(page.locator("#tab-metrics")).to_be_focused()
+        expect(page.locator("#result-metrics")).to_be_visible()
+        theory.click()
+        expect(link).to_be_focused()
+        expect(link).to_be_in_viewport()
+        page.locator("#to-practice").click()
+        page.locator("#lesson-next").click()
+        expect(page.locator("#unit-title")).to_have_text("Валидация и метрики")
+        lesson_ready(page, expect)
+        expect(theory).to_have_attribute("aria-pressed", "true")
+        page.go_back()
+        expect(page.locator("#unit-title")).to_have_text("Первое обучение Ultralytics")
+        lesson_ready(page, expect)
+        expect(editor).to_be_visible()
+        expect(editor).to_have_value(draft)
+
+        # A conflicting external edit must be actionable even if we navigated from the text.
+        editor.fill(draft + " changed")
+        theory.click()
+        path = Path(page.locator("#project-path").get_attribute("data-full")) / "solution.py"
+        assert path.is_relative_to(tmp_path)
+        path.write_text(draft + " external", encoding="utf-8")
+        page.locator("#lesson-prev").click()
+        expect(page.locator("#conflict-panel")).to_be_in_viewport()
+        expect(editor).to_have_value(draft + " changed")
+        assert path.read_text(encoding="utf-8") == draft + " external"
+        assert not errors
+
+
+def test_compact_program_and_quiz_switching(tmp_path):
+    with serve(LearningService(LearningWorkspace(tmp_path / "learn"))) as server, browser_page(
+        {"width": 390, "height": 844}, classic=True
+    ) as (page, expect):
+        page.goto(url(server), wait_until="networkidle")
+        page.locator("#welcome-contents").click()
+        expect(page.locator("#contents-dialog")).to_be_visible()
+        page.locator('[data-id="ml_01_neural_networks"]').click()
+        expect(page.locator("#contents-dialog")).to_be_hidden()
+        expect(page.locator("#lesson-prev")).to_be_disabled()
+        page.locator("[data-lesson-action=quiz]").click()
+        answer = page.locator("#quiz input").first
+        answer.check()
+        page.locator("#part-theory").click()
+        expect(answer).to_be_hidden()
+        page.locator("#part-practice").click()
+        expect(answer).to_be_checked()
+        page.locator("#contents").click()
+        page.keyboard.press("Escape")
+        expect(page.locator("#contents")).to_be_focused()
+        page.locator("#contents").click()
+        page.locator('[data-id="project_capstone"]').click()
+        expect(page.locator("#lesson-top")).to_have_text("Урок 18 из 18")
+        expect(page.locator("#lesson-next")).to_be_disabled()
+        page.locator("#lesson-prev").click()
+        expect(page.locator("#lesson-top")).to_have_text("Урок 17 из 18")
+        for width in (320, 390, 768, 900, 901, 960, 1280, 1920):
+            page.set_viewport_size({"width": width, "height": 768})
+            for part in ("practice", "theory"):
+                page.locator("#part-" + part).click()
+                expect(page.locator("#" + part)).to_be_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), (width, part)
+                expect(page.locator("#part-" + part)).to_be_in_viewport()
 
 
 def test_a_stopped_service_is_reported_and_keeps_the_page_blocked(tmp_path) -> None:
@@ -125,6 +247,7 @@ def test_metric_charts_draw_lines_for_a_multi_epoch_run(tmp_path) -> None:
     with serve(service) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/ult_02_train"), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         page.locator("#tab-metrics").click()
         charts = page.locator("#metric-summary .metric-chart")
         expect(charts).to_have_count(2)
@@ -140,13 +263,15 @@ def test_transfer_with_a_changed_parameter_is_confirmed_in_the_browser(tmp_path)
     workspace = LearningWorkspace(tmp_path / "learn")
     service = LearningService(workspace)
     unit = workspace.get_unit("lab_01_prep")
-    workspace.create_project("lab_01_prep", "operator")
+    (workspace.create_project("lab_01_prep", "operator") / "solution.py").write_text(
+        _pilot_solution("lab_01_prep"), encoding="utf-8")
     practice = workspace.run_check(unit["task"], device="cpu", track="operator", unit_id="lab_01_prep")
     assert practice["ok"], practice.get("detail")
 
     with serve(service) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/lab_01_prep"), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         expect(page.locator("#phase-badge")).to_have_text("Новый вариант")
         expect(page.locator("#file-select")).to_have_value("prep.py")
         editor = page.locator("#editor")
@@ -184,6 +309,8 @@ def test_quiz_retry_and_optional_review(tmp_path):
         ]:
             page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
             lesson_ready(page, expect)
+            if panel == "#quiz":
+                page.locator("#part-practice").click()
             unit = w.get_unit(uid)
             questions = w.checks[unit.get("self_check") or unit["task"]]["questions"]
             container = page.locator(panel)
@@ -269,6 +396,7 @@ def test_file_preview_and_confirmed_cleanup(tmp_path):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         page.locator("#tab-files").click()
         dialog = page.locator("#artifact-dialog")
         for width, name, selector in [(1440, "test_15.txt", "ol"), (960, "comparison_runs.json", "ol"),
@@ -334,6 +462,9 @@ def test_finish_capstone_first_then_open_registry(tmp_path):
         "task_id": unit["task"], "check_version": w.checks[unit["task"]].get("version", 1),
         "input_fingerprint": w._source_fingerprint(folder, unit), "phase": "practice",
     }
+    p["requirements"][p["active_attempts"][key]] = {"project": {
+        "version": w.checks[unit["task"]]["version"], "unit_version": unit["version"],
+        "fingerprint": w._source_fingerprint(folder, unit), "source": "current"}}
     w.save_progress(p)
     uid = "st_06_test_registry"
     project = w.create_project(uid)
@@ -348,10 +479,12 @@ def test_finish_capstone_first_then_open_registry(tmp_path):
     with serve(service) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/project_capstone"), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         expect(page.locator("#next-unit")).to_contain_text("Как нейросеть видит изображение")
         expect(page.locator("#progress-count")).to_contain_text("1 / 18")
         page.locator('[data-id="st_06_test_registry"]').click()
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         page.locator("#tab-files").click()
         page.locator("#file-tools input").fill("training_metadata")
         page.locator("#file-list button").first.click()
@@ -366,6 +499,7 @@ def test_multi_error_links_and_reset(tmp_path):
     with serve(service) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         questions = w.checks[w.get_unit(uid)["task"]]["questions"]
         for index, q in enumerate(questions):
             answer = q["correct"]
@@ -413,6 +547,7 @@ def test_analyze_metrics_show_selected_pair_and_explain_zero_tie(tmp_path):
     with serve(service) as server, browser_page() as (page, expect):
         page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
         lesson_ready(page, expect)
+        page.locator("#part-practice").click()
         page.locator("#tab-metrics").click()
         summary = page.locator("#metric-summary")
         expect(summary.locator("tr").first.locator("th")).to_have_text(["Метрика", "imgsz=64", "imgsz=96"])
@@ -512,7 +647,7 @@ def test_lesson_guides_tables_and_scrolled_editor(tmp_path):
         expect(editor).to_be_focused()
         text = editor.input_value() + "\n# " + "x" * 170 + "\n" + "\n".join(f"# row {i}" for i in range(90))
         editor.fill(text)
-        for width in (1366, 960, 390):
+        for width in (1366, 1280, 1279, 960, 390):
             page.set_viewport_size({"width": width, "height": 768})
             editor.evaluate("e => {e.scrollTop=e.scrollHeight; e.scrollLeft=35}")
             page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
@@ -531,3 +666,204 @@ def test_lesson_guides_tables_and_scrolled_editor(tmp_path):
               {key:'ы',code:'KeyS',ctrlKey:true,cancelable:true,bubbles:true}))""")
         assert w.read_code("ult_02_train", "operator")["content"].strip().endswith("# row 89")
         assert not errors
+
+
+def _pilot_solution(unit):
+    import runpy
+    return runpy.run_path(str(Path(__file__).with_name("learn_pilot_solutions.py")))["SOLUTIONS"][unit]
+
+
+def test_programming_from_predict_and_project(tmp_path):
+    w = LearningWorkspace(tmp_path / "course")
+    uid = "ult_04_predict"
+    with serve(LearningService(w)) as server, browser_page() as (page, expect):
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        page.locator("#part-practice").click()
+        expect(page.locator("#file-select")).to_have_value("solution.py")
+        editor = page.locator("#editor")
+        solution = _pilot_solution(uid)
+        editor.fill("def broken(:")
+        page.locator("#btn-probe").click()
+        page.get_by_role("button", name="К строке 1", exact=True).click(timeout=15000)
+        expect(editor).to_be_focused()
+        assert editor.evaluate("e => e.selectionStart === 0 && e.selectionEnd === e.value.length")
+        editor.fill(solution)
+        expect(page.locator("#job-summary")).to_contain_text("Код изменён")
+        for source, msg, name in [(solution.replace("sum(not ids for ids in frames.values())", "9"),
+                                   "Кадры без рамок", "predict-error"), (solution, "Функции проверены", "predict-ok")]:
+            editor.fill(source)
+            page.locator("#btn-probe").click()
+            expect(page.locator("#job-summary")).to_contain_text(msg, timeout=30000)
+            _capture(page, name)
+        page.reload(wait_until="networkidle")
+        expect(editor).to_have_value(solution)
+        assert not w.unit_view(uid)["mastered"]
+        page.locator('[data-id="project_capstone"]').click()
+        expect(page.locator("#file-select")).to_have_value("train_capstone.py")
+        page.locator("#part-practice").click()
+        expect(page.locator("#btn-run")).to_contain_text("Обучить")
+        expect(page.locator("#btn-analyze")).to_be_hidden()
+        assert "import" not in editor.input_value()
+        _capture(page, "project-start")
+        assert not errors
+
+
+def test_preview_upgrade_and_solve_code(tmp_path):
+    import runpy
+    legacy = runpy.run_path(str(Path(__file__).with_name("test_learn_upgrade.py")))
+    w = LearningWorkspace(tmp_path / "course")
+    uid = legacy["UNIT"]
+    attempt, _ = legacy["old_attempt"](w)
+    for phase in ["practice", "transfer"]:
+        legacy["old_check"](w, attempt, phase)
+    with serve(LearningService(w)) as server, browser_page() as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        lesson_ready(page, expect)
+        page.locator("#part-practice").click()
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.locator("#btn-upgrade").click()
+        expect(page.locator("#file-select")).to_have_value("solution.py")
+        expect(page.locator("#btn-run")).to_be_hidden()
+        page.locator("#editor").fill(_pilot_solution(uid))
+        page.locator("#btn-check").click()
+        expect(page.locator("#phase-badge")).to_have_text("Навык подтверждён", timeout=30000)
+        _capture(page, "upgraded")
+        assert w.unit_view(uid)["mastered"]
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_navigation_retains_header_and_returns_to_reading(tmp_path, width):
+    with serve(LearningService(LearningWorkspace(tmp_path / "learn"))) as server, browser_page(
+        {"width": width, "height": 840}, classic=True
+    ) as (page, expect):
+        page.goto(url(server, "/#/unit/ult_02_train"), wait_until="networkidle")
+        lesson_ready(page, expect)
+        nav = page.locator("#lesson-nav")
+        header = page.locator(".topbar")
+        initial = nav.bounding_box()["y"]
+        assert initial > 0
+        page.locator("#part-practice").click()
+        assert nav.bounding_box()["y"] == pytest.approx(initial, abs=1)
+        page.evaluate("window.scrollTo(0, 900)")
+        y = page.evaluate("window.scrollY")
+        page.locator("#part-theory").click()
+        assert nav.bounding_box()["y"] == pytest.approx(0, abs=1)
+        expect(header).not_to_be_in_viewport()
+        expect(page.locator("#unit-title")).to_be_in_viewport()
+        page.locator("#part-practice").click()
+        assert page.evaluate("window.scrollY") == pytest.approx(y, abs=1)
+        page.evaluate("""() => {
+            window.headerSamples = [];
+            const measure = () => {
+                if (!window.headerSamples) return;
+                window.headerSamples.push(document.querySelector(".topbar").getBoundingClientRect().bottom);
+                requestAnimationFrame(measure);
+            };
+            measure();
+        }""")
+        page.locator("#lesson-next").click()
+        expect(page.locator("#unit-title")).to_have_text("Валидация и метрики")
+        lesson_ready(page, expect)
+        expect(page.locator("#unit-title")).to_be_in_viewport()
+        assert nav.bounding_box()["y"] == pytest.approx(0, abs=1)
+        page.go_back()
+        expect(page.locator("#unit-title")).to_have_text("Первое обучение Ultralytics")
+        lesson_ready(page, expect)
+        expect(page.locator("#practice")).to_be_visible()
+        assert page.evaluate("Math.max(...window.headerSamples)") <= 0
+        page.evaluate("window.headerSamples = null; window.scrollTo(0, 0)")
+        page.locator("#lesson-prev").click()
+        expect(page.locator("#lesson-top")).to_have_text("Урок 5 из 18")
+        lesson_ready(page, expect)
+        assert nav.bounding_box()["y"] == pytest.approx(initial, abs=1)
+
+
+@pytest.mark.parametrize("width, direct", [(390, False), (1280, True)])
+def test_first_profile_blocks_lesson_then_survives_reload_and_edits(tmp_path, width, direct):
+    ws = LearningWorkspace(tmp_path / "learn")
+    uid = "ult_02_train"
+    if direct:
+        ws.create_project(uid)
+    with serve(LearningService(ws), onboarded=False) as server, browser_page(
+        {"width": width, "height": 780}, classic=True
+    ) as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid if direct else "/"), wait_until="networkidle")
+        dialog, name = page.locator("#profile-dialog"), page.locator("#learner-name")
+        expect(dialog).to_be_visible()
+        expect(name).to_be_focused()
+        expect(page.locator("#units")).to_be_empty()
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_visible()
+        name.fill("   ")
+        page.locator("#profile-save").click()
+        expect(page.locator("#profile-error")).to_be_visible()
+        name.fill("Ирина")
+        page.locator("#learner-email").fill("invalid")
+        page.locator("#profile-save").click()
+        expect(dialog).to_be_visible()
+        page.locator("#learner-email").fill("")
+        page.locator("#profile-save").click()
+        lesson_ready(page, expect)
+        if not direct:
+            page.locator("#btn-welcome-start").click()
+        else:
+            expect(page.locator("#unit-title")).to_have_text("Первое обучение Ultralytics")
+        button = page.locator("#learner")
+        expect(button).to_have_text("Ирина")
+        before = page.locator("#lesson-nav").bounding_box()["y"]
+        button.click()
+        name.fill("Отмена")
+        page.keyboard.press("Escape")
+        expect(button).to_be_focused()
+        button.click()
+        expect(name).to_have_value("Ирина")
+        name.fill("Имя" * 25)
+        page.locator("#learner-email").fill("learner@example.org")
+        page.locator("#profile-save").click()
+        expect(button).to_have_text("Имя" * 25)
+        assert page.locator("#lesson-nav").bounding_box()["y"] == pytest.approx(before, abs=1)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.reload(wait_until="networkidle")
+        lesson_ready(page, expect)
+        expect(dialog).to_be_hidden()
+        expect(button).to_have_text("Имя" * 25)
+        assert ws.learner_profile()["email"] == "learner@example.org"
+
+
+@pytest.mark.parametrize("with_profile", [False, True])
+@pytest.mark.parametrize("started", [False, True])
+def test_introduction_after_restart_depends_only_on_saved_profile(tmp_path, started, with_profile):
+    root = tmp_path / "learn"
+    previous = LearningWorkspace(root)
+    if started:
+        previous.create_project("ml_01b_training")
+    if with_profile:
+        previous.save_learner_profile({"name": "Ирина"})
+
+    # Reopen the data directory as an updated service, with a new browser session.
+    ws = LearningWorkspace(root)
+    with serve(LearningService(ws), onboarded=False) as server, browser_page() as (page, expect):
+        page.add_init_script("""
+            window.introductions = 0;
+            const show = HTMLDialogElement.prototype.showModal;
+            HTMLDialogElement.prototype.showModal = function () {
+                if (this.id === 'profile-dialog') window.introductions++;
+                return show.call(this);
+            };
+        """)
+        page.goto(url(server, "/#/unit/ml_01b_training"), wait_until="networkidle")
+        dialog = page.locator("#profile-dialog")
+        if not with_profile:
+            expect(dialog).to_be_visible()
+            page.locator("#learner-name").fill("Ирина")
+            page.locator("#profile-save").click()
+        lesson_ready(page, expect)
+        expect(dialog).to_be_hidden()
+        expect(page.locator("#learner")).to_have_text("Ирина")
+        assert page.evaluate("window.introductions") == (0 if with_profile else 1)
+        page.reload(wait_until="networkidle")
+        lesson_ready(page, expect)
+        assert page.evaluate("window.introductions") == 0

@@ -423,8 +423,10 @@ class LearningService:
                     if path == "/api/catalog":
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, {"track": track, "units": service.workspace.list_units(track)})
+                    elif path == "/api/profile":
+                        self._json(200, {"profile": service.workspace.learner_profile()})
                     elif path == "/api/progress":
-                        progress = service.workspace.load_progress()
+                        progress = service.workspace.public_progress()
                         progress["workspace_path"] = str(service.workspace.root)
                         progress["skill_names"] = service.workspace._catalog_data.get("skill_names", {})
                         self._json(200, progress)
@@ -533,7 +535,9 @@ class LearningService:
                 path = urlsplit(self.path).path
                 try:
                     body = self._read_json()
-                    if path == "/api/progress/reset":
+                    if path == "/api/profile":
+                        self._json(200, {"profile": service.workspace.save_learner_profile(body)})
+                    elif path == "/api/progress/reset":
                         if body.get("confirm") is not True:
                             raise LearningError("Подтвердите сброс прогресса.")
                         with service.jobs._lock:
@@ -586,6 +590,10 @@ class LearningService:
                     elif path == "/api/project/open":
                         self._json(200, service.workspace.open_project_folder(
                             body.get("id", ""), body.get("track"), body.get("attempt_id")))
+                    elif path == "/api/attempts/upgrade":
+                        self._json(200, service.workspace.upgrade(
+                            body.get("id", ""), body.get("track", "operator"), body.get("attempt_id"),
+                            preview=body.get("preview") is not False, expected=body.get("plan")))
                     elif path == "/api/new-attempt":
                         self._json(200, service.jobs.new_attempt(body.get("id", ""), body.get("track"),
                                                                       body.get("path"), body.get("content")))
@@ -613,7 +621,9 @@ class LearningService:
                                                         task_id=body.get("task_id"), device=body.get("device"),
                                                         answers=body.get("answers"), demo_id=body.get("demo_id"),
                                                         model_name=body.get("model_name"),
-                                                        force_retrain=body.get("force_retrain", False))
+                                                        force_retrain=body.get("force_retrain", False),
+                                                        project_mode=body.get("project_mode"),
+                                                        source_job_id=body.get("source_job_id"))
                             self._json(202, result)
                         except LearningError as exc:
                             self._json(exc.status, {"code": exc.code, "error": str(exc)})
@@ -684,7 +694,7 @@ class LearningService:
 
 # Every module the page loads must be listed: anything else under / is a 404.
 UI_STATIC_FILES = frozenset({
-    "app.js", "api.js", "assignment.js", "catalog.js", "dom.js", "editor.js", "lesson.js", "log.js",
+    "app.js", "api.js", "assignment.js", "catalog.js", "navigation.js", "profile.js", "dom.js", "editor.js", "lesson.js", "log.js",
     "maintenance.js", "metrics.js", "quiz.js", "results.js", "service.js", "theme.js", "styles.css",
 })
 

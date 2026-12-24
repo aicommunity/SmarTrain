@@ -125,8 +125,18 @@ class JobManager:
 
     def start(self, kind: str, unit_id: str, track: str, *, task_id: str | None = None,
               device: str | None = None, answers: dict[str, Any] | None = None,
-              demo_id: str | None = None, model_name: str | None = None, force_retrain: bool = False) -> dict[str, Any]:
-        if kind not in {"run", "check", "demo", "prepare", "experiment"}:
+              demo_id: str | None = None, model_name: str | None = None, force_retrain: bool = False,
+              project_mode: str | None = None, source_job_id: str | None = None) -> dict[str, Any]:
+        from .credits import LEGACY, PROJECT
+        if kind == "probe" and unit_id not in LEGACY:
+            raise LearningError("В этом уроке нет быстрой проверки.")
+        if kind == "run" and unit_id == PROJECT:
+            project_mode = project_mode or "full"
+            if project_mode not in ("full", "analyze") or (project_mode == "full" and source_job_id):
+                raise LearningError("Проверьте режим итогового проекта.")
+        elif project_mode is not None or source_job_id is not None:
+            raise LearningError("Режим предназначен для запуска итогового проекта.")
+        if kind not in {"run", "check", "demo", "prepare", "experiment", "probe"}:
             raise LearningError("Тип задания должен быть run, check или demo")
         unit = self.workspace.get_unit(unit_id)
         if track not in unit["tracks"]:
@@ -184,7 +194,7 @@ class JobManager:
                                 entry["input_job_ids"] = [baseline_job_id]
                         self.workspace.save_progress(progress)
                 project_path = self.workspace.create_project(unit_id, track)
-                if kind != "prepare" and unit.get("requires_models"):
+                if kind not in {"prepare", "probe"} and unit.get("requires_models"):
                     from smartrain.services.learn.demo_dataset import DatasetProfileMismatch, _check_existing_profile
                     candidates = [project_path / "dataset", *(project_path / "raw_data").glob("*")]
                     try:
@@ -195,9 +205,25 @@ class JobManager:
                 context = self.workspace.unit_view(unit_id, track)
                 progress = self.workspace.load_progress()
                 attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
+                if context.get("requirements", {}).get("upgrade") and kind != "prepare":
+                    raise LearningError("Откройте обновлённое задание в новой попытке.", status=409)
+                # Re-seeding also serializes data.yaml, changing its bytes and invalidating
+                # the checkpoint even when the data has not changed. Keep existing inputs intact.
+                if unit_id == PROJECT and project_mode == "full" and not (project_path / "dataset").exists():
+                    from .demo_dataset import seed_demo_into_project
+                    seed_demo_into_project(project_path, profile=profile["id"])
                 fingerprint = self.workspace._source_fingerprint(project_path, unit)
                 data_fingerprint = self.workspace._data_fingerprint(project_path, unit)
-                if kind == "run":
+                if project_mode == "analyze":
+                    from .capstone import source
+                    try:
+                        source(self.workspace, attempt_id, source_job_id, data_fingerprint)
+                    except (ValueError, OSError) as exc:
+                        raise LearningError(str(exc), status=409) from exc
+                    baseline_job_id = source_job_id
+                if kind == "probe":
+                    argv = ["probe", "solution.py"]
+                elif kind == "run":
                     argv = self.workspace.run_argv(unit_id, track)
                 elif kind == "experiment":
                     argv = [sys.executable, "-m", "smartrain.services.learn.experiment_worker", "--baseline", str(baseline_path)]
@@ -216,6 +242,7 @@ class JobManager:
                 job: dict[str, Any] = {
                     "job_id": job_id, "kind": kind, "unit_id": unit_id, "track": track,
                     "attempt_id": attempt_id, "phase": "demo" if kind == "demo" else context["phase"],
+                    "project_mode": project_mode, "source_job_id": source_job_id,
                     "project_path": str(project_path), "input_fingerprint": fingerprint,
                     "data_fingerprint": data_fingerprint, "unit_version": unit.get("version", 1),
                     "command": list(argv) if argv is not None else ["check", str(task_id)],
@@ -281,7 +308,7 @@ class JobManager:
                                    detail="Модель подготовлена и проверена по SHA-256.",
                                    result={"ok": True, "model": prepared, "detail": "Модель подготовлена."})
                     self._write(current)
-            elif job["kind"] in {"run", "demo", "experiment"}:
+            elif job["kind"] in {"run", "demo", "experiment"} and not job.get("project_mode"):
                 folder = Path(job["project_path"])
                 self.run_session.start_argv(
                     argv or [],
@@ -351,13 +378,26 @@ class JobManager:
                         break
                     time.sleep(0.25)
             else:
-                result = self.workspace.run_check(
-                    job["task_id"], track=job["track"], unit_id=job["unit_id"],
-                    attempt_id=job.get("attempt_id"), phase=job["phase"],
-                    expected_input_fingerprint=job.get("input_fingerprint"),
-                    device=device, answers=answers, job_id=job_id, cancel_event=self._cancel[job_id],
-                    output_callback=lambda _stream, chunk: self._append_check_output(job_id, chunk),
-                )
+                if job["kind"] == "probe":
+                    from .practice import probe
+                    ok, reason = probe(job["unit_id"], Path(job["project_path"]), cancel_event=self._cancel[job_id])
+                    result = dict(ok=ok, detail=reason, exit_code=0 if ok else 1)
+                elif job.get("project_mode"):
+                    from .capstone import execute
+                    result = execute(self.workspace, job, self._cancel[job_id],
+                                     lambda _, text: self._append_check_output(job_id, text))
+                else:
+                    result = self.workspace.run_check(
+                        job["task_id"], track=job["track"], unit_id=job["unit_id"],
+                        attempt_id=job.get("attempt_id"), phase=job["phase"],
+                        expected_input_fingerprint=job.get("input_fingerprint"),
+                        device=device, answers=answers, job_id=job_id, cancel_event=self._cancel[job_id],
+                        output_callback=lambda _stream, chunk: self._append_check_output(job_id, chunk),
+                    )
+                if self._cancel[job_id].is_set():
+                    result.update(ok=False, skipped=True, detail="Проверка отменена")
+                if result.get("timeout"):
+                    result.update(status=3, detail="Истекло время выполнения")
                 state = ("cancelled" if result.get("skipped") and self._cancel[job_id].is_set()
                          else "skipped" if result.get("skipped")
                          else "passed" if result.get("ok") else "timeout" if result.get("status") == 3

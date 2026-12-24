@@ -142,3 +142,20 @@ comparison = {
     json.dumps(comparison, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
 )
 print("ANALYZE_COMPARISON_OK")
+
+# В таблице оставляем только текущую пару и проверяем источник выбранного значения.
+import csv
+
+from solution import select_run
+
+with report.open(encoding="utf-8-sig", newline="") as stream:
+    rows = [r for r in csv.DictReader(stream) if r["run_name"] in {p.name for p in runs_by_imgsz.values()}]
+metric = "train_best_metrics/mAP50-95(B)"  # learn-edit:metric ИЗМЕНИТЬ — источник для нового варианта
+winner = select_run(rows, metric, dataset_hash)
+if winner not in {r["run_name"] for r in rows}:
+    raise ValueError("select_run должна вернуть run_name одного из двух подходящих запусков")
+row = next(r for r in rows if r["run_name"] == winner)
+answer = dict(selected_run="runs/learn_demo/" + winner, imgsz=int(row["train_image_size"]),
+              metric_value=float(row[metric]), metric_name=metric, metric_source="analytics/runs_summary.csv:" + metric)
+(root / "analysis_answer.json").write_text(json.dumps(answer, indent=2), encoding="utf-8")
+print(answer)

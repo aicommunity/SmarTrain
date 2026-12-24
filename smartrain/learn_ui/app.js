@@ -1,4 +1,6 @@
+import { bindProfile } from "./profile.js";
 import "./lesson.js";
+import { bindLessonNavigation } from "./navigation.js";
 import { bindStoragePanel } from "./maintenance.js";
 import { renderLog as renderJobLog } from "./log.js";
 import { createMetricsRenderer } from "./metrics.js";
@@ -8,7 +10,7 @@ import { createServiceLink } from "./service.js";
 import { initTheme } from "./theme.js";
 import { categoryNames, nextUnitAfter, renderSkills, renderUnitList, renderWelcomeBlocks, routeProgress } from "./catalog.js";
 import { createSelfCheck, remainingText, quizAnswers, renderQuiz, renderQuizDiagnostics, renderQuizOutcome, showQuizNotice as showQuizNoticeIn } from "./quiz.js";
-import { phaseLabel, renderAttempts as renderAttemptsList, renderModelStatus as renderModelStatusBox, renderRunPreview } from "./assignment.js";
+import { renderRequirements, phaseLabel, renderAttempts as renderAttemptsList, renderModelStatus as renderModelStatusBox, renderRunPreview } from "./assignment.js";
 import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobContextText, jobMetaText, jobStateLabel, jobSummary, renderDemoReport, renderDiagnosis, renderProgress, showResultTab } from "./results.js";
 
 (() => {
@@ -39,6 +41,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       setExternalStatus(status.textContent);
     }
   }});
+  const onOpen = (id) => navigateToUnit(id).catch(showError);
+  const navigation = bindLessonNavigation(onOpen);
   const resultFiles = createResultFiles({ token, api });
   const selfCheck = createSelfCheck({
     api, onError: showError,
@@ -83,6 +87,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     unitLoadingTimers.forEach(clearTimeout); unitLoadingTimers = [];
     const note = $("unit-loading");
     document.querySelector("#lesson").setAttribute("aria-busy", loading ? "true" : "false");
+    for (const id of ["part-theory", "part-practice", "to-practice", "jump-work", "jump-results"]) {
+      $(id).disabled = loading;
+    }
     if (!loading) { note.hidden = true; note.textContent = ""; return; }
     // A short delay keeps instant opens from flashing the indicator.
     unitLoadingTimers.push(setTimeout(() => { note.textContent = "Готовим урок…"; note.hidden = false; }, 250));
@@ -93,7 +100,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   function updateActionAvailability() {
     const busy = isJobBusy() || unitLoading;
     $("btn-save").disabled = busy || !codeMeta.editable || !isDirty();
-    ["btn-run", "btn-retrain", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
+    ["btn-probe", "btn-upgrade", "btn-analyze", "btn-run", "btn-retrain", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
     ["btn-new-attempt", "btn-open-folder", "btn-open-editor"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden || !currentUnit || currentUnit.interaction === "quiz"; });
     $("btn-self-check").disabled = unitLoading || selfCheck.busy();
     quizEl.querySelectorAll("fieldset").forEach(field => { field.disabled = busy; });
@@ -110,6 +117,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("file-select").disabled = busy || $("file-select").options.length < 2;
     editorController.setBusy(busy);
     $("btn-stop").disabled = !isRunning(activeJobState);
+    const practice = $("part-practice");
+    practice.classList.toggle("running", isRunning(activeJobState));
+    practice.title = isRunning(activeJobState) ? "Задание выполняется" : "";
     $("stdin-value").disabled = !(activeJobKind === "run" && activeJobState === "running");
     const submit = $("stdin-form").querySelector('button[type="submit"]');
     if (submit) submit.disabled = !(activeJobKind === "run" && activeJobState === "running");
@@ -121,6 +131,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   function setJobSummary(message, state = "neutral") {
     const summary = $("job-summary");
+    delete summary.dataset.source;
     summary.textContent = message;
     summary.className = `job-summary ${state}`;
   }
@@ -135,7 +146,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   function scrollToLessonHeading(text) {
     const heading = Array.from(mdEl.querySelectorAll("h2")).find((node) => node.textContent.trim().startsWith(text));
-    if (heading) { heading.scrollIntoView({ block: "start", behavior: "smooth" }); heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
+    if (heading) navigation.show("theory", heading, "start");
   }
 
   // ------------------------------------------------------------------ catalog and sidebar (U9, U11)
@@ -145,13 +156,16 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     ]);
     lastProgress = progress; skillNames = progress.skill_names || skillNames;
     renderUnitList(unitsEl, data.units, { currentId, route: routeProgress(progress, activeTrack),
-      onOpen: (id) => navigateToUnit(id).catch(showError) });
+      onOpen });
     catalogUnits = data.units; renderNextUnit(); renderSkills(catalogUnits, skillNames); renderWelcomeBlocks(catalogUnits);
     return { units: data.units, progress };
   }
+  let welcomePosition = 0;
   function showWelcome() {
+    if ($("welcome").hidden) welcomePosition = window.scrollY;
     $("welcome").hidden = false; $("lesson").hidden = true;
     $("btn-welcome-close").hidden = !currentId;
+    window.scrollTo({ top: 0, behavior: "instant" });
     const heading = $("welcome-title"); heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true });
   }
   function hideWelcome() { $("welcome").hidden = true; $("lesson").hidden = false; }
@@ -181,6 +195,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   // ------------------------------------------------------------------ editor (U15)
   function isDirty() { return editorController.isDirty(); }
   function updateDirty() {
+    if (isDirty() && $("job-summary").dataset.source === currentPath) {
+      setJobSummary("Код изменён после проверки. Проверьте функцию ещё раз.");
+    }
     setSaveState(isDirty() ? "Есть изменения" : codeMeta.editable ? "Сохранено" : "Без редактора");
     if (currentUnit) $("phase-badge").textContent = phaseLabel(currentUnit, isDirty());
     updateActionAvailability();
@@ -208,7 +225,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     editorController.setContent(code.content || "", { editable: code.editable, targets: code.edit_targets || [] });
     renderProjectPath(currentUnit.project_dir || code.path || "");
     const select = $("file-select"); select.replaceChildren();
-    (code.files || []).filter((item) => item.editable).forEach((item) => {
+    (code.files || []).filter((item) => item.editable && item.exists !== false).forEach((item) => {
       const option = make("option", "", item.path); option.value = item.path;
       option.selected = item.path === currentPath; select.append(option);
     });
@@ -340,6 +357,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
 
   async function openUnit(id, track = activeTrack, options = {}) {
+    $("lesson-error").hidden = true;
     const sequence = ++loadSequence;
     setUnitLoading(true); updateActionAvailability();
     try {
@@ -349,7 +367,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       if (sequence === loadSequence) { setUnitLoading(false); updateActionAvailability(); }
     }
   }
-  async function loadUnit(id, track, sequence, { focusTask = false, history = "push", focus = true, feedback = "" } = {}) {
+  async function loadUnit(id, track, sequence, {
+    start = navigation.start(), focusTask = false, history = "push", focus = true, feedback = "",
+    part = id === currentId ? navigation.part : "theory",
+  } = {}) {
     // Поздний ответ с кодом предыдущего урока не должен перерисовать новый редактор.
     ++codeLoadSequence;
     currentId = id; currentPath = ""; currentConflict = null; codeMeta = { editable: false, sha256: "", path: "" };
@@ -359,6 +380,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (sequence !== loadSequence) return;
     const unit = await api(`/api/unit?id=${encodeURIComponent(id)}&track=${encodeURIComponent(track)}`);
     if (sequence !== loadSequence) return;
+    // Settle at the incoming lesson's start before the old content is replaced.
+    if (focus && !focusTask && $("welcome").hidden) navigation.top(start);
     currentUnit = unit;
     if (history === "push" && unitFromHash() !== id) window.history.pushState({ unit: id }, "", unitHash(id));
     else if (history === "replace") window.history.replaceState({ unit: id }, "", unitHash(id));
@@ -367,7 +390,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("unit-meta").textContent = [categoryNames[unit.category] || unit.category, unit.duration_minutes ? `≈ ${unit.duration_minutes} мин.` : ""].filter(Boolean).join(" · ");
     $("phase-badge").textContent = phaseLabel(unit);
     $("task-title").textContent = unit.interaction === "quiz" ? "Проверьте понимание" : unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
-    const rendered = window.LearnLesson.renderMarkdown(mdEl, unit.markdown, { glossary: unit.glossary || {} });
+    // The catalog title already heads both parts. Keep the guided steps and links in the reading view.
+    const reading = unit.markdown.replace(/^# [^\n]+\n/, "").replace(/^## Практика$/m,
+      unit.interaction === "quiz" ? "## Как пройти тест" : "## Как выполнить задание");
+    const rendered = window.LearnLesson.renderMarkdown(mdEl, reading, { glossary: unit.glossary || {} });
     window.LearnLesson.renderToc($("lesson-toc"), rendered.toc);
     selfCheck.render(unit);
     renderAssignment(unit);
@@ -376,14 +402,15 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderHints(unit); renderQuiz(quizEl, unit); renderRunPreview(unit); renderModelStatus(unit); renderAttempts(unit); renderStarterUpdate(unit);
     const quiz = unit.interaction === "quiz";
     document.querySelector(".results-card").classList.toggle("quiz-result-mode", quiz);
-    $("return-to-text").hidden = true;
+    $("jump-work").textContent = quiz ? "К вопросам" : "К редактору";
     $("workbench").hidden = quiz;
     $("quiz-actions").hidden = !quiz;
     $("btn-run").hidden = quiz || unit.project.run.kind === "none";
     $("btn-retrain").hidden = !unit.models?.length || quiz || unit.id === "st_04_train_cli" || Boolean(unit.selected_checkpoint);
     $("btn-check").textContent = "Проверить задание";
     $("btn-hint").hidden = quiz && !unit.hints_total;
-    $("first-step").textContent = unit.first_step || "";
+    $("first-step").textContent = unit.requirements?.upgrade ? "Предыдущая попытка" : unit.first_step || "";
+    renderRequirements(unit, id => showSavedJob(id, loadSequence).catch(showError));
     $("result-location").textContent = unit.result_location || "";
     $("more-actions").open = false;
     if (quiz) { editorController.setContent("", { editable: false }); codeMeta = { editable: false, sha256: "", path: "" }; }
@@ -391,6 +418,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (sequence !== loadSequence) return;
     await refreshCatalog();
     if (sequence !== loadSequence) return;
+    navigation.setLesson(id, catalogUnits, focusTask ? "practice" : part);
     await restoreUnitLatestJob(unit);
     if (sequence !== loadSequence) return;
     // The message is set once, by the open that finished last: an action's own result wins over the default.
@@ -400,8 +428,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (focusTask) {
       $("btn-check-quiz").focus({ preventScroll: true });
     } else if (focus) {
-      titleEl.setAttribute("tabindex", "-1"); titleEl.focus({ preventScroll: true });
-      document.querySelector("#lesson").scrollIntoView({ block: "start", behavior: "smooth" });
+      navigation.top(start);
     }
     updateActionAvailability();
   }
@@ -421,7 +448,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       try {
         currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
         $("phase-badge").textContent = phaseLabel(currentUnit);
-        renderAttempts(currentUnit);
+        renderAttempts(currentUnit); renderRequirements(currentUnit, id => showSavedJob(id, loadSequence).catch(showError));
         await refreshCatalog();
       } catch (_) { /* The save is committed; status refresh can happen on the next action. */ }
       return true;
@@ -431,6 +458,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
         currentConflict = error.data; $("conflict-panel").hidden = false;
         $("conflict-message").textContent = `На диске сохранена другая версия файла «${error.data.path}». Черновик в редакторе оставлен без изменений.`;
         setSaveState("Конфликт сохранения");
+        navigation.contents.close();
+        hideWelcome();
+        navigation.show("practice", $("conflict-panel"));
         updateActionAvailability();
         if (allowConflict) return false;
       }
@@ -451,10 +481,12 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     return true;
   }
   async function navigateToUnit(id, options = {}) {
+    const start = $("welcome").hidden ? navigation.start() : 0;
+    navigation.contents.close();
     if (!$("welcome").hidden) hideWelcome();
     if (id === currentId) {
       if (options.history !== "none" && unitFromHash() !== id) window.history.pushState({ unit: id }, "", unitHash(id));
-      titleEl.setAttribute("tabindex", "-1"); titleEl.focus({ preventScroll: true });
+      navigation.top(start);
       return;
     }
     // From the click on, the previous lesson's buttons must not act: saving its draft is still in progress.
@@ -464,13 +496,13 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     try {
       if (!await prepareAction()) return;
       opened = true;
-      await openUnit(id, activeTrack, options);
+      await openUnit(id, activeTrack, { ...options, start });
     } finally {
       if (!opened && sequence === loadSequence) { setUnitLoading(false); updateActionAvailability(); }
     }
   }
   // ------------------------------------------------------------------ jobs
-  async function startJob(kind, demoId = null, modelName = null, force = false) {
+  async function startJob(kind, demoId = null, modelName = null, force = false, mode = "full") {
     if (!currentId || unitLoading) return;
     if (kind === "check" && currentUnit && currentUnit.interaction === "quiz") {
       const questions = Array.from(quizEl.querySelectorAll("fieldset.quiz-question"));
@@ -490,6 +522,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       else setJobSummary(kind === "run" ? "Запускаем программу…" : "Подготовка…", "running");
       const body = { kind, id: currentId, track: activeTrack };
       if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(quizEl); }
+      if (kind === "run" && currentId === "project_capstone") {
+        body.project_mode = mode;
+        if (mode === "analyze") body.source_job_id = currentUnit.project_runs.full.job_id;
+      }
       if (force) body.force_retrain = true;
       if (kind === "demo") body.demo_id = demoId;
       if (kind === "prepare") body.model_name = modelName;
@@ -539,13 +575,38 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderLog(job.log || (job.detail || "Ожидание вывода…"), isQuiz);
     const quizUnit = Boolean(currentUnit && currentUnit.interaction === "quiz");
     renderProgress(job, { isQuiz: quizUnit });
-    $("stdin-form").hidden = !(job.kind === "run" && job.state === "running");
+    $("stdin-form").hidden = Boolean(job.project_mode) || !(job.kind === "run" && job.state === "running");
     const activeAttemptId = currentUnit && (currentUnit.attempts || []).find((item) => item.active)?.id;
     const sameAttempt = job.unit_id === currentId && job.track === activeTrack && job.attempt_id === activeAttemptId;
     const summary = jobSummary(job, { sameAttempt, hasTransfer: currentUnit ? Boolean(currentUnit.has_transfer) : undefined });
     setJobSummary(summary.text, summary.state);
+    if (sameAttempt && !isRunning(job.state) && (job.kind === "probe" || job.kind === "check") &&
+        currentUnit.project?.editable_files?.includes("solution.py")) {
+      const match = /solution\.py:(\d+)/.exec(job.detail || "");
+      const isCode = job.kind === "probe" || match || /solution\.py/.test(job.detail || "");
+      if (isCode) $("job-summary").dataset.source = "solution.py";
+      if (match && !result.stale) {
+        const line = Number(match[1]);
+        const button = make("button", "secondary", "К строке " + line);
+        button.type = "button";
+        button.onclick = () => withActionLock(async () => {
+          const sequence = loadSequence;
+          if (!await prepareAction() || sequence !== loadSequence) return;
+          if (currentPath !== "solution.py") await loadCode("solution.py", sequence);
+          if (sequence !== loadSequence || currentPath !== "solution.py") return;
+          const rows = editor.value.split("\n");
+          if (line < 1 || line > rows.length) return;
+          const start = rows.slice(0, line-1).reduce((n, row) => n + row.length + 1, 0);
+          editor.focus();
+          editor.setSelectionRange(start, start + rows[line-1].length);
+          editor.scrollTop = Math.max(0, (line - 3) * parseFloat(getComputedStyle(editor).lineHeight));
+          editor.scrollIntoView({block: "center"});
+        }).catch(showError);
+        $("job-summary").append(" ", button);
+      }
+    }
     $("job-state").hidden = !isQuiz && (isRunning(job.state) || ["passed", "cancelled"].includes(job.state));
-    if (sameAttempt && job.kind === "run" && job.state === "passed" && !job.artifacts_removed_at &&
+    if (sameAttempt && job.project_mode !== "full" && job.kind === "run" && job.state === "passed" && !job.artifacts_removed_at &&
         (!currentUnit.mastered || currentUnit.needs_recheck) && job.phase === currentUnit.phase) {
       const check = make("button", "secondary", "Проверить задание");
       check.type = "button";
@@ -584,7 +645,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     renderAssignment(unit);
     await renderCheckpointChoices(unit, sequence);
     if (sequence !== loadSequence) return;
-    renderHints(unit); renderAttempts(unit); renderStarterUpdate(unit);
+    renderHints(unit); renderAttempts(unit); renderStarterUpdate(unit); renderRequirements(unit, id => showSavedJob(id, loadSequence).catch(showError));
     if (previousPhase !== unit.phase && !isDirty()) await loadCode(null, sequence);
     return previousPhase !== unit.phase;
   }
@@ -605,6 +666,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
           currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
           renderModelStatus(currentUnit);
         }
+        if (job.project_mode && job.unit_id === currentId && job.track === activeTrack) {
+          await refreshCurrentUnitAfterCheck();
+          updateActionAvailability();
+        }
         let phaseChanged = false;
         if (job.kind === "check") {
           await refreshCatalog();
@@ -619,7 +684,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
             phaseChanged = await refreshCurrentUnitAfterCheck();
           }
         }
-        if (phaseChanged) {
+        if (phaseChanged && !currentUnit.mastered) {
           setJobSummary("Практика пройдена.", "passed");
           const jump = make("button", "secondary", "Открыть новый вариант"); jump.type = "button";
           jump.addEventListener("click", () => document.querySelector(".task-card").scrollIntoView({ block: "start", behavior: "smooth" }));
@@ -673,6 +738,13 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   function showError(error) {
     if (error && error.offline) return;
     const message = error.message || String(error);
+    if (navigation.part === "theory") {
+      const alert = $("lesson-error");
+      alert.textContent = message;
+      alert.hidden = false;
+      alert.scrollIntoView({block: "nearest"});
+      return;
+    }
     if (currentUnit && currentUnit.interaction === "quiz") showQuizNotice(message);
     else { setFeedback(""); setJobSummary(message, "failed"); }
     if (error.code === "dataset_profile_mismatch") {
@@ -710,6 +782,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   };
 
   async function initialize() {
+    await bindProfile(api);
     const progress = await api("/api/progress"); activeTrack = progress.track || "operator";
     skillNames = progress.skill_names || {};
     const status = await api("/api/status"); service.instance = status.instance_id || "";
@@ -745,7 +818,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const initial = known(fromHash) ? fromHash : known(saved) ? saved : (catalog.units[0] && catalog.units[0].id);
     const fresh = !fromHash && !saved && !(route.mastered || []).length && !(route.completed || []).length;
     if (fresh) showWelcome();
-    if (initial) await openUnit(initial, activeTrack, { history: "replace", focus: !fresh });
+    const part = history.state?.unit === initial ? history.state.part : undefined;
+    if (initial) await openUnit(initial, activeTrack, { history: "replace", focus: !fresh, part });
     if (startupJob) {
       renderJob(startupJob);
       if (isRunning(startupJob.state)) pollJob(startupJob.job_id);
@@ -767,14 +841,25 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       destination = $("tab-" + action);
     }
     if (!destination) return;
-    const back = $("return-to-text");
-    back.hidden = false;
-    back.onclick = () => {
-      button.focus({preventScroll:true}); button.scrollIntoView({block:"center"}); back.hidden = true;
-    };
-    destination.focus({preventScroll:true}); destination.scrollIntoView({block:"center"});
+    navigation.openPractice(destination, button);
   });
   $("btn-save").addEventListener("click", () => withActionLock(() => saveCode()).catch(showError));
+  $("btn-probe").addEventListener("click", () => startJob("probe").catch(showError));
+  $("btn-analyze").addEventListener("click", () => startJob("run", null, null, false, "analyze").catch(showError));
+  $("btn-upgrade").addEventListener("click", () => withActionLock(async () => {
+    if (!await prepareAction()) return;
+    const seq = loadSequence;
+    const body = {id: currentId, track: activeTrack, attempt_id: currentUnit.attempts.find(a => a.active)?.id};
+    const request = extra => api("/api/attempts/upgrade", {method:"POST", body:JSON.stringify({...body, ...extra})});
+    const plan = await request({preview:true});
+    if (seq !== loadSequence) return;
+    const rows = currentId === "project_capstone" ? ["Напишите собственную программу с двумя режимами."] :
+      ["practice", "transfer"].map((key, index) => (index ? "Новый вариант" : "Практика") +
+        (plan.earned[key] ? " — зачтено" : " — повторить. " + plan.missing[key]));
+    if (!window.confirm([...rows, "Начать обновлённое задание в новой попытке? История сохранится."].join("\n"))) return;
+    await request({preview:false, plan:plan.plan});
+    if (seq === loadSequence) await openUnit(currentId, activeTrack, {history:"none", feedback:"Открыто обновлённое задание."});
+  }).catch(showError));
   $("btn-retrain").addEventListener("click", () => startJob("run", null, null, true).catch(showError));
   $("btn-run").addEventListener("click", () => startJob("run").catch(showError));
   $("btn-check").addEventListener("click", () => startJob("check").catch(showError));
@@ -826,19 +911,18 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
 
   initTheme();
   $("btn-welcome").addEventListener("click", showWelcome);
-  $("btn-welcome-close").addEventListener("click", () => { hideWelcome(); titleEl.setAttribute("tabindex", "-1"); titleEl.focus(); });
+  $("btn-welcome-close").addEventListener("click", () => {
+    hideWelcome();
+    window.scrollTo({ top: welcomePosition, behavior: "instant" });
+    $("part-" + navigation.part).focus({preventScroll:true});
+  });
   $("btn-welcome-start").addEventListener("click", () => {
-    const first = catalogUnits[0]; hideWelcome();
+    const first = catalogUnits[0];
     if (first) navigateToUnit(first.id).catch(showError);
   });
-  document.querySelectorAll(".view-jump a").forEach((link) => link.addEventListener("click", (event) => {
-    event.preventDefault();
-    const target = document.querySelector(link.getAttribute("href"));
-    if (target) target.scrollIntoView({ block: "start", behavior: "smooth" });
-  }));
   window.addEventListener("popstate", () => {
     const id = unitFromHash();
-    if (id && catalogUnits.some((unit) => unit.id === id)) navigateToUnit(id, { history: "none" }).catch(showError);
+    if (id && catalogUnits.some((unit) => unit.id === id)) navigateToUnit(id, { history: "none", part: history.state?.part }).catch(showError);
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUnit) document.title = `${currentUnit.title} — ${BASE_TITLE}`; });
   window.addEventListener("beforeunload", (event) => { if (isDirty()) { event.preventDefault(); event.returnValue = ""; } });

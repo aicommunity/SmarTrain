@@ -28,6 +28,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
     expect = playwright_api.expect
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"
@@ -64,7 +65,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
                 "images => images.every(image => image.complete && image.naturalWidth > 0)"
             )
             expect(page.locator("#markdown h2", has_text="Изображение — это таблица чисел")).to_have_count(1)
-            expect(page.locator("#lesson-toc")).to_contain_text("Слои ищут узоры: свёртка")
+            expect(page.locator("#lesson-toc")).to_contain_text("Как свёртка находит край")
             expect(page.locator("#markdown aside.callout").first).to_be_visible()
             expect(page.locator("#markdown table").first).to_be_visible()
             expect(page.locator("#markdown details.more")).to_have_count(1)
@@ -72,6 +73,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
             expect(page.locator("#unit-meta")).to_have_text("Основы · ≈ 25 мин.")
             expect(page.locator('[data-id="ml_01_neural_networks"] .meta')).not_to_contain_text("ml_01")
             expect(page.locator("#next-unit")).to_be_hidden()
+            page.locator("#part-practice").click()
             expect(page.locator(".quiz-progress")).to_contain_text("Все 6 вопросов")
             page.locator('input[name="tensor_batch"][value="a"]').check()
             page.locator("#btn-check-quiz").click()
@@ -99,6 +101,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
 
             page.locator('[data-id="ult_01_dataset"]').click()
             lesson_ready(page)
+            page.locator("#part-practice").click()
             expect(page.locator("#workbench")).to_be_visible()
             expect(page.locator("#file-select")).to_have_value("dataset/data.yaml")
             source = page.locator("#editor").input_value()
@@ -144,6 +147,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
 
             page.locator('[data-id="ml_01_neural_networks"]').click()
             lesson_ready(page)
+            page.locator("#part-practice").click()
             page.locator("#hints-card summary").click()
             page.locator("#btn-hint").click()
             expect(page.locator("#hint-count")).to_have_text("1 / 3")
@@ -162,6 +166,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
 
             page.locator('[data-id="ult_01_dataset"]').click()
             lesson_ready(page)
+            page.locator("#part-practice").click()
             expect(page.locator("#workbench")).to_be_visible(timeout=10000)
             page.locator("#file-select").select_option("dataset/data.yaml")
             expect(page.locator("#editor")).to_have_value(re.compile("val: val/images"))
@@ -218,6 +223,7 @@ def test_browser_yolo_info_demo_shows_report_without_changing_lesson_progress(tm
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
     before = workspace.status()
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     monkeypatch.setattr(workspace, "available_demos", lambda _unit: [{
         "id": "yolo_info", "title": "Посмотреть сведения о готовой модели", "ready": True,
@@ -255,6 +261,8 @@ def test_browser_yolo_info_demo_shows_report_without_changing_lesson_progress(tm
             page.goto(f"http://127.0.0.1:{server.server_address[1]}/", wait_until="networkidle")
             page.locator("#btn-welcome-start").click()
             page.locator('[data-id="yolo_01_overview"]').click()
+            lesson_ready(page)
+            page.locator("#part-practice").click()
             expect(page.locator('[data-demo-action="yolo_info"]')).to_be_enabled()
             phase_before = page.locator("#phase-badge").inner_text()
             page.locator('[data-demo-action="yolo_info"]').click()
@@ -279,6 +287,7 @@ def test_browser_can_view_and_activate_registered_attempts(tmp_path) -> None:
     expect = playwright_api.expect
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     original_path = workspace.create_project("st_02_scan", "operator")
     original_attempt = workspace.load_progress()["active_attempts"]["operator:st_02_scan"]
@@ -323,6 +332,7 @@ def test_browser_can_view_and_activate_registered_attempts(tmp_path) -> None:
             page.on("dialog", lambda dialog: dialog.accept())
             page.goto(f"http://127.0.0.1:{server.server_address[1]}/#/unit/st_02_scan", wait_until="networkidle")
             expect(page.locator("#unit-title")).to_be_visible()
+            page.locator("#part-practice").click()
             page.locator("#more-actions summary").click()
             expect(page.locator(".attempt-entry")).to_have_count(2)
 
@@ -354,6 +364,7 @@ def test_browser_renders_persisted_server_metric_comparison(tmp_path) -> None:
     expect = playwright_api.expect
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     project = workspace.create_project("ult_02_train", "operator")
     attempt_id = workspace.load_progress()["active_attempts"]["operator:ult_02_train"]
@@ -402,6 +413,7 @@ def test_browser_renders_persisted_server_metric_comparison(tmp_path) -> None:
             page = browser.new_page()
             page.set_default_timeout(10000)
             page.goto(f"http://127.0.0.1:{server.server_address[1]}/#/unit/ult_02_train", wait_until="networkidle")
+            page.locator("#part-practice").click()
             page.locator("#tab-metrics").click()
             expect(page.locator("#metric-summary")).to_contain_text("imgsz=64")
             expect(page.locator("#metric-summary")).to_contain_text("+0.200 к прошлому сопоставимому запуску")
@@ -420,6 +432,7 @@ def test_browser_can_explicitly_compare_metrics_across_attempts(tmp_path) -> Non
     expect = playwright_api.expect
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     first_project = workspace.create_project("ult_02_train", "operator")
     first_attempt = workspace.load_progress()["active_attempts"]["operator:ult_02_train"]
@@ -479,6 +492,7 @@ def test_browser_can_explicitly_compare_metrics_across_attempts(tmp_path) -> Non
             page.set_default_timeout(10000)
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.goto(f"http://127.0.0.1:{server.server_address[1]}/#/unit/ult_02_train", wait_until="networkidle")
+            page.locator("#part-practice").click()
             page.locator("#tab-metrics").click()
             comparison = page.locator(".cross-attempt-comparison")
             expect(comparison).to_be_visible()
@@ -508,6 +522,7 @@ def test_browser_late_code_response_cannot_replace_the_selected_lesson(tmp_path)
     expect = playwright_api.expect
     sync_playwright = playwright_api.sync_playwright
     workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
     delayed_code = threading.Event()
     release_code = threading.Event()
@@ -541,11 +556,11 @@ def test_browser_late_code_response_cannot_replace_the_selected_lesson(tmp_path)
             assert delayed_code.wait(timeout=3), "dataset code request did not start"
             page.locator('[data-id="ult_02_train"]').click()
             expect(page.locator("#unit-title")).to_have_text("Первое обучение Ultralytics")
-            expect(page.locator("#file-select")).to_have_value("train.py")
-            expect(page.locator("#editor")).to_have_value(re.compile("TRAIN_IMGSZ"))
+            expect(page.locator("#file-select")).to_have_value("solution.py")
+            expect(page.locator("#editor")).to_have_value(re.compile("def train_model"))
             release_code.set()
             expect(page.locator("#editor")).not_to_have_value(re.compile("REPLACE_ME"))
-            expect(page.locator("#file-select")).to_have_value("train.py")
+            expect(page.locator("#file-select")).to_have_value("solution.py")
             expect(page.locator("#editor-highlights .target-line")).to_have_count(1)
             browser.close()
     finally:

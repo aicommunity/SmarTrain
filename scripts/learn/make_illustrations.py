@@ -1250,13 +1250,32 @@ def experiment_design() -> None:
     save("experiment_design.svg", svg)
 
 
+def capstone_pipeline() -> None:
+    svg = Svg(880, 400, "Два режима итоговой программы",
+              "Полный запуск обучает модель. Отладка получает её копию. Анализ использует одни и те же веса.")
+    for x, mode, action, source in [(225, "full · обучение", "START_WEIGHTS → train", "свой best.pt"),
+                                    (655, "analyze · отладка", "Копия весов этого запуска", "inputs/best.pt")]:
+        svg.rect(x-196, 16, 392, 122, fill="#ecfdf5", stroke="#047857", rx=12)
+        svg.text(x, 49, mode, size=22, weight=700)
+        svg.text(x, 83, action, size=19)
+        svg.text(x, 116, source, size=19)
+        svg.arrow(x, 139, x, 178)
+    for y, title in [(182, "Загрузить CHECKPOINT"), (263, "val → метрики      ·      predict на test → рамки"),
+                     (344, "analysis.json каждого режима и общий README")]:
+        svg.rect(40, y, 800, 50, fill="#eff6ff", stroke="#475569", rx=10)
+        svg.text(440, y+32, title, size=21, weight=700)
+        if y < 344:
+            svg.arrow(440, y+51, 440, y+78)
+    save("capstone_pipeline.svg", svg)
+
+
 def report_checklist() -> None:
     svg = Svg(980, 360, "Чек-лист README итогового проекта",
               "README отвечает на пять вопросов: цель проекта, данные и разметка, параметры обучения, результаты и ограничения.")
     items = [("Цель проекта", "задача, пользователь результата, критерий успеха"),
              ("Данные и разметка", "источник, кадры по частям, классы и их порядок, формат"),
              ("Параметры обучения", "стартовые веса, imgsz, epochs, batch, устройство, команда"),
-             ("Результаты", "где лежит best.pt, какие метрики и на какой части данных"),
+             ("Результаты", "последняя эпоха в CSV и отдельная оценка best.pt на val"),
              ("Ограничения", "чего результат не доказывает и какие проверки нужны дальше")]
     for index, (title, note) in enumerate(items):
         y = 64 + index * 54
@@ -1265,7 +1284,7 @@ def report_checklist() -> None:
         svg.text(145, y + 28, title, size=16, weight=700, anchor="start")
         svg.text(360, y + 28, note, size=14, anchor="start", fill=MUTED)
     svg.text(490, 36, "Хороший отчёт позволяет другому человеку повторить работу", size=17, weight=700)
-    svg.text(490, 346, "Каждое число в README должно совпадать с args.yaml и файлами запуска.", size=14, fill=MUTED)
+    svg.text(490, 346, "Сверьте args.yaml, results.csv и анализ одних весов в обоих режимах.", size=14, fill=MUTED)
     save("report_checklist.svg", svg)
 
 
@@ -1275,7 +1294,7 @@ FIGURES = [
     label_file_anatomy, transfer_learning, training_log_anatomy, loss_curves, iou_examples, tp_fp_fn, pr_curve,
     nms_before_after, conf_thresholds, export_pipeline, export_parity, workspace_writers, scan_index, merge_remap,
     smartrain_vs_ultralytics, analyze_table, merge_resplit, analyze_sources, test_vs_train, registry_flow, augmentations, class_balance, imgsz_detail,
-    experiment_design, report_checklist,
+    experiment_design, capstone_pipeline, report_checklist,
 ]
 
 

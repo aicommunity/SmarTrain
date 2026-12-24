@@ -22,8 +22,12 @@ SIZE_A = 64
 # learn-edit:second_size ИЗМЕНИТЬ: для переноса задайте SIZE_B = 128; первый вариант оставьте 64.
 SIZE_B = 96
 run_summaries = []
-# Цикл повторяет обучение с одинаковыми параметрами, кроме размера изображения.
-for name, imgsz in (("knob_a", SIZE_A), ("knob_b", SIZE_B)):
+from solution import run_series
+
+
+def run_one(imgsz):
+    # Один опыт записывает исходные параметры и время обучения.
+    name = "knob_a" if imgsz == SIZE_A else "knob_b"
     print(f"KNOB_RUN={name} IMGSZ={imgsz}")
     model = YOLO(starting_weights(execution))
     elapsed = train_or_reuse(model.train,
@@ -68,6 +72,10 @@ for name, imgsz in (("knob_a", SIZE_A), ("knob_b", SIZE_B)):
     })
     print(f"KNOB_RESULT={name} imgsz={imgsz} time_s={elapsed:.1f} map50={map50:.4f}")
 
+    return dict(imgsz=imgsz, time_s=round(elapsed, 3), map50=map50)
+
+
+run_series([SIZE_A, SIZE_B], run_one, root)
 report_path = root / "runs" / "detect" / "knob_comparison.json"
 # Сводка позволяет интерфейсу показать оба запуска рядом с их метриками и временем.
 report_path.parent.mkdir(parents=True, exist_ok=True)

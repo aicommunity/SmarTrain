@@ -9,13 +9,14 @@ source = "labs/lab_01_prep.md"
 starter = "starters/lab_01_prep"
 task = "lab_01_prep_practice"
 transfer_task = "lab_01_prep_transfer"
-transfer_prompt = "В prep.py измените STRATEGY с copy на oversample. Запустите проверку переноса и убедитесь, что доля редкого vest в train выросла, а val и test не изменились."
+transfer_prompt = "В prep.py измените STRATEGY на oversample. Сравните доли до и после."
 skills = ["lab_prep"]
 operator_intro = "Запустите готовый prep-скрипт."
 engineer_intro = "Сравните, как balance и augment меняют объём набора."
 self_check = "lab_01_prep_self"
-version = 3
-project = { interaction = "code", support_files = [], default_file = "prep.py", editable_files = ["prep.py"], run = { kind = "python", target = "prep.py" }, artifact_patterns = ["raw_data/prep_source/data.yaml", "datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"], first_step = "Запустите copy и изучите распределение синтетического train-набора.", result_location = "Исходный и подготовленный наборы, data.yaml и отчёт balance появятся среди результатов.", check_clean_paths = ["datasets", "raw_data/prep_source"] }
+version = 4
+programming = { version = 1, functions = ["frame_share"], file = "solution.py" }
+project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "prep.py" }, editable_files = ["solution.py", "prep.py"], run = { kind = "python", target = "prep.py" }, artifact_patterns = ["shares.json", "raw_data/prep_source/data.yaml", "datasets/prep_demo/data.yaml", "datasets/prep_demo/balance_manifest.json"], first_step = "Откройте solution.py. Посчитайте долю кадров с указанным классом. Повторные объекты в кадре считаются один раз.", result_location = "Исходный и подготовленный наборы, data.yaml и отчёт balance появятся среди результатов.", check_clean_paths = ["datasets", "raw_data/prep_source"] }
 
 [[units]]
 id = "lab_02_knobs"
@@ -28,30 +29,31 @@ source = "labs/lab_02_knobs.md"
 starter = "starters/lab_02_knobs"
 task = "lab_02_knobs_practice"
 transfer_task = "lab_02_knobs_transfer"
-transfer_prompt = "В compare_knobs.py оставьте SIZE_A = 64 и измените SIZE_B с 96 на 128. Проверка должна подтвердить оба новых запуска и одинаковые остальные параметры."
+transfer_prompt = "В compare_knobs.py задайте второй размер 128. Сравните 64 и 128."
 skills = ["lab_knobs"]
 operator_intro = "Прогоните compare_knobs.py."
 engineer_intro = "Зафиксируйте влияние imgsz на время и метрики учебного набора."
 self_check = "lab_02_knobs_self"
-version = 7
+version = 8
+programming = { version = 1, functions = ["run_series"], file = "solution.py" }
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", support_files = [], default_file = "compare_knobs.py", editable_files = ["compare_knobs.py"], run = { kind = "python", target = "compare_knobs.py" }, artifact_patterns = ["runs/detect/*/training-source.json", "runs/detect/knob_*/weights/best.pt", "runs/detect/knob_*/args.yaml", "runs/detect/knob_*/results.csv", "runs/detect/knob_comparison.json"], first_step = "Сравните два запуска, отличающиеся только размером входа.", result_location = "Сводка, args.yaml, таблицы метрик и веса появятся среди результатов.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "compare_knobs.py" }, editable_files = ["solution.py", "compare_knobs.py"], run = { kind = "python", target = "compare_knobs.py" }, artifact_patterns = ["series.json", "runs/detect/*/training-source.json", "runs/detect/knob_*/weights/best.pt", "runs/detect/knob_*/args.yaml", "runs/detect/knob_*/results.csv", "runs/detect/knob_comparison.json"], first_step = "Откройте solution.py. Проведите серию опытов и запишите таблицу series.json.", result_location = "Сводка, args.yaml, таблицы метрик и веса появятся среди результатов.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
 
 [[units]]
 id = "project_capstone"
 title = "Итоговый проект: свой мини-пайплайн"
 category = "project"
 duration_minutes = 50
-objective = "Собрать свой мини-пайплайн и кратко описать его."
+objective = "Написать скрипт обучения и анализа с отдельным режимом отладки на своих весах."
 tracks = ["operator", "engineer"]
 source = "labs/project_capstone.md"
 starter = "starters/project_capstone"
 task = "project_capstone_review"
 check_level = "transfer"
 skills = ["project"]
-operator_intro = "Обучите модель любым путём и заполните README."
-engineer_intro = "Свяжите Ultralytics API и/или SmarTrain CLI в одном отчёте."
+operator_intro = "Напишите программу обучения и анализа. Проверьте результаты по файлам."
+engineer_intro = "Свяжите обучение, валидацию и предсказания в двух режимах программы."
 self_check = "project_capstone_self"
-version = 6
+version = 7
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", support_files = [], default_file = "README.md", editable_files = ["README.md", "train_capstone.py"], run = { kind = "python", target = "train_capstone.py" }, artifact_patterns = ["runs/detect/*/training-source.json", "runs/**/weights/*.pt", "runs/detect/capstone/args.yaml", "runs/detect/capstone/results.csv"], first_step = "Опишите задачу и план мини-пайплайна в README, затем запустите обучение.", result_location = "Описание останется в README; веса и журнал появятся в результатах.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
+project = { interaction = "code", support_files = [], default_file = "train_capstone.py", editable_files = ["README.md", "train_capstone.py"], run = { kind = "python", target = "train_capstone.py" }, artifact_patterns = ["analysis.json", "debug.json", "runs/**/*.jpg", "runs/detect/*/training-source.json", "runs/**/weights/*.pt", "runs/detect/capstone/args.yaml", "runs/detect/capstone/results.csv"], first_step = "Напишите программу с режимами full и analyze в train_capstone.py. Затем сверьте README с файлами запуска.", result_location = "Описание останется в README; веса и журнал появятся в результатах.", input_patterns = ["dataset/data.yaml", "dataset/dataset_manifest.json", "dataset/train/**", "dataset/val/**", "dataset/test/**"], check_clean_paths = ["runs"] }
