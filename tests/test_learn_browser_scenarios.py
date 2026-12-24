@@ -785,6 +785,8 @@ def test_navigation_retains_header_and_returns_to_reading(tmp_path, width):
 def test_first_profile_blocks_lesson_then_survives_reload_and_edits(tmp_path, width, direct):
     ws = LearningWorkspace(tmp_path / "learn")
     uid = "ult_02_train"
+    if direct:
+        ws.create_project(uid)
     with serve(LearningService(ws), onboarded=False) as server, browser_page(
         {"width": width, "height": 780}, classic=True
     ) as (page, expect):
@@ -794,8 +796,6 @@ def test_first_profile_blocks_lesson_then_survives_reload_and_edits(tmp_path, wi
         expect(name).to_be_focused()
         expect(page.locator("#units")).to_be_empty()
         page.keyboard.press("Escape")
-        expect(dialog).to_be_visible()
-        page.reload(wait_until="networkidle")
         expect(dialog).to_be_visible()
         name.fill("   ")
         page.locator("#profile-save").click()
@@ -833,39 +833,37 @@ def test_first_profile_blocks_lesson_then_survives_reload_and_edits(tmp_path, wi
         assert ws.learner_profile()["email"] == "learner@example.org"
 
 
-def test_upgrade_without_profile_resumes_lesson_and_allows_optional_profile(tmp_path):
+@pytest.mark.parametrize("with_profile", [False, True])
+@pytest.mark.parametrize("started", [False, True])
+def test_introduction_after_restart_depends_only_on_saved_profile(tmp_path, started, with_profile):
     root = tmp_path / "learn"
     previous = LearningWorkspace(root)
-    uid = "ml_01b_training"
-    previous.create_project(uid)
-    attempts = previous.load_progress()["attempts"]
+    if started:
+        previous.create_project("ml_01b_training")
+    if with_profile:
+        previous.save_learner_profile({"name": "Ирина"})
+
+    # Reopen the data directory as an updated service, with a new browser session.
     ws = LearningWorkspace(root)
     with serve(LearningService(ws), onboarded=False) as server, browser_page() as (page, expect):
-        page.goto(url(server), wait_until="networkidle")
-        dialog, button = page.locator("#profile-dialog"), page.locator("#learner")
+        page.add_init_script("""
+            window.introductions = 0;
+            const show = HTMLDialogElement.prototype.showModal;
+            HTMLDialogElement.prototype.showModal = function () {
+                if (this.id === 'profile-dialog') window.introductions++;
+                return show.call(this);
+            };
+        """)
+        page.goto(url(server, "/#/unit/ml_01b_training"), wait_until="networkidle")
+        dialog = page.locator("#profile-dialog")
+        if not with_profile:
+            expect(dialog).to_be_visible()
+            page.locator("#learner-name").fill("Ирина")
+            page.locator("#profile-save").click()
         lesson_ready(page, expect)
-        expect(page.locator("#unit-title")).to_have_text("Как нейросеть обучается")
         expect(dialog).to_be_hidden()
-        expect(button).to_have_text("Представиться")
-        button.click()
-        expect(page.locator("#profile-title")).to_have_text("Профиль")
-        page.locator("#learner-name").fill("Черновик")
-        page.locator("#profile-cancel").click()
-        expect(dialog).to_be_hidden()
-        button.click()
-        expect(page.locator("#learner-name")).to_have_value("")
-        page.keyboard.press("Escape")
-        expect(dialog).to_be_hidden()
-        assert ws.learner_profile() is None
+        expect(page.locator("#learner")).to_have_text("Ирина")
+        assert page.evaluate("window.introductions") == (0 if with_profile else 1)
         page.reload(wait_until="networkidle")
         lesson_ready(page, expect)
-        expect(dialog).to_be_hidden()
-        button.click()
-        page.locator("#learner-name").fill("Ирина")
-        page.locator("#profile-save").click()
-        expect(button).to_have_text("Ирина")
-        page.reload(wait_until="networkidle")
-        lesson_ready(page, expect)
-        expect(dialog).to_be_hidden()
-        expect(button).to_have_text("Ирина")
-        assert ws.load_progress()["attempts"] == attempts
+        assert page.evaluate("window.introductions") == 0

@@ -1,24 +1,23 @@
 import { $ } from "./dom.js";
 
-// A learner who started before profiles were introduced can opt in from the header.
-export async function bindProfile(api, hasLearningHistory) {
+// One local learner per workspace. Wait for onboarding before opening even a direct lesson URL.
+export async function bindProfile(api) {
   const button = $("learner"), dialog = $("profile-dialog"), form = $("profile-form");
   const name = $("learner-name"), email = $("learner-email"), error = $("profile-error");
   const save = $("profile-save"), cancel = $("profile-cancel");
   let { profile } = await api("/api/profile");
-  const required = () => !profile && !hasLearningHistory;
 
   function display() {
-    button.textContent = profile?.name ?? "Представиться";
-    button.title = profile ? "Профиль · " + profile.name : "Представиться";
+    button.textContent = profile.name;
+    button.title = "Профиль · " + profile.name;
     button.setAttribute("aria-label", button.title);
     button.hidden = false;
   }
 
   function open() {
-    $("profile-title").textContent = required() ? "Знакомство" : "Профиль";
-    save.textContent = required() ? "Начать" : "Сохранить";
-    cancel.hidden = required();
+    $("profile-title").textContent = profile ? "Профиль" : "Знакомство";
+    save.textContent = profile ? "Сохранить" : "Начать";
+    cancel.hidden = !profile;
     error.hidden = true;
     name.value = profile?.name ?? "";
     email.value = profile?.email ?? "";
@@ -26,7 +25,7 @@ export async function bindProfile(api, hasLearningHistory) {
   }
 
   dialog.oncancel = event => {
-    if (required() || save.disabled) event.preventDefault();
+    if (!profile || save.disabled) event.preventDefault();
   };
   button.onclick = open;
   cancel.onclick = () => dialog.close();
@@ -56,7 +55,7 @@ export async function bindProfile(api, hasLearningHistory) {
     }
   };
 
-  if (!required()) display();
+  if (profile) display();
   else {
     open();
     await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));

@@ -14,20 +14,6 @@ from smartrain.services.learn.workspace import LearningWorkspace
 pytestmark = pytest.mark.learn
 
 
-def test_learning_history_is_workspace_wide_and_survives_reset(tmp_path):
-    root = tmp_path / "learn"
-    ws = LearningWorkspace(root)
-    assert not LearningWorkspace(root).public_progress()["has_learning_history"]
-    data = ws.load_progress()
-    data["tracks"]["engineer"]["viewed"] = ["ml_01b_training"]
-    ws.save_progress(data)
-    assert ws.public_progress()["has_learning_history"]
-    ws.reset_progress()
-    assert LearningWorkspace(root).public_progress()["has_learning_history"]
-    assert ws.learner_profile() is None
-    assert "has_learning_history" not in ws.load_progress()
-
-
 def test_http_catalog_and_auth(tmp_path) -> None:
     ws = LearningWorkspace(tmp_path / "learn")
     service = LearningService(ws)
