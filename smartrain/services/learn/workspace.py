@@ -550,6 +550,15 @@ class LearningWorkspace:
     def public_progress(self) -> dict[str, Any]:
         """Project history into the same active-attempt view as the catalog."""
         data = self.load_progress()
+        # Older workspaces have no profile. An empty progress.json is created even
+        # before the first lesson opens, so its existence alone cannot identify them.
+        data["has_learning_history"] = any(
+            data.get(field) for field in ("projects", "attempts", "quiz_history", "self_checks", "verified_files", "reset_at")
+        ) or any(
+            state.get(field)
+            for state in data["tracks"].values()
+            for field in ("current_unit", "viewed", "completed", "mastered", "achievements", "hints_used")
+        )
         for track, state in data["tracks"].items():
             units = self.list_units(track, snapshot=data)
             state["historical_mastered"] = state["mastered"]

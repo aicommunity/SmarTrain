@@ -1,23 +1,24 @@
 import { $ } from "./dom.js";
 
-// One local learner per workspace. Wait for onboarding before opening even a direct lesson URL.
-export async function bindProfile(api) {
+// A learner who started before profiles were introduced can opt in from the header.
+export async function bindProfile(api, hasLearningHistory) {
   const button = $("learner"), dialog = $("profile-dialog"), form = $("profile-form");
   const name = $("learner-name"), email = $("learner-email"), error = $("profile-error");
   const save = $("profile-save"), cancel = $("profile-cancel");
   let { profile } = await api("/api/profile");
+  const required = () => !profile && !hasLearningHistory;
 
   function display() {
-    button.textContent = profile.name;
-    button.title = "Профиль · " + profile.name;
+    button.textContent = profile?.name ?? "Представиться";
+    button.title = profile ? "Профиль · " + profile.name : "Представиться";
     button.setAttribute("aria-label", button.title);
     button.hidden = false;
   }
 
   function open() {
-    $("profile-title").textContent = profile ? "Профиль" : "Знакомство";
-    save.textContent = profile ? "Сохранить" : "Начать";
-    cancel.hidden = !profile;
+    $("profile-title").textContent = required() ? "Знакомство" : "Профиль";
+    save.textContent = required() ? "Начать" : "Сохранить";
+    cancel.hidden = required();
     error.hidden = true;
     name.value = profile?.name ?? "";
     email.value = profile?.email ?? "";
@@ -25,7 +26,7 @@ export async function bindProfile(api) {
   }
 
   dialog.oncancel = event => {
-    if (!profile || save.disabled) event.preventDefault();
+    if (required() || save.disabled) event.preventDefault();
   };
   button.onclick = open;
   cancel.onclick = () => dialog.close();
@@ -55,7 +56,7 @@ export async function bindProfile(api) {
     }
   };
 
-  if (profile) display();
+  if (!required()) display();
   else {
     open();
     await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));

@@ -782,8 +782,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   };
 
   async function initialize() {
-    await bindProfile(api);
     const progress = await api("/api/progress"); activeTrack = progress.track || "operator";
+    await bindProfile(api, progress.has_learning_history);
     skillNames = progress.skill_names || {};
     const status = await api("/api/status"); service.instance = status.instance_id || "";
     service.resetAt = status.reset_at || 0;
