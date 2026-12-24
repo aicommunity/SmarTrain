@@ -18,7 +18,9 @@ profile and verifies each file by SHA-256.
   Learn data are stored under the current user's `Documents\SmarTrain` folder and remain after
   update or uninstall.
 
-The 0.0.14 pilot requires basic Python. Seven lessons include independent functions and the final project asks you to implement training and analysis in two modes. Use the local pilot installer for these exercises. The release link above points to the public distribution.
+Learn 0.0.14 assumes basic Python skills. You write functions in seven lessons, then build a training and analysis script for the final project. The script can train a new model or analyze saved weights. Both modes include validation and prediction.
+
+On first use, Learn asks for your name if the course folder has no saved profile. Updates keep existing profiles. Click your name in the header to edit it.
 
 For ONNX export from PyPI, run `python -m pip install "smartrain[learn-export]"`. Lite includes ONNX and the CPU runtime. The Learn server accepts local connections only. Preview credit for verified 0.0.13 work with `smartrain learn upgrade st_05_analyze`. Start an updated attempt with `--apply`.
 
