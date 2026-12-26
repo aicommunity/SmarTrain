@@ -218,22 +218,28 @@ def save_training_metadata(
     else:
         dataset_block["path_absolute"] = ds_abs
 
-    metadata = {
-        "training_info": {
-            "framework": "ultralytics" if training_provider == "ultralytics" else "external",
-            "provider": {
-                "type": "builtin" if training_provider == "ultralytics" else "external",
-                "id": external_provider_id if training_provider != "ultralytics" else "ultralytics",
-            },
-            "task_type": task_type or "detection",
-            "model": model_version,
-            "dataset": dataset_block,
-            "hyperparameters": {
-                "epochs": epochs,
-                "batch_size": batch,
-                "image_size": img_size,
-            },
+    training_info = {
+        "framework": "ultralytics" if training_provider == "ultralytics" else "external",
+        "provider": {
+            "type": "builtin" if training_provider == "ultralytics" else "external",
+            "id": external_provider_id if training_provider != "ultralytics" else "ultralytics",
         },
+        "task_type": task_type or "detection",
+        "model": model_version,
+        "dataset": dataset_block,
+        "hyperparameters": {
+            "epochs": epochs,
+            "batch_size": batch,
+            "image_size": img_size,
+        },
+    }
+    if ultralytics_train_summary:
+        training_info["ultralytics_train"] = ultralytics_train_summary
+
+    best_path = preferred_run_model_path(model_dir, ".pt")
+    best_model = os.path.basename(best_path) if os.path.exists(best_path) else None
+    metadata = {
+        "training_info": training_info,
         "timestamps": {
             "training": {
                 "start": training_start_time.isoformat() if training_start_time else None,
@@ -262,14 +268,9 @@ def save_training_metadata(
         },
         "paths": {
             "model_directory": ".",
-            "best_model": os.path.basename(preferred_run_model_path(model_dir, ".pt"))
-            if os.path.exists(preferred_run_model_path(model_dir, ".pt"))
-            else None,
+            "best_model": best_model,
         },
     }
-
-    if ultralytics_train_summary:
-        metadata["training_info"]["ultralytics_train"] = ultralytics_train_summary
 
     if workspace_root is not None:
         metadata["workspace"] = {
@@ -292,7 +293,7 @@ def save_training_metadata(
         metadata["recommendations"] = {"confidence": rec_summary}
     test_manifest = sync_test_artifacts_manifest_cb(
         model_dir,
-        target_by_format={"pt": metadata["paths"].get("best_model")},
+        target_by_format={"pt": best_model},
         backend_by_format={"pt": "ultralytics"},
     )
     formats_payload = test_manifest.get("formats")

@@ -226,7 +226,7 @@ def recompute_run_test_metrics(
     val_half: bool = True,
     gpu_only: bool = False,
     preferred_run_model_path_cb: Callable[[str, str], str],
-    materialize_preferred_run_model_cb: Callable[..., str | None],
+    materialize_preferred_run_model_cb: Callable[..., str | os.PathLike[str] | None],
     clear_gpu_memory_cb: Callable[[], None],
     resolve_run_val_profile_cb: Callable[..., tuple[int, int, bool]],
     ultralytics_sidecar_dir_cb: Callable[..., str],
@@ -238,7 +238,7 @@ def recompute_run_test_metrics(
     if not os.path.isfile(best_pt):
         materialized = materialize_preferred_run_model_cb(run_dir, ext=".pt", move=True, normalize_metadata=True)
         if materialized is not None:
-            best_pt = str(materialized)
+            best_pt = os.fspath(materialized)
     if not os.path.isfile(best_pt):
         raise FileNotFoundError(f"run model not found: {best_pt}")
     model = YOLO(best_pt)

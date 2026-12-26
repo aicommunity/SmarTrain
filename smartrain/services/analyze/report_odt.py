@@ -562,9 +562,9 @@ def _postprocess_odt_layout(odt_path: str) -> bool:
                     for ridx, row in enumerate(header_rows):
                         for cell in row.findall("table:table-cell", ns):
                             cell.set(f"{{{ns['table']}}}style-name", "SmarTrainTableHeaderCell")
-                            p = cell.find("text:p", ns)
-                            if p is not None:
-                                p.set(f"{{{ns['text']}}}style-name", table_header_text_style)
+                            cell_paragraph = cell.find("text:p", ns)
+                            if cell_paragraph is not None:
+                                cell_paragraph.set(f"{{{ns['text']}}}style-name", table_header_text_style)
                     for ridx, row in enumerate(body_rows):
                         is_header = fallback_header and ridx == 0
                         for cell in row.findall("table:table-cell", ns):
@@ -572,9 +572,9 @@ def _postprocess_odt_layout(odt_path: str) -> bool:
                                 f"{{{ns['table']}}}style-name",
                                 "SmarTrainTableHeaderCell" if is_header else "SmarTrainTableBodyCell",
                             )
-                            p = cell.find("text:p", ns)
-                            if p is not None:
-                                p.set(
+                            cell_paragraph = cell.find("text:p", ns)
+                            if cell_paragraph is not None:
+                                cell_paragraph.set(
                                     f"{{{ns['text']}}}style-name",
                                     table_header_text_style if is_header else table_text_style_name,
                                 )

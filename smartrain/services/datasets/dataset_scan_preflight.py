@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import sys
-from contextlib import contextmanager
-from typing import Iterator
+from contextlib import contextmanager, redirect_stdout
+from typing import Iterator, TextIO
 
 from smartrain.core.runtime.workspace_coordination import (
     AUTO_SCAN_LOCK_TIMEOUT_SEC,
@@ -58,42 +58,39 @@ def should_run_auto_scan(argv: list[str], *, auto_scan_disabled: bool = False) -
     return try_resolve_workspace_from_argv(argv) is not None
 
 
+class _ErrorOnlyStdout:
+    __slots__ = ("_inner", "had_error")
+
+    def __init__(self, inner: TextIO) -> None:
+        self._inner = inner
+        self.had_error = False
+
+    def write(self, s: str) -> int:
+        if "[ERROR]" in s:
+            self.had_error = True
+            return self._inner.write(s)
+        return len(s)
+
+    def flush(self) -> None:
+        flush = getattr(self._inner, "flush", None)
+        if callable(flush):
+            flush()
+
+    def isatty(self) -> bool:
+        isatty = getattr(self._inner, "isatty", None)
+        return bool(isatty()) if callable(isatty) else False
+
+    def reconfigure(self, **kwargs: object) -> None:
+        reconfigure = getattr(self._inner, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(**kwargs)
+
+
 @contextmanager
-def _suppress_scan_stdout() -> Iterator[object]:
-    class _ErrorOnlyStdout:
-        __slots__ = ("_inner", "had_error")
-
-        def __init__(self, inner: object) -> None:
-            self._inner = inner
-            self.had_error = False
-
-        def write(self, s: str) -> int:
-            if "[ERROR]" in s:
-                self.had_error = True
-                return self._inner.write(s)  # type: ignore[union-attr]
-            return len(s)
-
-        def flush(self) -> None:
-            flush = getattr(self._inner, "flush", None)
-            if callable(flush):
-                flush()
-
-        def isatty(self) -> bool:
-            isatty = getattr(self._inner, "isatty", None)
-            return bool(isatty()) if callable(isatty) else False
-
-        def reconfigure(self, **kwargs: object) -> None:
-            reconfigure = getattr(self._inner, "reconfigure", None)
-            if callable(reconfigure):
-                reconfigure(**kwargs)
-
+def _suppress_scan_stdout() -> Iterator[_ErrorOnlyStdout]:
     wrapper = _ErrorOnlyStdout(sys.stdout)
-    old_stdout = sys.stdout
-    sys.stdout = wrapper  # type: ignore[assignment]
-    try:
+    with redirect_stdout(wrapper):
         yield wrapper
-    finally:
-        sys.stdout = old_stdout
 
 
 def run_quiet_workspace_scan(*, workspace_root: str, session: WorkspaceSession | None = None) -> bool:

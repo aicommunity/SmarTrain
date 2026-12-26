@@ -94,6 +94,8 @@ def _predict(parameters: dict) -> dict:
         for result in model.predict(source=str(images), conf=float(group["conf"]),
                                     imgsz=64, device=parameters["device"], batch=1, iou=0.7, max_det=300,
                                     agnostic_nms=False, half=False, save=False, verbose=False):
+            if isinstance(result, torch.Tensor):
+                raise ValueError(f"{label}: ожидались результаты детекции с путями к изображениям")
             counts: dict[str, int] = {}
             for value in result.boxes.cls.tolist() if result.boxes is not None else []:
                 key = str(int(value))

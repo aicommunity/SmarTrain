@@ -31,7 +31,7 @@ def _pred_to_dict(pred: _Pred) -> dict[str, Any]:
 
 
 def _run(request: dict[str, Any]) -> dict[str, Any]:
-    import onnxruntime as ort  # type: ignore
+    import onnxruntime as ort
 
     weights_path = str(request["weights_path"])
     dataset_yaml_path = str(request["dataset_yaml_path"])

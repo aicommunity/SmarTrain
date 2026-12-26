@@ -174,7 +174,7 @@ def _normalize_external_batch_result(raw_result: Any) -> tuple[int, list[dict[st
     if isinstance(raw_result, dict):
         rc_raw = raw_result.get("return_code", raw_result.get("rc", raw_result.get("code", 0)))
         try:
-            rc = int(rc_raw)
+            rc = int(rc_raw) if rc_raw is not None else 1
         except Exception:
             rc = 1
         images_raw = raw_result.get("images")
@@ -462,20 +462,22 @@ def run_inference_job(args: argparse.Namespace, layout: WorkspaceLayout) -> tupl
     if class_filter_outcome is not None:
         return class_filter_outcome
     if args.img_size is None and isinstance(model_path, Path) and model_source != "external-model":
-        apply_inference_imgsz_from_model(model_path, args)
+        img_size, _ = apply_inference_imgsz_from_model(model_path, args)
     elif args.img_size is None:
         from smartrain.core.workflow_adapters.inference_runtime_api import (
             DEFAULT_INFERENCE_IMGSZ,
             FALLBACK_IMGSZ_SOURCE,
         )
 
-        args.img_size = DEFAULT_INFERENCE_IMGSZ
+        img_size = DEFAULT_INFERENCE_IMGSZ
+        args.img_size = img_size
         args.img_size_source = FALLBACK_IMGSZ_SOURCE
         print(
             f"[WARN] Model input size not found. Using fallback {DEFAULT_INFERENCE_IMGSZ}. "
             "Set --img-size to override."
         )
     else:
+        img_size = int(args.img_size)
         args.img_size_source = "cli"
 
     if isinstance(model_path, Path):
@@ -524,7 +526,7 @@ def run_inference_job(args: argparse.Namespace, layout: WorkspaceLayout) -> tupl
             model_path=str(model_path),
             source_path=source_for_external,
             conf=float(args.conf),
-            imgsz=int(args.img_size),
+            imgsz=img_size,
             device=str(args.device) if args.device else None,
             task_type=task_type,
         )
@@ -532,10 +534,7 @@ def run_inference_job(args: argparse.Namespace, layout: WorkspaceLayout) -> tupl
         ext_result_diagnostics = raw_result.get("diagnostics") if isinstance(raw_result, dict) else None
         ext_image_rows = _normalize_external_image_rows(task_type, ext_images)
         detections_total = sum(len(x.get("detections", [])) for x in ext_image_rows)
-        task_outputs_total = sum(
-            _task_outputs_count(task_type, x.get("task_outputs") if isinstance(x.get("task_outputs"), dict) else {})
-            for x in ext_image_rows
-        )
+        task_outputs_total = sum(_task_outputs_count(task_type, x["task_outputs"]) for x in ext_image_rows)
         capability_gap_images = sum(1 for x in ext_image_rows if bool(x.get("capability_gap")))
         capability_gap_reasons = sorted(
             {str(x.get("capability_gap_reason")) for x in ext_image_rows if x.get("capability_gap_reason")}
@@ -563,7 +562,7 @@ def run_inference_job(args: argparse.Namespace, layout: WorkspaceLayout) -> tupl
             },
             "parameters": {
                 "conf": args.conf,
-                "img_size": int(args.img_size),
+                "img_size": img_size,
                 "img_size_source": str(getattr(args, "img_size_source", "") or ""),
                 "device": args.device,
                 "batch_size": int(max(1, int(getattr(args, "batch_size", 8) or 8))),
@@ -754,7 +753,7 @@ def run_inference_job(args: argparse.Namespace, layout: WorkspaceLayout) -> tupl
                     pred_results = predict_many(
                         sources,
                         conf=float(args.conf),
-                        imgsz=int(args.img_size),
+                        imgsz=img_size,
                         device=str(args.device),
                         half=bool(args.half),
                         task_type=task_type,
@@ -764,7 +763,7 @@ def run_inference_job(args: argparse.Namespace, layout: WorkspaceLayout) -> tupl
                         backend.predict(
                             src,
                             conf=float(args.conf),
-                            imgsz=int(args.img_size),
+                            imgsz=img_size,
                             device=str(args.device),
                             half=bool(args.half),
                             task_type=task_type,

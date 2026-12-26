@@ -409,12 +409,12 @@ def format_plan_report(plan: DatasetRenamePlan) -> str:
         rel_dst = _rel_workspace(op.dst, Path(plan.layout.root))
         lines.append(f"  rename ({op.label}): {rel_src} -> {rel_dst}")
     seen: set[Path] = set()
-    for op in plan.file_updates:
-        if op.path in seen:
+    for update in plan.file_updates:
+        if update.path in seen:
             continue
-        seen.add(op.path)
-        rel = _rel_workspace(op.path, Path(plan.layout.root))
-        lines.append(f"  update ({op.label}): {rel}")
+        seen.add(update.path)
+        rel = _rel_workspace(update.path, Path(plan.layout.root))
+        lines.append(f"  update ({update.label}): {rel}")
     return "\n".join(lines)
 
 
@@ -458,12 +458,12 @@ def apply_dataset_rename(plan: DatasetRenamePlan, *, dry_run: bool = False) -> D
 
     updated_files: list[Path] = []
     seen: set[Path] = set()
-    for op in plan.file_updates:
-        target = _map_path_after_renames(op.path, plan.dir_renames)
+    for update in plan.file_updates:
+        target = _map_path_after_renames(update.path, plan.dir_renames)
         if target in seen:
             continue
         seen.add(target)
-        if op.label == "datasets_info.json":
+        if update.label == "datasets_info.json":
             continue
         _apply_file_update(target, plan.old_name, plan.new_name)
         updated_files.append(target)

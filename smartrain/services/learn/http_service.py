@@ -337,10 +337,11 @@ class LearningService:
             view["verified_result_id"] = verification.get("result_id") if verification.get("attempt_id") == attempt_id else None
         return view
 
-    def handler(self):
+    def handler(self) -> type[BaseHTTPRequestHandler]:
         service = self
 
         class Handler(BaseHTTPRequestHandler):
+            server: LearnHTTPServer
             server_version = "SmarTrainLearning/1"
             sys_version = ""
 

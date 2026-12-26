@@ -107,13 +107,13 @@ def execution_profile(
 
 def configure_cpu_threads(default: int | None = None) -> None:
     """Keep local CPU labs usable on shared machines, including YOLO's select_device reset."""
-    setting = os.environ.get("SMART_TRAIN_LEARN_CPU_THREADS")
-    if not setting and default is None:
+    setting = os.environ.get("SMART_TRAIN_LEARN_CPU_THREADS") or default
+    if setting is None:
         return
     import torch
     from ultralytics.utils import torch_utils
 
-    n = int(setting) if setting else int(default or 0)
+    n = int(setting)
     if not 1 <= n <= max(os.cpu_count() or 1, 1):
         raise ValueError("SMART_TRAIN_LEARN_CPU_THREADS должен быть от 1 до числа доступных процессоров.")
     torch_utils.NUM_THREADS = n

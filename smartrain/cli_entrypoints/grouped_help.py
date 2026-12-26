@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import shutil
-from typing import Any
+from typing import Any, Protocol
 
-import click
 from typer.core import TyperGroup
 
 from smartrain.cli_entrypoints.help_registry import (
@@ -15,6 +14,19 @@ from smartrain.cli_entrypoints.help_registry import (
 )
 
 
+class _HelpWriter(Protocol):
+    def write(self, text: str, /) -> None: ...
+
+    def write_paragraph(self) -> None: ...
+
+    def getvalue(self) -> str: ...
+
+
+class _HelpContext(Protocol):
+    @property
+    def formatter_class(self) -> type[_HelpWriter]: ...
+
+
 def _terminal_help_width(fallback: int = 120) -> int:
     return max(shutil.get_terminal_size(fallback=(fallback, 24)).columns, 80)
 
@@ -22,11 +34,15 @@ def _terminal_help_width(fallback: int = 120) -> int:
 class WideHelpTyperGroup(TyperGroup):
     """Typer group that uses the full terminal width for help output."""
 
-    def make_formatter(self) -> click.HelpFormatter:
+    def make_formatter(self) -> _HelpWriter:
         width = _terminal_help_width()
-        return click.HelpFormatter(width=width, max_width=width)
+        return self.context_class.formatter_class(width=width, max_width=width)
 
-    def format_options(self, ctx: click.Context, formatter: click.HelpFormatter) -> None:
+    def format_options(self, ctx: _HelpContext, formatter: _HelpWriter) -> None:
+        # Older Typer uses Click, newer Typer supplies its own context and formatter.
+        context_class = TyperGroup.context_class
+        if not isinstance(ctx, context_class) or not isinstance(formatter, context_class.formatter_class):
+            raise TypeError("Expected the context and formatter used by this Typer group")
         opts: list[tuple[str, str]] = []
         for param in self.get_params(ctx):
             if param.param_type_name != "option":
@@ -50,17 +66,15 @@ class GroupedTyperGroup(WideHelpTyperGroup):
 
     def _write_command_line(
         self,
-        formatter: click.HelpFormatter,
+        formatter: _HelpWriter,
         name: str,
         summary: str,
         name_width: int,
     ) -> None:
         formatter.write(f"  {name.ljust(name_width)}  {summary}\n")
 
-    def format_commands(self, ctx: click.Context, formatter: click.HelpFormatter) -> None:
-        commands: dict[str, click.Command] = {
-            name: cmd for name, cmd in self.commands.items() if not cmd.hidden
-        }
+    def format_commands(self, ctx: _HelpContext, formatter: _HelpWriter) -> None:
+        commands = {name: cmd for name, cmd in self.commands.items() if not cmd.hidden}
         if not commands:
             return
 
@@ -95,7 +109,7 @@ class GroupedTyperGroup(WideHelpTyperGroup):
             for name, summary in rows:
                 self._write_command_line(formatter, name, summary, name_width)
 
-    def format_epilog(self, ctx: click.Context, formatter: click.HelpFormatter) -> None:
+    def format_epilog(self, ctx: _HelpContext, formatter: _HelpWriter) -> None:
         epilog = self.epilog or HELP_EPILOG
         if epilog:
             formatter.write_paragraph()

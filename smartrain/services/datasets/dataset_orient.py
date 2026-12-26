@@ -225,7 +225,7 @@ def _rot_img_k(img: np.ndarray, k: int) -> np.ndarray:
 
 def _orb() -> cv2.ORB:
     # nfeatures improved: scenes with mesh/noise may produce few key points at defaults
-    return cv2.ORB_create(nfeatures=1200, fastThreshold=7)
+    return cv2.ORB.create(nfeatures=1200, fastThreshold=7)
 
 
 def _compute_grad_vec(gray: np.ndarray) -> tuple[float, float]:
@@ -240,10 +240,10 @@ def _compute_grad_vec(gray: np.ndarray) -> tuple[float, float]:
 
 def _template_vec(gray: np.ndarray, *, size: int = 64) -> np.ndarray:
     small = cv2.resize(gray, (size, size), interpolation=cv2.INTER_AREA).astype(np.float32)
-    v = small.reshape(-1)
-    v = v - float(np.mean(v))
-    n = float(np.linalg.norm(v) + 1e-9)
-    return v / n
+    flat = small.reshape(-1)
+    centered = flat - float(np.mean(flat))
+    n = float(np.linalg.norm(centered) + 1e-9)
+    return centered / n
 
 
 def _load_references(paths: list[str]) -> list[_RefSig]:
@@ -539,8 +539,8 @@ def _calibrate_rotnet_offset(
         return 0
     # mode by counts
     counts = {0: 0, 1: 0, 2: 0, 3: 0}
-    for p in preds:
-        counts[int(p) % 4] += 1
+    for prediction in preds:
+        counts[int(prediction) % 4] += 1
     offset = max(counts.items(), key=lambda kv: kv[1])[0]
     print(f"[INFO] RotNet: offset={offset} (raw_k mode), counts={counts}")
     return int(offset)

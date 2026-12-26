@@ -14,7 +14,7 @@ from smartrain.cli_entrypoints.support.cli_prompts import (
 from smartrain.cli_entrypoints.support.cli_replay import build_non_interactive_command, print_replay_command
 from smartrain.core.runtime.interactive_contract import is_interactive_allowed
 from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout, resolve_workspace_root
-from smartrain.services.models.release_model_rename_service import discover_release_models
+from smartrain.services.models.release_model_rename_service import ReleaseModelEntry, discover_release_models
 from smartrain.services.models.release_models_manifest import (
     entry_key_for_pt,
     format_release_entry_label,
@@ -48,9 +48,7 @@ def build_model_comment_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _resolve_release_ref(layout: WorkspaceLayout, ref: str, entries: list) -> object:
-    from smartrain.services.models.release_model_rename_service import ReleaseModelEntry
-
+def _resolve_release_ref(layout: WorkspaceLayout, ref: str, entries: list[ReleaseModelEntry]) -> ReleaseModelEntry:
     s = (ref or "").strip()
     if not s:
         raise ValueError("release reference is empty")
@@ -70,7 +68,7 @@ def _resolve_release_ref(layout: WorkspaceLayout, ref: str, entries: list) -> ob
     raise ValueError(f"release model not found: {p}")
 
 
-def _pick_release_interactive(entries: list) -> object:
+def _pick_release_interactive(entries: list[ReleaseModelEntry]) -> ReleaseModelEntry:
     if not entries:
         raise RuntimeError("no released models found in workspace models catalog")
     printable = [

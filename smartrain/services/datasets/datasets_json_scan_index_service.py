@@ -102,8 +102,8 @@ def _extract_zip_for_scan(zip_path: str, temp_root: str) -> str:
     os.makedirs(out_dir, exist_ok=True)
     with zipfile.ZipFile(zip_path, "r") as zf:
         zf.extractall(out_dir)
-    with open(marker, "w", encoding="utf-8") as f:
-        f.write("ok")
+    with open(marker, "w", encoding="utf-8") as marker_file:
+        marker_file.write("ok")
     return out_dir
 
 

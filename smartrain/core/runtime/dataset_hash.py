@@ -39,7 +39,7 @@ def calculate_dataset_hash(dataset_path: str) -> str:
         hasher.update(item[0].encode("utf-8"))
         hasher.update(b":")
         hasher.update(item[1].encode("utf-8"))
-        if item[0] == "file":
+        if len(item) == 3:
             hasher.update(b":")
             hasher.update(str(item[2]).encode("utf-8"))
         hasher.update(b"\n")

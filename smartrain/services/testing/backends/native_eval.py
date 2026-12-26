@@ -8,7 +8,7 @@ import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, overload
 
 import matplotlib
 
@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 import torch
 import yaml
+from numpy.typing import NDArray
 from PIL import Image
 from ultralytics.utils import nms as ultralytics_nms
 from ultralytics.utils.metrics import ap_per_class
@@ -87,8 +88,8 @@ class PerfCollector:
             "p50": float(np.percentile(arr, 50)),
             "p90": float(np.percentile(arr, 90)),
             "p95": float(np.percentile(arr, 95)),
-            "min": float(arr.min()),
-            "max": float(arr.max()),
+            "min": float(np.min(arr)),
+            "max": float(np.max(arr)),
             "std": float(arr.std()),
         }
 
@@ -580,6 +581,7 @@ def _build_pr_payload(
         if not class_gts:
             continue
         tp, fp, total_gt = _match_class_predictions(class_preds, class_gts, iou_thr)
+        recall: NDArray[np.float32 | np.float64]
         if tp.size == 0:
             recall = np.asarray([0.0], dtype=np.float32)
             precision = np.asarray([0.0], dtype=np.float32)
@@ -608,19 +610,37 @@ def _build_pr_payload(
     return pr_df, pr_per_class_df, ap_by_class, curves
 
 
+_MatchStats = tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]
+_DiagnosticStats = tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[dict[str, Any]]]
+
+
+@overload
+def _build_ultralytics_style_stats(
+    preds: list[_Pred],
+    gt_rows: list[_Gt],
+    iouv: np.ndarray,
+    deep_diagnostics: Literal[False] = False,
+    image_paths: list[str] | None = None,
+) -> _MatchStats: ...
+
+
+@overload
+def _build_ultralytics_style_stats(
+    preds: list[_Pred],
+    gt_rows: list[_Gt],
+    iouv: np.ndarray,
+    deep_diagnostics: Literal[True],
+    image_paths: list[str] | None = None,
+) -> _DiagnosticStats: ...
+
+
 def _build_ultralytics_style_stats(
     preds: list[_Pred],
     gt_rows: list[_Gt],
     iouv: np.ndarray,
     deep_diagnostics: bool = False,
     image_paths: list[str] | None = None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | tuple[
-    np.ndarray,
-    np.ndarray,
-    np.ndarray,
-    np.ndarray,
-    list[dict[str, Any]],
-]:
+) -> _MatchStats | _DiagnosticStats:
     by_image_gt: dict[str, list[_Gt]] = {}
     by_image_pred: dict[str, list[_Pred]] = {}
     for gt in gt_rows:

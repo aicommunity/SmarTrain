@@ -6,6 +6,7 @@ import importlib
 import os
 import shutil
 import sys
+from argparse import ArgumentParser
 from contextlib import contextmanager
 from typing import Callable
 
@@ -174,7 +175,7 @@ def _forward_argparse_command(
     ctx: typer.Context,
     *,
     module: str,
-    build_parser: Callable[[], object] | None = None,
+    build_parser: Callable[[], ArgumentParser] | None = None,
     prog: str | None = None,
     prepend_args: list[str] | None = None,
     empty_args_mode: str = "help",
@@ -193,15 +194,15 @@ def _forward_argparse_command(
     else:
         interactive_allowed = stdin_is_tty()
 
-    def _enhance_parser_help(parser_obj: object) -> None:
+    def _enhance_parser_help(parser_obj: ArgumentParser) -> None:
         if prog is None:
             return
         examples = ARGPARSE_HELP_EXAMPLES.get(prog)
         if not examples:
             return
         if hasattr(parser_obj, "epilog"):
-            existing = getattr(parser_obj, "epilog", None)
-            setattr(parser_obj, "epilog", f"{existing}\n\n{examples}" if existing else examples)
+            existing = parser_obj.epilog
+            parser_obj.epilog = f"{existing}\n\n{examples}" if existing else examples
 
     if not filtered:
         if empty_args_mode == "invoke":

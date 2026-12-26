@@ -95,7 +95,7 @@ def _peek_tar_structure(archive_path: Path) -> str | None:
         from smartrain.core.runtime.workspace_paths import archive_kind
 
         kind = archive_kind(archive_path)
-        mode = "r:gz" if kind in ("tar.gz", "tgz") else "r:"
+        mode: Literal["r:gz", "r:"] = "r:gz" if kind in ("tar.gz", "tgz") else "r:"
         with tarfile.open(archive_path, mode) as tf:
             members = [m.name for m in tf.getmembers() if m.isfile()]
             member_set = set(members)

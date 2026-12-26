@@ -322,7 +322,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"[ERROR] {e}", file=sys.stderr)
         raise SystemExit(1)
     layout = WorkspaceLayout(workspace_root)
-    atexit.register(lambda wr=workspace_root: best_effort_prune_workspace_runs_detect(wr))
+    atexit.register(best_effort_prune_workspace_runs_detect, workspace_root)
     os.makedirs(os.path.join(layout.root, "inference"), exist_ok=True)
     interactive_allowed = request.interactive_allowed
     interactive_used = False

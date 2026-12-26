@@ -295,8 +295,8 @@ def _fingerprint_hashes_by_class(
     for img_path in sorted(by_image.keys()):
         group = by_image[img_path]
         try:
-            with Image.open(img_path) as im:
-                im = im.convert("RGB")
+            with Image.open(img_path) as source_image:
+                im = source_image.convert("RGB")
                 for cid, idx, inst in group:
                     try:
                         h = _raw_crop_phash(

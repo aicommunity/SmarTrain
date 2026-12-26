@@ -186,7 +186,7 @@ def cmd_run(args):
 
 
 def build_queue_cli_arg_parser() -> argparse.ArgumentParser:
-    common = argparse.ArgumentParser(add_help=False)
+    common = CliArgumentParser(add_help=False)
     common.add_argument(
         "--workspace",
         type=str,

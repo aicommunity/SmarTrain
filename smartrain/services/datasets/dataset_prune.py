@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -44,7 +45,7 @@ class _ImageItem:
     label_path: str
 
 
-def build_prune_empty_arg_parser() -> argparse.ArgumentParser:
+def build_prune_empty_arg_parser() -> CliArgumentParser:
     p = CliArgumentParser(description="Prune empty image/label pairs into a new dataset")
     p.add_argument("--workspace", type=str, default=None, help=f"Workspace root (aka {WORKSPACE_ENV_VAR})")
     p.add_argument("--dataset", type=str, default=None, help="Source dataset key from datasets_info.json")
@@ -53,7 +54,7 @@ def build_prune_empty_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
-def build_prune_classes_arg_parser() -> argparse.ArgumentParser:
+def build_prune_classes_arg_parser() -> CliArgumentParser:
     p = CliArgumentParser(description="Remove unused classes from dataset metadata and remap label ids")
     p.add_argument("--workspace", type=str, default=None, help=f"Workspace root (aka {WORKSPACE_ENV_VAR})")
     p.add_argument("--dataset", type=str, default=None, help="Source dataset key from datasets_info.json")
@@ -62,7 +63,7 @@ def build_prune_classes_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
-def build_prune_dedup_arg_parser() -> argparse.ArgumentParser:
+def build_prune_dedup_arg_parser() -> CliArgumentParser:
     p = CliArgumentParser(description="Prune duplicated images by content into a new dataset")
     p.add_argument("--workspace", type=str, default=None, help=f"Workspace root (aka {WORKSPACE_ENV_VAR})")
     p.add_argument("--dataset", type=str, default=None, help="Source dataset key from datasets_info.json")
@@ -72,7 +73,7 @@ def build_prune_dedup_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
-def build_prune_size_arg_parser() -> argparse.ArgumentParser:
+def build_prune_size_arg_parser() -> CliArgumentParser:
     p = CliArgumentParser(description="Prune labels smaller than NxM pixels into a new dataset")
     p.add_argument("--workspace", type=str, default=None, help=f"Workspace root (aka {WORKSPACE_ENV_VAR})")
     p.add_argument("--dataset", type=str, default=None, help="Source dataset key from datasets_info.json")
@@ -91,7 +92,7 @@ def build_prune_size_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
-def build_prune_arg_parser() -> argparse.ArgumentParser:
+def build_prune_arg_parser() -> CliArgumentParser:
     p = CliArgumentParser(description="Dataset pruning utilities: remove empty pairs or duplicates")
     sub = p.add_subparsers(dest="mode")
     sub.required = False
@@ -233,10 +234,10 @@ def _is_balanced_source(dataset_root: str) -> bool:
         p = Path(dataset_root) / split / "images"
         if not p.is_dir():
             continue
-        for f in p.iterdir():
-            if f.is_file() and f.suffix.lower() in IMAGE_EXTS:
+        for image in p.iterdir():
+            if image.is_file() and image.suffix.lower() in IMAGE_EXTS:
                 stems_total += 1
-                if pat.search(f.stem):
+                if pat.search(image.stem):
                     stems_bal += 1
     return stems_total > 0 and (stems_bal / float(stems_total)) >= 0.6
 
@@ -558,6 +559,7 @@ def main(argv=None) -> None:
             print(f"[ERROR] {exc}")
             return
 
+    stats: Mapping[str, int | list[str]]
     if mode == "classes":
         _copy_full_dataset(src_root, out_dir)
         strip_stats = strip_unused_classes(
@@ -621,7 +623,7 @@ def main(argv=None) -> None:
         workspace_root=layout.root,
         transformations=[{"mode": mode}],
         stats_before={"copied_images": copied} if mode != "classes" else {"classes_before": stats.get("classes_before", 0)},
-        stats_after=stats | {"output_hash": out_hash},
+        stats_after={**stats, "output_hash": out_hash},
         random_seed=None,
     )
     print(f"[OK] Dataset created: {out_dir}")

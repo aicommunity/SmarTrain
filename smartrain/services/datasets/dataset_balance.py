@@ -549,7 +549,7 @@ def _head_bbox_undersample_items(
     max_remove_frac: float = 1.0,
 ) -> tuple[list[tuple[str, str, str, list[str]]], dict[str, object], list[set[int]]]:
     """Generalized bbox head-trimming with conservative guards for eval/train subsets."""
-    empty_skips = [set() for _ in items]
+    empty_skips: list[set[int]] = [set() for _ in items]
     counts: Counter[str] = Counter()
     for _s, _img, _lbl, cls_names in items:
         for c in cls_names:
@@ -1017,14 +1017,10 @@ def main(argv=None):
             dst_img = os.path.join(root_dir, split, "images", f"{stem}{ext}")
             dst_lbl = os.path.join(root_dir, split, "labels", f"{stem}.txt")
             shutil.copy2(img, dst_img)
-            use_skip = (
-                label_skips is not None
-                and item_idx < len(label_skips)
-                and len(label_skips[item_idx]) > 0
-            )
-            if use_skip:
+            skipped = label_skips[item_idx] if label_skips is not None and item_idx < len(label_skips) else None
+            if skipped:
                 lines = _read_label_text_lines(lbl)
-                kept = "".join(lines[j] for j in range(len(lines)) if j not in label_skips[item_idx])
+                kept = "".join(line for j, line in enumerate(lines) if j not in skipped)
                 Path(dst_lbl).write_text(kept, encoding="utf-8")
             elif os.path.isfile(lbl):
                 shutil.copy2(lbl, dst_lbl)

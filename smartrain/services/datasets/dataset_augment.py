@@ -315,9 +315,8 @@ def _classify_side(roi: tuple[int, int, int, int], box: tuple[int, int, int, int
         "top": abs(by1 - ry1),
         "bottom": abs(ry2 - by2),
     }
-    first = min(d, key=d.get)
-    first_v = d[first]
     sorted_vals = sorted(d.items(), key=lambda it: it[1])
+    first, first_v = sorted_vals[0]
     second, second_v = sorted_vals[1]
     if second_v - first_v <= tol:
         pair = sorted([first, second])
@@ -365,9 +364,7 @@ def _detect_roi_box(image_path: str, args) -> tuple[int, int, int, int] | None:
         name="augment-roi",
         exist_ok=True,
     )
-    if not results:
-        return None
-    boxes = getattr(results[0], "boxes", None)
+    boxes = getattr(next(iter(results), None), "boxes", None)
     if boxes is None or len(boxes) == 0:
         return None
     xyxy = boxes.xyxy.cpu().numpy()
@@ -409,12 +406,7 @@ def _apply_geom_aug(
     image = np.array(Image.open(image_path).convert("RGB"))
     raw_labels = read_augment_label_file(label_path)
     # Locally disable/enable individual blocks without mutating the main args.
-    class _LocalArgs:
-        pass
-
-    local = _LocalArgs()
-    for k, v in vars(args).items():
-        setattr(local, k, v)
+    local = argparse.Namespace(**vars(args))
     if enable_flip is not None:
         local.enable_flip = bool(enable_flip)
     if enable_photometric is not None:
@@ -630,11 +622,11 @@ def _apply_copy_paste(
             edge_mode = d["side"].startswith("edge:")
             if not edge_mode:
                 angle = rng.uniform(-float(args.copy_paste_rotation), float(args.copy_paste_rotation))
-                patch = patch.rotate(angle, resample=Image.BICUBIC, expand=True)
+                patch = patch.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
                 s = rng.uniform(float(args.copy_paste_scale_min), float(args.copy_paste_scale_max))
                 nw = max(2, int(round(patch.size[0] * s)))
                 nh = max(2, int(round(patch.size[1] * s)))
-                patch = patch.resize((nw, nh), Image.BICUBIC)
+                patch = patch.resize((nw, nh), Image.Resampling.BICUBIC)
             pw, ph = patch.size
             if pw >= w or ph >= h:
                 continue

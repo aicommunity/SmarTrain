@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Callable
 
 from smartrain.core.runtime.run_artifacts import materialize_preferred_run_model, preferred_run_model_path
-from smartrain.core.runtime.workspace_paths import WorkspaceLayout
+from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout
+from smartrain.external_providers.base import ExternalProviderSpec
 from smartrain.services.inference_runtime_helpers import resolve_model_from_name
 
 
@@ -28,7 +30,7 @@ def run_train_cli_pipeline(
     request: Any,
     parse_args_cb: Callable[[list[str]], Any],
     apply_external_provider_defaults_cb: Callable[[Any], None],
-    list_provider_specs_cb: Callable[[], list[Any]],
+    list_provider_specs_cb: Callable[[], Sequence[ExternalProviderSpec]],
     parse_external_model_ref_cb: Callable[[Any], Any],
     validate_external_model_ref_cb: Callable[..., Any],
     build_train_arg_parser_cb: Callable[[], Any],
@@ -40,7 +42,7 @@ def run_train_cli_pipeline(
     merge_cli_into_ultralytics_cfg_cb: Callable[..., None],
     apply_cli_smartrain_overrides_cb: Callable[[dict[str, Any], Any], None],
     resolve_device_request_cb: Callable[[Any], str | None],
-    resolve_cli_paths_with_profile_cb: Callable[[Any, dict[str, Any]], tuple[str, str, str]],
+    resolve_cli_paths_with_profile_cb: Callable[[Any, dict[str, Any]], tuple[str | None, str, str]],
     normalize_model_spec_cb: Callable[..., str],
     ensure_device_available_or_raise_cb: Callable[[str | None], None],
     device_display_name_cb: Callable[[str | None], str],
@@ -135,14 +137,15 @@ def run_train_cli_pipeline(
         raw = str(args.pretrained_weights).strip()
         p = Path(raw).expanduser()
         if not p.is_absolute():
-            p = (Path(workspace_root) / p).resolve()
+            base = Path(workspace_root) if workspace_root is not None else Path.cwd()
+            p = (base / p).resolve()
         pretrained_path = str(p)
     elif getattr(args, "pretrained_run", None):
-        layout = WorkspaceLayout(workspace_root)
         raw = str(args.pretrained_run).strip()
         run_dir = Path(raw).expanduser()
         if not run_dir.is_absolute():
-            run_dir = (Path(layout.runs) / raw).resolve()
+            runs_base = Path(WorkspaceLayout(workspace_root).runs) if workspace_root is not None else Path.cwd()
+            run_dir = (runs_base / run_dir).resolve()
         best_pt = Path(preferred_run_model_path(str(run_dir), ".pt"))
         if not best_pt.is_file():
             materialized = materialize_preferred_run_model(str(run_dir), ext=".pt", move=True, normalize_metadata=True)
@@ -150,6 +153,9 @@ def run_train_cli_pipeline(
                 best_pt = Path(materialized)
         pretrained_path = str(best_pt)
     elif getattr(args, "pretrained_model", None):
+        if workspace_root is None:
+            print(f"[ERROR] --pretrained-model requires --workspace or {WORKSPACE_ENV_VAR}.")
+            return 2
         layout = WorkspaceLayout(workspace_root)
         model_path, _ = resolve_model_from_name(layout, str(args.pretrained_model).strip())
         pretrained_path = str(model_path)

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from smartrain.core.runtime.path_portable import is_abs_like, to_posix
+from smartrain.run_model_contract.domain.types import BackendType, ModelFormat, TaskType
 
 
 def normalize_path(path: str, *, anchor: str | Path | None = None) -> str:
@@ -32,7 +33,7 @@ def normalize_path(path: str, *, anchor: str | Path | None = None) -> str:
     return str(Path(raw).expanduser().resolve())
 
 
-def normalize_task(task: str | None) -> str:
+def normalize_task(task: str | None) -> TaskType:
     value = str(task or "").strip().lower()
     if value in {"detect", "detection", ""}:
         return "detection"
@@ -43,8 +44,52 @@ def normalize_task(task: str | None) -> str:
     return "detection"
 
 
-def normalize_backend(backend: str | None) -> str:
-    value = str(backend or "").strip().lower()
-    if value:
-        return value
+def infer_task_from_model_name(model_name: str) -> TaskType | None:
+    name = str(model_name or "").strip().lower()
+    if "-cls" in name or "class" in name:
+        return "classification"
+    if "-seg" in name or "segment" in name:
+        return "segmentation"
+    return None
+
+
+def model_format_from_path(path: Path) -> ModelFormat:
+    match path.suffix.lower():
+        case ".pt":
+            return "pt"
+        case ".onnx":
+            return "onnx"
+        case ".engine":
+            return "engine"
+        case ".trt":
+            return "trt"
+        case _:
+            raise ValueError(f"Unsupported model format: {path.suffix!r}")
+
+
+def infer_backend_from_format(model_format: ModelFormat) -> BackendType:
+    if model_format == "onnx":
+        return "onnxruntime"
+    if model_format in {"engine", "trt"}:
+        return "tensorrt"
     return "ultralytics"
+
+
+def normalize_backend(backend: str | None) -> BackendType:
+    value = str(backend or "").strip().lower()
+    if not value or value == "ultralytics":
+        return "ultralytics"
+    if value == "onnxruntime":
+        return "onnxruntime"
+    if value == "tensorrt":
+        return "tensorrt"
+    return "external"
+
+
+def provider_provenance(backend: BackendType, *identifiers: object) -> dict[str, str]:
+    """Keep the original provider ID separate from the generic external backend."""
+    if backend == "external":
+        for value in identifiers:
+            if isinstance(value, str) and value.strip().lower() not in {"", "external"}:
+                return {"provider_id": value.strip()}
+    return {}

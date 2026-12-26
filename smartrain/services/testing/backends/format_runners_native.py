@@ -9,7 +9,6 @@ from smartrain.services.testing.backends.format_runners_support import (
     BackendRunResult,
     EvalProvenance,
     PerfCollector,
-    _Pred,
     datetime,
     format_test_dir_for_write,
     normalize_eval_params,
@@ -160,7 +159,7 @@ def run_native_format_backend(
                     perf_warmup_images=perf_warmup_images,
                 )
             else:
-                import onnxruntime as ort  # type: ignore
+                import onnxruntime as ort
 
                 available = list(ort.get_available_providers())
                 providers_local = [p for p in providers if p in available]
@@ -376,7 +375,7 @@ def run_native_format_backend(
             input_hw = _support._resolve_input_hw_from_native_artifact(weights_path, int(eval_params["imgsz"]))
             perf_collector = PerfCollector(warmup_images=perf_warmup_images) if collect_performance else None
             trt_runtime = _support._prepare_trt_runtime(weights_path)
-            preds: list[_Pred] = []
+            preds = []
             total_images = len(image_paths)
             print(f"[INFO] {format_name}: running native test on {total_images} images with {weights_path}")
             for image_path in tqdm(image_paths, desc=f"{format_name}:test", unit="img", file=sys.stdout):
@@ -423,7 +422,7 @@ def run_native_format_backend(
                 gt_source="ultralytics_verify_image_label",
                 nms_profile="ultralytics_nms_multilabel",
             )
-            split_status: dict[str, Any] = {"test": {"status": "ok", "error": None}, "val": {"status": "ok", "error": None}}
+            split_status = {"test": {"status": "ok", "error": None}, "val": {"status": "ok", "error": None}}
             native_debug: dict[str, Any] = {
                 "imgsz": input_hw[0],
                 "test_gt_count": len(gt_rows),
@@ -437,7 +436,7 @@ def run_native_format_backend(
                 native_debug["invalid_metrics_candidate"] = False
             try:
                 gt_rows_val, _bgv, image_paths_val = _support._collect_gt(dataset_yaml_path, "val")
-                preds_val: list[_Pred] = []
+                preds_val = []
                 print(f"[INFO] {format_name}: running native val on {len(image_paths_val)} images with {weights_path}")
                 for image_path in tqdm(image_paths_val, desc=f"{format_name}:val", unit="img", file=sys.stdout):
                     infer_out = _support._infer_with_trt_engine(trt_runtime, image_path, input_hw, conf_thr, iou_thr, names)

@@ -6,7 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from smartrain.core.runtime.run_artifacts import preferred_run_model_path
+from smartrain.core.runtime.run_artifacts import model_reference_updates, preferred_run_model_path
 from smartrain.core.runtime.run_discovery import find_run_directories
 from smartrain.core.runtime.workspace_paths import WorkspaceLayout
 from smartrain.services.models.release_model_naming import (
@@ -478,16 +478,16 @@ def _scan_metadata(layout: WorkspaceLayout, root: Path, steps: list[UpdateStep])
         return
     if not isinstance(payload, dict):
         return
-    paths = payload.get("paths") if isinstance(payload.get("paths"), dict) else {}
-    best = str(paths.get("best_model") or "")
-    if best and ("/" in best or "\\" in best or best.endswith("best.pt") or "weights" in best):
+    updates = model_reference_updates(payload, str(root))
+    if updates:
+        section, key = next(iter(updates))
         steps.append(
             UpdateStep(
                 id=f"metadata-best:{_rel(layout, root)}",
                 category=UpdateCategory.METADATA,
                 risk=UpdateRisk.SAFE,
                 title="Normalize training_metadata model path references",
-                detail=best,
+                detail=payload[section][key],
                 paths=[_rel(layout, meta)],
                 action="normalize_metadata",
             )

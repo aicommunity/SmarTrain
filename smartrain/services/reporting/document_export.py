@@ -417,7 +417,7 @@ def _export_odt_builtin_zip(
         ("meta.xml", "text/xml"),
     ]
     pic_index = 0
-    picture_internal: list[str] = []
+    picture_internal: list[tuple[str, str, str]] = []
 
     for cid in sorted(classes_by_id.keys()):
         cname = classes_by_id[cid]

@@ -333,8 +333,8 @@ def _resolve_run_val_profile(
                 if b_num > 0:
                     batch = b_num
             im = payload.get("imgsz")
-            if isinstance(im, (list, tuple)) and im:
-                im = im[0]
+            if isinstance(im, (list, tuple)):
+                im = im[0] if im else None
             if im is not None:
                 im_num = int(float(im))
                 if im_num > 0:
@@ -1225,7 +1225,7 @@ def cmd_all(args: argparse.Namespace) -> None:
 
 def build_analyze_arg_parser() -> argparse.ArgumentParser:
     global _ANALYZE_ALL_SUBPARSER
-    common = argparse.ArgumentParser(add_help=False)
+    common = CliArgumentParser(add_help=False)
     common.add_argument(
         "--workspace",
         type=str,
@@ -1566,7 +1566,7 @@ def _register_builtin_commands(registry: AnalyzeCommandRegistry) -> None:
     ):
         registry.register_callable(
             name,
-            register_parser=lambda _sub, _common, _n=name: argparse.ArgumentParser(),  # unused
+            register_parser=lambda _sub, _common: argparse.ArgumentParser(),  # unused
             run=runner,
         )
 

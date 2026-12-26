@@ -11,7 +11,9 @@ from smartrain.services.inference_service import run_inference_job
 
 
 def _predictions_from_row(row: dict[str, Any]) -> list[dict[str, Any]]:
-    task_outputs = row.get("task_outputs") if isinstance(row.get("task_outputs"), dict) else {}
+    task_outputs = row.get("task_outputs")
+    if not isinstance(task_outputs, dict):
+        task_outputs = {}
     task_type = task_to_metadata_task_type(row.get("task_type"))
     if task_type == "segmentation":
         segments = task_outputs.get("segments")

@@ -9,6 +9,7 @@ import statistics
 import sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -343,19 +344,14 @@ def _scan_duplicates(
     return dup_groups, dup_files, dup_cross_split, near_groups, near_cross_split
 
 
-def _gini(values: list[int]) -> float:
-    vals = [v for v in values if v >= 0]
-    if not vals:
-        return 0.0
+def _gini(values: Sequence[float]) -> float:
+    vals = sorted(float(v) for v in values if v >= 0)
     total = sum(vals)
-    if total == 0:
+    if total <= 0:
         return 0.0
-    vals_sorted = sorted(vals)
-    n = len(vals_sorted)
-    cum = 0
-    for i, val in enumerate(vals_sorted, start=1):
-        cum += i * val
-    return (2 * cum) / (n * total) - (n + 1) / n
+    n = len(vals)
+    cum = sum(i * value for i, value in enumerate(vals, start=1))
+    return (2.0 * cum) / (n * total) - (n + 1) / n
 
 
 def _imbalance_summary(class_totals: dict[str, int]) -> dict[str, float]:
@@ -512,7 +508,7 @@ def _render_classes_table(
         for s in SPLITS:
             split_total[s] += split_map[s]
         avg_per_image = total / class_images[cls] if class_images.get(cls, 0) else 0.0
-        row = {
+        row: dict[str, str | int | float] = {
             "class_id": _format_class_id_set(class_ids_by_name.get(cls, set())),
             "class": cls,
             "train": split_map["train"],
@@ -538,8 +534,8 @@ def _render_classes_table(
     table.add_column("Avg/Img", justify="right")
     for r in rows:
         table.add_row(
-            r["class_id"],
-            r["class"],
+            str(r["class_id"]),
+            str(r["class"]),
             str(r["train"]),
             str(r["val"]),
             str(r["test"]),
@@ -587,7 +583,7 @@ def compare_dataset_stats(left: DatasetStats, right: DatasetStats) -> dict:
     left_set = set(left_classes.keys())
     right_set = set(right_classes.keys())
     common = sorted(left_set & right_set)
-    rows = []
+    rows: list[dict[str, str | int]] = []
     for cls in common:
         l_split = left.per_class_split_instances.get(cls, {})
         r_split = right.per_class_split_instances.get(cls, {})
@@ -823,7 +819,7 @@ def _render_datasets_table(
             and ds.orphan_images == 0
             and ds.orphan_labels == 0
         )
-        row = {
+        row: dict[str, str | int | float] = {
             "dataset": name,
             "classes": len(class_totals),
             "images": ds.images_total,
@@ -870,7 +866,7 @@ def _render_datasets_table(
         table.add_column(col, justify="right" if col != "Dataset" else "left")
     for r in rows:
         table.add_row(
-            r["dataset"],
+            str(r["dataset"]),
             str(r["classes"]),
             str(r["images"]),
             str(r["labeled"]),
@@ -879,7 +875,7 @@ def _render_datasets_table(
             str(r["instances"]),
             f"{r['imbalance']:.3f}",
             f"{r['gini']:.3f}",
-            r["quality"],
+            str(r["quality"]),
         )
     console.print(table)
     if not getattr(args, "no_legend", False):
@@ -1048,20 +1044,6 @@ def build_stats_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     return parser
-
-
-def _gini(values: list[float]) -> float:
-    arr = [float(v) for v in values if float(v) >= 0]
-    if not arr:
-        return 0.0
-    if sum(arr) <= 0:
-        return 0.0
-    arr.sort()
-    n = len(arr)
-    cum = 0.0
-    for i, v in enumerate(arr, 1):
-        cum += i * v
-    return (2.0 * cum) / (n * sum(arr)) - (n + 1) / n
 
 
 def _effective_num(n: int, beta: float) -> float:

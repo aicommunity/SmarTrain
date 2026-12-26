@@ -27,7 +27,7 @@ def default_resume_test_batch(run_dir: str) -> int:
         inf = meta.get("inference")
         if isinstance(inf, dict) and inf.get("batch") is not None:
             try:
-                val = int(inf.get("batch"))
+                val = int(inf["batch"])
                 if val > 0:
                     return val
             except Exception:
@@ -43,7 +43,7 @@ def default_resume_test_batch(run_dir: str) -> int:
             with open(p, "r", encoding="utf-8") as f:
                 payload = yaml.safe_load(f) or {}
             if isinstance(payload, dict) and payload.get("batch") is not None:
-                val = int(payload.get("batch"))
+                val = int(payload["batch"])
                 if val > 0:
                     return val
         except Exception:

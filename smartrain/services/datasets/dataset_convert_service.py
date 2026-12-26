@@ -220,10 +220,10 @@ def resolve_source(
 
     if direct_path is None:
         raise ValueError("source path is required for direct conversion")
-    root = Path(direct_path).expanduser().resolve()
-    if not root.exists():
-        raise FileNotFoundError(f"Source not found: {root}")
-    resolved = resolve_dataset_source(workspace_root, root)
+    source_path = Path(direct_path).expanduser().resolve()
+    if not source_path.exists():
+        raise FileNotFoundError(f"Source not found: {source_path}")
+    resolved = resolve_dataset_source(workspace_root, source_path)
     return resolved_to_dataset_source(resolved)
 
 
@@ -290,10 +290,10 @@ def _iter_yolo_image_label_pairs(source_root: Path, structure: str) -> list[tupl
             lbl_root = Path(lbl_dir)
             if structure == "darknet":
                 for ext in YOLO_IMAGE_EXTS:
-                    for img in sorted(img_root.glob(f"*{ext}")):
-                        lbl = lbl_root / f"{img.stem}.txt"
+                    for darknet_image in sorted(img_root.glob(f"*{ext}")):
+                        lbl = lbl_root / f"{darknet_image.stem}.txt"
                         if lbl.is_file():
-                            pairs.append((img, lbl))
+                            pairs.append((darknet_image, lbl))
                 continue
             for lbl in sorted(lbl_root.rglob("*.txt")):
                 rel = lbl.relative_to(lbl_root)

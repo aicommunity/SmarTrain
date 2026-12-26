@@ -239,10 +239,11 @@ def main(argv: list[str] | None = None) -> None:
                     raise LearningError(f"Не удалось прочитать файл ответов: {exc}") from exc
                 if not isinstance(answers, dict):
                     raise LearningError("Файл --answers должен содержать объект JSON question_id → option_id")
-            current_unit = ws.load_progress()["tracks"][ws.load_progress()["track"]].get("current_unit")
-            view = ws.unit_view(current_unit) if current_unit else None
-            if view and view.get("interaction") == "quiz" and answers is None:
-                questions = view.get("quiz_questions") or []
+            progress = ws.load_progress()
+            current_unit = progress["tracks"][progress["track"]].get("current_unit")
+            current_view = ws.unit_view(current_unit) if current_unit else None
+            if current_view and current_view.get("interaction") == "quiz" and answers is None:
+                questions = current_view.get("quiz_questions") or []
                 sample = {question["id"]: (question.get("options") or [{"id": "a"}])[0]["id"]
                           for question in questions}
                 payload = {"status": "answers_required", "unit_id": current_unit,

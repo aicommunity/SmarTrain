@@ -1637,7 +1637,9 @@ def main() -> None:
     # Windows consoles often default to a legacy code page; argparse help may include Unicode.
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+            reconfigure = getattr(stream, "reconfigure", None)
+            if callable(reconfigure):
+                reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
     launcher_ready = "--launcher-ready" in sys.argv

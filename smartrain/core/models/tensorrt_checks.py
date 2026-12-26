@@ -4,6 +4,7 @@ import ctypes
 import platform
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,12 +24,12 @@ _TRTEXEC_CAPS_CACHE: tuple[str, TrtexecCapabilities] | None = None
 
 def resolve_cuda_runtime_module():
     try:
-        from cuda import cudart  # type: ignore
+        from cuda import cudart
 
         return cudart, "cuda.cudart"
     except Exception as old_exc:
         try:
-            from cuda.bindings import runtime as cudart  # type: ignore
+            from cuda.bindings import runtime as cudart
 
             return cudart, "cuda.bindings.runtime"
         except Exception as new_exc:
@@ -52,14 +53,14 @@ def resolve_trtexec_bin() -> str | None:
 def check_tensorrt_ready() -> tuple[bool, str]:
     reasons: list[str] = []
     try:
-        import torch  # type: ignore
+        import torch
 
         if not torch.cuda.is_available():
             reasons.append("CUDA GPU is not available")
     except Exception:
         reasons.append("PyTorch CUDA check failed")
     try:
-        import tensorrt  # type: ignore # noqa: F401
+        import tensorrt  # noqa: F401
     except Exception:
         trtexec = shutil.which("trtexec") or "/usr/src/tensorrt/bin/trtexec"
         if not Path(trtexec).exists():
@@ -143,7 +144,7 @@ def check_trtexec_dependencies() -> tuple[bool, str]:
             ctypes.CDLL("libcublasLt.so.12")
         except OSError:
             return False, "libcublasLt.so.12 is not found"
-    elif system_name == "windows":
+    elif sys.platform == "win32":
         try:
             ctypes.WinDLL("cublasLt64_12.dll")
         except Exception:
@@ -157,7 +158,7 @@ def check_trtexec_gpu_ready() -> tuple[bool, str]:
         return False, "trtexec binary is not found"
     if platform.system().lower() == "windows":
         try:
-            import torch  # type: ignore
+            import torch
 
             if not torch.cuda.is_available():
                 return False, "PyTorch CUDA check failed (cuda is unavailable)"
@@ -187,8 +188,8 @@ def check_trtexec_runtime_ready() -> tuple[bool, str]:
         return _TRTEXEC_RUNTIME_CACHE
     caps = get_trtexec_capabilities(trtexec_bin)
     try:
-        import onnx  # type: ignore
-        from onnx import TensorProto, helper  # type: ignore
+        import onnx
+        from onnx import TensorProto, helper
     except Exception as e:
         _TRTEXEC_RUNTIME_CACHE = (False, f"onnx probe dependencies are unavailable: {e}")
         return _TRTEXEC_RUNTIME_CACHE

@@ -6,13 +6,14 @@ import json
 import os
 import re
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any, Callable, SupportsFloat
 
 import numpy as np
 import pandas as pd
 
 from smartrain.core.runtime.logging_config import get_logger
 from smartrain.core.runtime.path_portable import to_posix
+from smartrain.services.analyze.json_values import json_list, json_mapping
 from smartrain.services.analyze.report_markdown_formatting import (
     MAX_NARRATIVE_BULLETS,
     _abbrev_df,
@@ -84,6 +85,17 @@ from smartrain.services.analyze.report_sections.report_ultralytics import (
     _ultralytics_completeness_lines,
     _ultralytics_per_class_ap_table_lines,
 )
+
+
+def _fps_from_ms(value: str | SupportsFloat | None) -> float | None:
+    if value is None:
+        return None
+    try:
+        ms = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        logger.debug("Invalid latency in performance table: %s", exc)
+        return None
+    return 1000.0 / ms if ms > 0 else None
 
 
 def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
@@ -240,7 +252,7 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
     )
     lines.append("")
     lines.extend(_subsection_intro_lines(tpl, "SUB_CONTEXT_MODELS"))
-    fmt_cmp = manifest.get("format_comparison") if isinstance(manifest.get("format_comparison"), dict) else {}
+    fmt_cmp = json_mapping(manifest.get("format_comparison"))
     alias_rel = str(fmt_cmp.get("alias_legend_csv") or "")
     eval_rel = str(fmt_cmp.get("eval_csv") or "")
 
@@ -767,7 +779,7 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
                 + f"`{_path_for_report(deep_md, workspace_root)}`"
             )
             lines.append("")
-    fmt_cmp = manifest.get("format_comparison") if isinstance(manifest.get("format_comparison"), dict) else {}
+    fmt_cmp = json_mapping(manifest.get("format_comparison"))
     issues_rel = str(fmt_cmp.get("issues_json") or "")
     if issues_rel:
         issues_abs = os.path.join(report_root, issues_rel)
@@ -805,7 +817,7 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
                         else "- Compact summary by split/format:"
                     )
                 )
-                grouped: dict[tuple[str, str, str], dict[str, Any]] = {}
+                issues_by_reason: dict[tuple[str, str, str], dict[str, Any]] = {}
                 for item in issues_payload:
                     if not isinstance(item, dict):
                         continue
@@ -813,7 +825,7 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
                     fmt = str(item.get("format") or "-")
                     reason_code = str(item.get("reason_code") or "unknown").strip() or "unknown"
                     key = (split_name, fmt, reason_code)
-                    entry = grouped.setdefault(
+                    entry = issues_by_reason.setdefault(
                         key,
                         {
                             "count": 0,
@@ -828,7 +840,7 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
                     if entry.get("reason") in {"", "-"}:
                         entry["reason"] = str(item.get("reason") or "-").replace("\n", " ").strip()
                 for (split_name, fmt, reason_code), entry in sorted(
-                    grouped.items(),
+                    issues_by_reason.items(),
                     key=lambda kv: (
                         -int(kv[1].get("count", 0)),
                         str(kv[0][0]),
@@ -997,18 +1009,6 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
                 perf_df = _abbrev_df(perf_df, abbreviations)
                 if _should_drop_split_column(perf_csv_rel, perf_df):
                     perf_df = perf_df.drop(columns=["split"], errors="ignore")
-                def _num_or_none(v: Any) -> float | None:
-                    try:
-                        if v is None or (isinstance(v, float) and pd.isna(v)):
-                            return None
-                        out = float(v)
-                        if pd.isna(out):
-                            return None
-                        return out
-                    except Exception as exc:
-                        logger.debug("Failed to resolve leaderboard row: %s", exc)
-                        return None
-
                 # Explicitly separate pure inference timing from full pipeline timing.
                 pure_ms_series = (
                     perf_df.get("perf_inference_ms_per_frame")
@@ -1026,9 +1026,7 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
                 if "throughput_img_s" in perf_df.columns:
                     pure_fps_series = perf_df["throughput_img_s"]
                 else:
-                    pure_fps_series = perf_df["pure_inference_ms_per_frame"].apply(
-                        lambda x: (1000.0 / x) if (_num_or_none(x) is not None and _num_or_none(x) > 0.0) else None
-                    )
+                    pure_fps_series = perf_df["pure_inference_ms_per_frame"].apply(_fps_from_ms)
                 perf_df["pure_inference_fps"] = pure_fps_series
 
                 pipeline_ms_series = (
@@ -1041,9 +1039,7 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
                 if pipeline_ms_series is None:
                     pipeline_ms_series = pd.Series([None] * len(perf_df), index=perf_df.index)
                 perf_df["pipeline_end_to_end_ms_per_frame"] = pipeline_ms_series
-                perf_df["pipeline_end_to_end_fps"] = perf_df["pipeline_end_to_end_ms_per_frame"].apply(
-                    lambda x: (1000.0 / x) if (_num_or_none(x) is not None and _num_or_none(x) > 0.0) else None
-                )
+                perf_df["pipeline_end_to_end_fps"] = perf_df["pipeline_end_to_end_ms_per_frame"].apply(_fps_from_ms)
 
                 pure_cols = [
                     c
@@ -1385,11 +1381,7 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
                     table_no += 1
             except Exception as e:
                 lines.append(f"- {('Ошибка чтения' if is_ru else 'Read error')}: {e}")
-    conf_map = (
-        manifest.get("confidence_recommendations")
-        if isinstance(manifest.get("confidence_recommendations"), dict)
-        else {}
-    )
+    conf_map = json_mapping(manifest.get("confidence_recommendations"))
     for objective in ("A", "B", "C"):
         rel = str(conf_map.get(objective) or "")
         if not rel:
@@ -1469,7 +1461,7 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
         base_run = str(manifest.get("baseline") or "").strip()
         if base_run:
             lrp_runs.append(base_run)
-        others_runs = manifest.get("others") if isinstance(manifest.get("others"), list) else []
+        others_runs = json_list(manifest.get("others"))
         for o in others_runs:
             if isinstance(o, str) and o.strip():
                 lrp_runs.append(o.strip())
@@ -1480,7 +1472,7 @@ def _build_markdown_lines(manifest: dict[str, Any], lang: str) -> list[str]:
                 payload = read_lrp_recommendation_file(path)
                 if not payload:
                     continue
-                g = payload.get("global") if isinstance(payload.get("global"), dict) else {}
+                g = json_mapping(payload.get("global"))
                 thr = g.get("threshold")
                 lrp_val = g.get("lrp")
                 status = str(payload.get("status") or g.get("status") or "")

@@ -525,7 +525,7 @@ def _format_onnx_error(code: str, detail: str) -> str:
 def _release_cuda_memory_best_effort() -> None:
     gc.collect()
     try:
-        import torch  # type: ignore
+        import torch
 
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -684,8 +684,7 @@ def _run_onnx_split_in_subprocess(
             )
     hw = payload.get("input_hw") if isinstance(payload, dict) else None
     perf_payload = payload.get("performance") if isinstance(payload.get("performance"), dict) else None
-    provider_used = str(payload.get("provider") or "").strip() if isinstance(payload, dict) else ""
-    provider_used = provider_used or None
+    provider_used = str(payload.get("provider") or "").strip() or None
     if isinstance(hw, list) and len(hw) == 2:
         return preds, (int(hw[0]), int(hw[1])), perf_payload, provider_used
     if isinstance(imgsz, int):
@@ -762,7 +761,7 @@ def _cuda_check(status: Any, op: str) -> Any:
 
 
 def _prepare_trt_runtime(engine_path: str) -> dict[str, Any]:
-    import tensorrt as trt  # type: ignore
+    import tensorrt as trt
 
     try:
         cudart, _import_path = trt_checks.resolve_cuda_runtime_module()

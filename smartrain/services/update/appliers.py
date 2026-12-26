@@ -12,7 +12,6 @@ from smartrain.core.runtime.run_artifacts import (
     ensure_run_layout,
     materialize_preferred_run_model,
     normalize_model_references_in_metadata,
-    preferred_run_model_path,
 )
 from smartrain.core.runtime.workspace_paths import WorkspaceLayout
 from smartrain.services.datasets.data_yaml_normalize import (
@@ -363,11 +362,9 @@ def apply_step(layout: WorkspaceLayout, step: UpdateStep, *, dry_run: bool) -> U
             meta = Path(step.paths[0])
             if not meta.is_absolute():
                 meta = Path(layout.root) / meta
-            run_root = meta.parent
-            preferred = preferred_run_model_path(str(run_root), ".pt")
-            normalize_model_references_in_metadata(str(run_root), Path(preferred).name)
-            step.status = UpdateStatus.APPLIED
-            step.message = "metadata normalized"
+            changed = normalize_model_references_in_metadata(meta, str(meta.parent))
+            step.status = UpdateStatus.APPLIED if changed else UpdateStatus.SKIPPED
+            step.message = "metadata normalized" if changed else "no applicable model reference changes"
         else:
             step.status = UpdateStatus.SKIPPED
             step.message = f"unknown action: {action}"

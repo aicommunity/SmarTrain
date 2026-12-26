@@ -69,15 +69,13 @@ class YOLOWeightedDataset(YOLODataset):
 def _reassert_build_dataset(trainer) -> None:
     import ultralytics.data.build as build
 
-    build.YOLODataset = YOLOWeightedDataset
+    setattr(build, "YOLODataset", YOLOWeightedDataset)
 
 
 def setup_weighted_sampling_env() -> None:
     """Call before YOLO() so that the dataset assembly picks up YOLOWeightedDataset."""
     warn_ultralytics_version()
-    import ultralytics.data.build as build
-
-    build.YOLODataset = YOLOWeightedDataset
+    _reassert_build_dataset(None)
 
 
 def register_weighted_sampling_callback(model) -> None:

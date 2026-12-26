@@ -1367,8 +1367,8 @@ class LearningWorkspace:
         if req.get("upgrade"):
             raise LearningError("Откройте обновлённое задание в новой попытке.", status=409)
         if self.checks[task_id]["kind"] == "applied":
-            from .applied import grade
-            result = grade(self, folder, ident, track, attempt_id, result_dir / RESULT_PROJECT_DIRNAME)
+            from .applied import grade as grade_applied
+            result = grade_applied(self, folder, ident, track, attempt_id, result_dir / RESULT_PROJECT_DIRNAME)
             result.update(task_id=task_id, check_version=self.checks[task_id]["version"])
         elif ident == credits.PROJECT:
             from .capstone import grade as grade_capstone

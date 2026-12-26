@@ -25,7 +25,7 @@ def to_posix(value: str) -> str:
     return (value or "").strip().replace("\\", "/")
 
 
-def posix_relpath(path: str, start: str) -> str:
+def posix_relpath(path: str | os.PathLike[str], start: str | os.PathLike[str]) -> str:
     """Like ``os.path.relpath`` but always returns forward-slash separators."""
     ap = os.path.abspath(os.path.expanduser(path))
     sp = os.path.abspath(os.path.expanduser(start))

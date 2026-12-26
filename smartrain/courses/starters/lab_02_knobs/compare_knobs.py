@@ -21,7 +21,7 @@ print(f"LEARN_PROFILE={execution['id']} train_images={execution['train_images']}
 SIZE_A = 64
 # learn-edit:second_size ИЗМЕНИТЬ: для переноса задайте SIZE_B = 128; первый вариант оставьте 64.
 SIZE_B = 96
-run_summaries = []
+run_summaries: list[dict[str, object]] = []
 from solution import run_series
 
 

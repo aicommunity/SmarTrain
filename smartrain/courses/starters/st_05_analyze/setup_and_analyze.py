@@ -53,8 +53,8 @@ def successful_runs_by_imgsz(root: Path, dataset_hash: str, expected_epochs: int
                 or not isinstance(hyperparameters, dict)):
             continue
         try:
-            size = int(hyperparameters.get("image_size"))
-        except (TypeError, ValueError):
+            size = int(hyperparameters["image_size"])
+        except (KeyError, TypeError, ValueError):
             continue
         if size not in found or not any(metadata_path.parent.rglob("*.pt")):
             continue

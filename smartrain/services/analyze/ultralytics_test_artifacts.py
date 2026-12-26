@@ -14,6 +14,7 @@ from smartrain.core.testing.ultralytics_artifact_resolver import (
     resolve_ultralytics_artifacts,
 )
 from smartrain.core.testing.ultralytics_test_contract import ULTRALYTICS_TEST_COLLECT_IMAGE_NAMES
+from smartrain.services.analyze.json_values import json_mapping
 from smartrain.services.analyze.metrics_reader import training_args_yaml_path
 from smartrain.services.analyze.run_query import _system_profile_flat_from_training_metadata
 
@@ -44,12 +45,12 @@ def _read_args_yaml(run_dir: str) -> dict[str, Any]:
 
 def build_ultralytics_run_info(run_dir: str, *, model_fallback: str | None = None) -> dict[str, Any]:
     md = _load_training_metadata(run_dir)
-    ti = md.get("training_info") if isinstance(md.get("training_info"), dict) else {}
-    hp = ti.get("hyperparameters") if isinstance(ti.get("hyperparameters"), dict) else {}
-    inf = md.get("inference") if isinstance(md.get("inference"), dict) else {}
+    ti = json_mapping(md.get("training_info"))
+    hp = json_mapping(ti.get("hyperparameters"))
+    inf = json_mapping(md.get("inference"))
     args_yaml = _read_args_yaml(run_dir)
     model = str(ti.get("model") or args_yaml.get("model") or model_fallback or "").strip() or None
-    dataset = ti.get("dataset") if isinstance(ti.get("dataset"), dict) else {}
+    dataset = json_mapping(ti.get("dataset"))
     dataset_name = str(dataset.get("name") or "").strip() or None
     epochs = hp.get("epochs")
     if epochs is None:
@@ -78,7 +79,7 @@ def collect_ultralytics_test_artifacts(
     run_dirs: list[str],
     abbreviations: dict[str, str],
     *,
-    run_test_backend_dir_cb: Callable[[str, str], str],
+    run_test_backend_dir_cb: Callable[[str, str], str | os.PathLike[str]],
     build_run_record_unified_cb: Callable[[str], Any],
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     _ = run_test_backend_dir_cb

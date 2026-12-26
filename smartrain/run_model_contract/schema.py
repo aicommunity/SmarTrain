@@ -9,8 +9,12 @@ SCHEMA_V2 = "2.0.0"
 
 
 def wrap_inference_report_v2(payload: dict[str, Any]) -> dict[str, Any]:
-    model = payload.get("model") if isinstance(payload.get("model"), dict) else {}
-    provider = model.get("provider") if isinstance(model.get("provider"), dict) else {}
+    model = payload.get("model")
+    if not isinstance(model, dict):
+        model = {}
+    provider = model.get("provider")
+    if not isinstance(provider, dict):
+        provider = {}
     task_type = task_to_metadata_task_type(payload.get("task_type"))
     out = dict(payload)
     out["schema_version"] = SCHEMA_V2

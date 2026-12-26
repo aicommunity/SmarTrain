@@ -117,21 +117,21 @@ def run_test_metrics_plot(
         model_name = os.path.basename(run_dir.rstrip(os.sep))
         tm = latest_test_metrics_path_cb(run_dir)
 
-        row = {"model": model_name, "run_dir": run_dir}
+        original_row = {"model": model_name, "run_dir": run_dir}
         if tm:
             try:
                 df = pd.read_csv(tm)
                 df.columns = [str(c).strip() for c in df.columns]
                 if len(df) > 0:
-                    row.update(df.iloc[0].to_dict())
+                    original_row.update(df.iloc[0].to_dict())
                 else:
                     print(f"[WARN] {model_name}: empty CSV {tm}")
             except Exception as exc:
                 print(f"[WARN] {model_name}: failed to read {tm}: {exc}")
         elif not recompute_enabled:
             print(f"[WARN] {model_name}: missing test_metrics*.csv")
-        rows.append(row)
-        run_rows[run_dir] = row
+        rows.append(original_row)
+        run_rows[run_dir] = original_row
         metric_sources[run_dir] = {}
 
     if not rows:

@@ -28,8 +28,8 @@ def _stats_ns(values_ns: list[int]) -> dict[str, float | int | None]:
         "p90": float(np.percentile(arr, 90)),
         "p95": float(np.percentile(arr, 95)),
         "p99": float(np.percentile(arr, 99)),
-        "min": float(arr.min()),
-        "max": float(arr.max()),
+        "min": float(np.min(arr)),
+        "max": float(np.max(arr)),
         "std": float(arr.std()),
     }
 

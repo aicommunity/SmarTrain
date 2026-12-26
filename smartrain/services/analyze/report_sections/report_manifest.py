@@ -17,6 +17,7 @@ from smartrain.core.runtime.path_portable import (
     store_path_under_workspace,
     to_posix,
 )
+from smartrain.services.analyze.json_values import json_list, json_mapping
 from smartrain.services.analyze.report_markdown_formatting import (
     MAX_NARRATIVE_BULLETS,
     _abbrev_df,
@@ -452,7 +453,7 @@ def _build_exec_confidence_summary_df(
         df = _load_confidence_global_df(report_root, rel, manifest)
         if df is not None:
             by_objective[objective] = df
-    legend = manifest.get("run_legend") if isinstance(manifest.get("run_legend"), list) else []
+    legend = json_list(manifest.get("run_legend"))
     run_names: list[str] = []
     seen: set[str] = set()
     for item in legend:
@@ -567,7 +568,7 @@ def _render_executive_summary_section(
     )
     if conf_df is not None and len(conf_df) > 0:
         conf_source = ""
-        conf_map = manifest.get("confidence_recommendations") if isinstance(manifest.get("confidence_recommendations"), dict) else {}
+        conf_map = json_mapping(manifest.get("confidence_recommendations"))
         for objective in ("A", "B", "C"):
             rel = str(conf_map.get(objective) or "")
             if rel:
@@ -644,7 +645,7 @@ def _missing_reasons_from_manifest(manifest: dict[str, Any], lang: str) -> list[
                         )
             except Exception as exc:
                 logger.warning("Failed to render report section: %s", exc)
-    conf = manifest.get("confidence_recommendations") if isinstance(manifest.get("confidence_recommendations"), dict) else {}
+    conf = json_mapping(manifest.get("confidence_recommendations"))
     reason_counts: dict[str, int] = {}
     for rel in conf.values():
         cpath = os.path.join(report_root, str(rel))
@@ -682,7 +683,7 @@ def _missing_reasons_from_manifest(manifest: dict[str, Any], lang: str) -> list[
     return lines
 
 def _perf_not_collected_hint_lines(manifest: dict[str, Any], is_ru: bool, tpl: dict[str, str]) -> list[str]:
-    failures = manifest.get("artifact_failures") if isinstance(manifest.get("artifact_failures"), list) else []
+    failures = json_list(manifest.get("artifact_failures"))
     has_perf_gap = any(
         isinstance(item, dict) and str(item.get("reason_code") or "") == "perf_not_collected_for_target"
         for item in failures

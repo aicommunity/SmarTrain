@@ -8,6 +8,7 @@ import venv
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypedDict
 
 from smartrain.external_providers.probe import probe_provider_repo
 from smartrain.external_providers.registry import get_provider_spec
@@ -170,7 +171,13 @@ def _sync_torch_cuda_policy(python_bin: str, *, cwd: str) -> tuple[str, str]:
     return ("installed", f"applied torch policy ({reason}) -> cu128")
 
 
-def _probe_torch_state(python_bin: str, *, cwd: str) -> dict[str, str | bool]:
+class _TorchState(TypedDict):
+    installed: bool
+    cuda: str
+    version: str
+
+
+def _probe_torch_state(python_bin: str, *, cwd: str) -> _TorchState:
     snippet = (
         "import json\n"
         "try:\n"

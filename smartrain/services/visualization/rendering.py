@@ -51,7 +51,7 @@ def _vis_draw_metrics(width: int, height: int) -> VisDrawMetrics:
 
 
 @lru_cache(maxsize=32)
-def _load_font(size: int) -> ImageFont.ImageFont:
+def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     for path in _FONT_CANDIDATES:
         if not os.path.isfile(path):
             continue
@@ -177,12 +177,11 @@ def _bbox_from_points(points: list[tuple[float, float]]) -> tuple[int, int, int,
     return (int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys)))
 
 
-def _text_rect(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, pad: int) -> tuple[int, int]:
-    if hasattr(draw, "textbbox"):
-        b = draw.textbbox((0, 0), text, font=font)
-        return (int(b[2] - b[0]) + 2 * pad, int(b[3] - b[1]) + 2 * pad)
-    w, h = draw.textsize(text, font=font)
-    return (int(w) + 2 * pad, int(h) + 2 * pad)
+def _text_rect(
+    draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont | ImageFont.ImageFont, pad: int
+) -> tuple[int, int]:
+    left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+    return (int(right - left) + 2 * pad, int(bottom - top) + 2 * pad)
 
 
 def _place_label_rect(

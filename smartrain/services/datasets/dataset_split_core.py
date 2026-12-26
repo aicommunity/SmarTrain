@@ -2,10 +2,6 @@ from __future__ import annotations
 
 import os
 import random
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from _random import Random
 
 TRAIN_PART = 0.8
 VAL_PART = 0.1
@@ -45,7 +41,7 @@ def split_pairs_by_ratio(
     val: float,
     test: float,
     *,
-    rng: Random | None = None,
+    rng: random.Random | None = None,
 ) -> dict[str, list[tuple[str, str]]]:
     shuffled = list(pairs)
     r = rng if rng is not None else random

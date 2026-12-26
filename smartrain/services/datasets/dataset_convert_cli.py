@@ -338,11 +338,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         workspace_root = resolve_workspace_root(args.workspace)
     except ValueError:
-        if interactive:
-            raise SystemExit(
-                f"Workspace is not set: specify --workspace or environment variable {WORKSPACE_ENV_VAR} "
-                "for interactive mode."
-            )
+        workspace_root = None
 
     source: DatasetSource | None = None
     target: str | None = args.to
@@ -352,6 +348,11 @@ def main(argv: list[str] | None = None) -> None:
     delete_after_zip: bool = not args.no_delete_after_zip
 
     if interactive:
+        if workspace_root is None:
+            raise SystemExit(
+                f"Workspace is not set: specify --workspace or environment variable {WORKSPACE_ENV_VAR} "
+                "for interactive mode."
+            )
         interactive_used = True
         source = _prompt_source(workspace_root)
         target = _prompt_target(source)

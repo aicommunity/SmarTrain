@@ -76,7 +76,7 @@ def smb_safe_locked_file(
 @contextmanager
 def locked_file(path: str | Path) -> Iterator[None]:
     """Advisory exclusive lock via a sibling ``<path>.lock`` file."""
-    if use_smb_safe_locks():
+    if sys.platform == "win32" or use_smb_safe_locks():
         with smb_safe_locked_file(path):
             yield
         return

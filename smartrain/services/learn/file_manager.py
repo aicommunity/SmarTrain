@@ -26,6 +26,8 @@ def show(folder: Path, selected: Path | None = None) -> dict:
 
 
 def _windows(folder: Path, selected: Path | None) -> tuple[bool, bool]:
+    if sys.platform != "win32":
+        raise OSError("Windows Explorer is not available on this platform")
     import ctypes as ct
     from ctypes import wintypes as wt
 
@@ -82,6 +84,8 @@ def _windows(folder: Path, selected: Path | None) -> tuple[bool, bool]:
 
 def _find_window(folder: Path) -> int | None:
     """IShellWindows → IWebBrowser2, via the Windows SDK ExDisp.h ABI without a pywin32 dependency."""
+    if sys.platform != "win32":
+        return None
     import ctypes as ct
     import uuid
     from contextlib import contextmanager

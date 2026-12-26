@@ -65,12 +65,14 @@ def predict_at(selected_model, confidence: float, name: str) -> dict:
         save=True, line_width=1, show_labels=False, verbose=False,
     ))
     per_frame = []
+    inputs: dict[str, list[int]] = {}
     for result in results:
         frame_name = Path(result.path).name
         class_counts: dict[str, int] = {}
         classes = result.boxes.cls.tolist() if result.boxes is not None else []
-        for value in classes:
-            key = str(int(value))
+        inputs[frame_name] = [int(value) for value in classes]
+        for class_id in inputs[frame_name]:
+            key = str(class_id)
             class_counts[key] = class_counts.get(key, 0) + 1
         per_frame.append({
             "name": frame_name,
@@ -80,7 +82,6 @@ def predict_at(selected_model, confidence: float, name: str) -> dict:
             "boxes": [{"class_id": int(row[5]), "confidence": float(row[4]), "xyxy": row[:4]}
                       for row in result.boxes.data.cpu().tolist()] if result.boxes is not None else [],
         })
-    inputs = {f["name"]: [b["class_id"] for b in f["boxes"]] for f in per_frame}
     return {"summary": summarize(inputs), "conf": confidence, "imgsz": 64, "frames": per_frame, "output_dir": f"runs/detect/{name}"}
 
 

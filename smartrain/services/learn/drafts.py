@@ -83,17 +83,23 @@ def open_file(ws: LearningWorkspace, ident: str, track: str, rel: str | None) ->
         return info
 
 
+def _required_field(body: dict[str, Any], key: str) -> str:
+    value = body.get(key)
+    if not isinstance(value, str) or not value:
+        raise LearningError("Не указаны файл, попытка или версия исходного файла.")
+    return value
+
+
 def change(ws: LearningWorkspace, body: dict[str, Any], action: str) -> dict[str, Any]:
     """Compare-and-swap a draft or explicitly commit it. The caller leases branch creation."""
-    # The request is untyped JSON. The checks below validate these values before use.
-    ident: Any = body.get("id")
-    track: Any = body.get("track")
-    rel: Any = body.get("path")
-    base: Any = body.get("expected_sha256")
-    content: Any = body.get("content")
-    if not all(isinstance(s, str) and s for s in (ident, track, rel, base)) or not re.fullmatch("[a-f0-9]{64}", base):
+    ident = _required_field(body, "id")
+    track = _required_field(body, "track")
+    rel = _required_field(body, "path")
+    base = _required_field(body, "expected_sha256")
+    if not re.fullmatch("[a-f0-9]{64}", base):
         raise LearningError("Не указаны файл, попытка или версия исходного файла.")
-    if action != "discard" and not isinstance(content, str):
+    content = "" if action == "discard" else body.get("content")
+    if not isinstance(content, str):
         raise LearningError("Для черновика требуется текст.")
     with ws.lock:
         if rel not in ws.project_manifest(ident).get("editable_files", []):

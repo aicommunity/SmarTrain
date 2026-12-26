@@ -560,6 +560,28 @@ def _looks_like_legacy_model_reference(value: str, ext: str) -> bool:
     return lowered.endswith(legacy_tail) or lowered.endswith(f"/best{suffix_l}") or lowered == f"best{suffix_l}"
 
 
+def model_reference_updates(
+    payload: dict[str, object], run_dir: str, ext: str = ".pt"
+) -> dict[tuple[str, str], str]:
+    """Map legacy metadata fields to an existing canonical weight basename."""
+    updates: dict[tuple[str, str], str] = {}
+    canonical: Path | None = None
+    for section, key in (("paths", "best_model"), ("source", "source_weights")):
+        group = payload.get(section)
+        if not isinstance(group, dict):
+            continue
+        value = group.get(key)
+        if not isinstance(value, str) or not _looks_like_legacy_model_reference(value, ext):
+            continue
+        if canonical is None:
+            canonical = Path(preferred_run_model_path(run_dir, ext))
+            if not canonical.is_file():
+                return {}
+        if value != canonical.name:
+            updates[section, key] = canonical.name
+    return updates
+
+
 def normalize_model_references_in_metadata(metadata_path: Path, run_dir: str, ext: str = ".pt") -> bool:
     if not metadata_path.is_file():
         return False
@@ -569,26 +591,11 @@ def normalize_model_references_in_metadata(metadata_path: Path, run_dir: str, ex
         return False
     if not isinstance(payload, dict):
         return False
-    suffix = ext if str(ext).startswith(".") else f".{ext}"
-    canonical_name = Path(preferred_run_model_path(run_dir, suffix)).name
-    changed = False
-
-    paths = payload.get("paths")
-    if isinstance(paths, dict):
-        best_model = paths.get("best_model")
-        if isinstance(best_model, str) and _looks_like_legacy_model_reference(best_model, suffix):
-            paths["best_model"] = canonical_name
-            changed = True
-
-    source = payload.get("source")
-    if isinstance(source, dict):
-        src_weights = source.get("source_weights")
-        if isinstance(src_weights, str) and _looks_like_legacy_model_reference(src_weights, suffix):
-            source["source_weights"] = canonical_name
-            changed = True
-
-    if not changed:
+    updates = model_reference_updates(payload, run_dir, ext)
+    if not updates:
         return False
+    for (section, key), name in updates.items():
+        payload[section][key] = name
     tmp = metadata_path.with_suffix(metadata_path.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(metadata_path)

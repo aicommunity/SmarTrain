@@ -1008,7 +1008,7 @@ def _resolve_trtexec_bin() -> str | None:
 
 def _guess_onnx_input_name(onnx_path: Path) -> str:
     try:
-        import onnx  # type: ignore
+        import onnx
 
         model = onnx.load(str(onnx_path))
         if model.graph.input:
@@ -1158,7 +1158,7 @@ def _default_output_dir_for_source(source_path: Path) -> Path:
 
 def _validate_onnx_export(onnx_path: Path) -> tuple[bool, str]:
     try:
-        import onnx  # type: ignore
+        import onnx
 
         model = onnx.load(str(onnx_path))
         onnx.checker.check_model(model)
@@ -1173,7 +1173,7 @@ def _imgsz_to_hw(imgsz: int | tuple[int, int]) -> tuple[int, int]:
 
 def _extract_onnx_signature(onnx_path: Path) -> dict[str, Any] | None:
     try:
-        import onnx  # type: ignore
+        import onnx
     except Exception:
         return None
     try:
@@ -1594,7 +1594,7 @@ def _convert_one(pt_path: Path, args: argparse.Namespace) -> tuple[bool, bool, b
                 from ultralytics import YOLO
             except Exception as e:
                 print(f"[ERROR] ultralytics import failed: {e}")
-                return False, True, False
+                return False, True, False, 0, 1, 0
             model = YOLO(str(source_path))
         expected = _expected_onnx_signature(args, imgsz)
         run_root = _guess_run_root_for_path(source_path)
@@ -1688,59 +1688,9 @@ def _convert_one(pt_path: Path, args: argparse.Namespace) -> tuple[bool, bool, b
                     return ok_any, failed_any, skipped_any, artifacts_ok, artifacts_failed, artifacts_skipped
                 if args.force and engine_target.exists():
                     engine_target.unlink()
-                if use_trtexec:
-                    ok_trt, trt_reason = _trtexec_export_from_onnx(source_path, engine_target, args, imgsz)
-                else:
-                    if model is None:
-                        try:
-                            from ultralytics import YOLO
-                        except Exception as e:
-                            print(f"[ERROR] ultralytics import failed: {e}")
-                            return False, True, False
-                        model = YOLO(str(source_path))
-                    engine_kw: dict[str, Any] = {
-                        **base_common,
-                        **_precision_kwargs(args, "engine"),
-                        "format": "engine",
-                        "simplify": bool(args.simplify),
-                    }
-                    if args.workspace_gib is not None:
-                        engine_kw["workspace"] = float(args.workspace_gib)
-                    if args.precision == "int8":
-                        if args.data:
-                            engine_kw["data"] = args.data
-                        else:
-                            print("[WARN] INT8 selected without --data; Ultralytics fallback dataset will be used.")
-                        engine_kw["fraction"] = float(args.fraction)
-                    try:
-                        print(f"[INFO] [START] TensorRT engine export: {source_path} -> {engine_target}")
-                        exported = Path(str(model.export(**engine_kw))).expanduser().resolve()
-                        ok_move, move_reason = _maybe_move_output(exported, engine_target, args.force)
-                        if ok_move:
-                            ok_trt, trt_reason = True, "ok"
-                        else:
-                            ok_trt, trt_reason = False, f"skip ({move_reason})"
-                    except Exception as e:
-                        ok_trt, trt_reason = False, str(e)
+                ok_trt, trt_reason = _trtexec_export_from_onnx(source_path, engine_target, args, imgsz)
                 if ok_trt:
                     print(f"[OK] TensorRT: {engine_target}")
-                    if not use_trtexec:
-                        print(f"[INFO] [DONE] TensorRT engine export: {engine_target}")
-                        run_root = _guess_run_root_for_path(source_path)
-                        write_model_sidecar_metadata(
-                            engine_target,
-                            format_name="engine",
-                            run_dir=str(run_root) if run_root else None,
-                            source_path=str(source_path),
-                            tool="ultralytics",
-                            params={
-                                "imgsz": _format_imgsz(imgsz),
-                                "batch": int(args.batch),
-                                "dynamic": bool(args.dynamic),
-                                "precision": str(args.precision),
-                                "workspace_gib": getattr(args, "workspace_gib", None),
-                            },
-                        )
                     ok_any = True
                     artifacts_ok += 1
                 else:
@@ -1781,7 +1731,7 @@ def _convert_one(pt_path: Path, args: argparse.Namespace) -> tuple[bool, bool, b
                             from ultralytics import YOLO
                         except Exception as e:
                             print(f"[ERROR] ultralytics import failed: {e}")
-                            return False, True, False
+                            return False, True, False, 0, 1, 0
                         model = YOLO(str(source_path))
                     _cleanup_trtprep_artifacts(out_dir, source_path.stem)
                     ok_onnx, onnx_reason = _export_named_onnx_from_pt(
@@ -1848,7 +1798,7 @@ def _convert_one(pt_path: Path, args: argparse.Namespace) -> tuple[bool, bool, b
                             from ultralytics import YOLO
                         except Exception as e:
                             print(f"[ERROR] ultralytics import failed: {e}")
-                            return False, True, False
+                            return False, True, False, 0, 1, 0
                         model = YOLO(str(source_path))
                     engine_kw: dict[str, Any] = {
                         **base_common,

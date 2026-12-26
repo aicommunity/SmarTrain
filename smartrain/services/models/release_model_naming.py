@@ -104,16 +104,18 @@ def build_model_weights_stem_from_metadata(payload: Any, *, fallback_timestamp: 
             ti = training.get("training_info") if isinstance(training.get("training_info"), dict) else None
     if not isinstance(ti, dict):
         return None
-    hp = ti.get("hyperparameters") if isinstance(ti.get("hyperparameters"), dict) else {}
+    hp = ti.get("hyperparameters")
+    if not isinstance(hp, dict):
+        return None
     try:
-        epochs = int(hp.get("epochs"))
-        img_size = int(hp.get("image_size"))
-        batch_raw = hp.get("batch_size")
+        epochs = int(hp["epochs"])
+        img_size = int(hp["image_size"])
+        batch_raw = hp["batch_size"]
         if isinstance(batch_raw, float) and not float(batch_raw).is_integer():
             batch: int | float = float(batch_raw)
         else:
             batch = int(batch_raw)
-    except (TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):
         return None
     model = ti.get("model")
     if not model:

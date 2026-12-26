@@ -763,7 +763,7 @@ def _check_native_format_preflight(format_name: str) -> tuple[bool, str | None]:
 
 def _check_onnx_format_preflight(policy: str) -> tuple[bool, str | None]:
     try:
-        import onnxruntime as ort  # type: ignore
+        import onnxruntime as ort
     except Exception as exc:
         return False, f"onnxruntime import failed: {exc}"
     available = list(ort.get_available_providers())
@@ -802,7 +802,7 @@ def main(argv: list[str] | None = None) -> None:
     ensure_matplotlib_training_runtime(non_interactive=not interactive)
     workspace_root = resolve_workspace_root(args.workspace)
     layout = WorkspaceLayout(workspace_root)
-    atexit.register(lambda wr=workspace_root: best_effort_prune_workspace_runs_detect(wr))
+    atexit.register(best_effort_prune_workspace_runs_detect, workspace_root)
     user_onnx_policy = getattr(args, "onnx_provider_policy", None)
     args.device = resolve_device_request(getattr(args, "device", None) or default_device_value())
     onnx_provider_policy = str(

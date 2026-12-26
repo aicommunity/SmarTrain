@@ -113,7 +113,8 @@ def update_datasets_sidecar_from_entry(
 def _merge_catalog_entry(layout: WorkspaceLayout, output_key: str, entry: dict[str, Any]) -> None:
     info_path = layout.work_datasets_info_path()
     cn_path = layout.work_class_names_path()
-    classes = entry.get("classes") if isinstance(entry.get("classes"), dict) else {}
+    raw_classes = entry.get("classes")
+    classes = raw_classes if isinstance(raw_classes, dict) else {}
 
     with _CATALOG_RMW_LOCK:
         with catalog_write_lock(layout, session=get_active_session()):

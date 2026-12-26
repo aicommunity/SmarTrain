@@ -353,9 +353,9 @@ def resolve_export_class_filter(raw: str | None, class_names: dict[int, str]) ->
     text = str(raw).strip()
     if not text:
         return None
+    unknown: list[str] = []
     if not class_names:
         wanted_numeric: set[int] = set()
-        unknown: list[str] = []
         for part in text.split(","):
             token = part.strip()
             if not token:
@@ -371,7 +371,6 @@ def resolve_export_class_filter(raw: str | None, class_names: dict[int, str]) ->
     lower_name_to_id = {str(name).lower(): cls_id for cls_id, name in class_names.items()}
     valid_ids = set(class_names.keys())
     wanted: set[int] = set()
-    unknown: list[str] = []
     for part in text.split(","):
         token = part.strip()
         if not token:
@@ -736,6 +735,15 @@ def collect_split_images_for_dataset(
 def predict_roi_crop(roi_model: Any, image_path: str, args: argparse.Namespace) -> tuple[int, int, int, int]:
     with Image.open(image_path) as im:
         iw, ih = im.size
+
+    def on_empty() -> tuple[int, int, int, int]:
+        if args.roi_on_empty == "fail":
+            raise RuntimeError(f"No ROI detections for: {image_path}")
+        if args.roi_on_empty == "skip":
+            return -1, -1, -1, -1
+        x1, y1, x2, y2 = full_image_crop(iw, ih)
+        return int(x1), int(y1), int(x2), int(y2)
+
     proj = getattr(args, "_ultralytics_roi_project", None) or ultralytics_sidecar_dir(
         tempfile.gettempdir(), "smartrain_roi_infer"
     )
@@ -749,29 +757,17 @@ def predict_roi_crop(roi_model: Any, image_path: str, args: argparse.Namespace) 
         exist_ok=True,
     )
     if not roi_pred:
-        if args.roi_on_empty == "fail":
-            raise RuntimeError(f"No ROI detections for: {image_path}")
-        if args.roi_on_empty == "skip":
-            return -1, -1, -1, -1
-        return tuple(int(v) for v in full_image_crop(iw, ih))
+        return on_empty()
     r = roi_pred[0]
     if r.boxes is None or len(r.boxes) == 0:
-        if args.roi_on_empty == "fail":
-            raise RuntimeError(f"No ROI detections for: {image_path}")
-        if args.roi_on_empty == "skip":
-            return -1, -1, -1, -1
-        return tuple(int(v) for v in full_image_crop(iw, ih))
+        return on_empty()
     xyxy = r.boxes.xyxy.cpu().numpy()
     cls = r.boxes.cls.cpu().numpy()
     confs = r.boxes.conf.cpu().numpy()
     class_ids = _parse_roi_class_ids(args.roi_class_ids)
     roi_list = select_roi_boxes(xyxy, cls, confs, class_ids, args.roi_policy, iw, ih)
     if not roi_list:
-        if args.roi_on_empty == "fail":
-            raise RuntimeError(f"No ROI detections for: {image_path}")
-        if args.roi_on_empty == "skip":
-            return -1, -1, -1, -1
-        return tuple(int(v) for v in full_image_crop(iw, ih))
+        return on_empty()
     x1, y1, x2, y2 = roi_list[0]
     return clamp_crop(x1, y1, x2, y2, int(args.roi_pad_px), iw, ih)
 

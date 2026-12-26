@@ -58,7 +58,7 @@ def collect_environment_profile() -> dict[str, Any]:
         },
     }
     try:
-        import torch  # type: ignore
+        import torch
 
         profile["python"]["torch_cuda_runtime"] = getattr(torch.version, "cuda", None)
         profile["gpu"]["torch_cuda_available"] = bool(torch.cuda.is_available())

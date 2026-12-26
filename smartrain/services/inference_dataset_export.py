@@ -106,8 +106,21 @@ def part_dirname(part_index: int) -> str:
     return f"part_{int(part_index):03d}"
 
 
+def _report_block(value: object) -> dict[str, object]:
+    """Treat absent or malformed optional JSON sections like an empty section."""
+    return value if isinstance(value, dict) else {}
+
+
+def _image_rows(value: object) -> list[dict[str, object]]:
+    if not isinstance(value, list):
+        return []
+    return [row for row in value if isinstance(row, dict)]
+
+
 def _image_size(row: dict[str, Any]) -> tuple[int, int]:
-    size = row.get("image_size") if isinstance(row.get("image_size"), dict) else {}
+    size = row.get("image_size")
+    if not isinstance(size, dict):
+        size = {}
     try:
         w = int(size.get("width", 0))
         h = int(size.get("height", 0))
@@ -179,7 +192,7 @@ def _passes_conf_filter(item: dict[str, Any], conf_min: float, conf_max: float) 
 
 def filter_task_outputs(row: dict[str, Any], task_type: str, conf_min: float, conf_max: float) -> list[dict[str, Any]]:
     resolved = task_to_metadata_task_type(row.get("task_type", task_type))
-    task_outputs = row.get("task_outputs") if isinstance(row.get("task_outputs"), dict) else {}
+    task_outputs = _report_block(row.get("task_outputs"))
     if resolved == "segmentation":
         raw = task_outputs.get("segments")
         items = raw if isinstance(raw, list) else []
@@ -219,7 +232,7 @@ def filter_task_outputs_by_class(items: list[dict[str, Any]], class_ids: set[int
 
 
 def _classification_top1_index(row: dict[str, Any]) -> int | None:
-    task_outputs = row.get("task_outputs") if isinstance(row.get("task_outputs"), dict) else {}
+    task_outputs = _report_block(row.get("task_outputs"))
     classification = task_outputs.get("classification")
     if not isinstance(classification, dict):
         return None
@@ -227,7 +240,7 @@ def _classification_top1_index(row: dict[str, Any]) -> int | None:
     if not isinstance(top1, dict):
         return None
     try:
-        return int(top1.get("class_index"))
+        return int(top1["class_index"])
     except Exception:
         return None
 
@@ -255,12 +268,12 @@ def filter_export_task_outputs(
 def _apply_filtered_outputs_to_row(row: dict[str, Any], task_type: str, filtered: list[dict[str, Any]]) -> dict[str, Any]:
     resolved = task_to_metadata_task_type(row.get("task_type", task_type))
     out = dict(row)
-    task_outputs = dict(out.get("task_outputs") if isinstance(out.get("task_outputs"), dict) else {})
+    task_outputs = _report_block(out.get("task_outputs")).copy()
     if resolved == "segmentation":
         task_outputs["segments"] = filtered
         out["detections"] = filtered
     elif resolved == "classification":
-        cls_obj = dict(task_outputs.get("classification") if isinstance(task_outputs.get("classification"), dict) else {})
+        cls_obj = _report_block(task_outputs.get("classification"))
         top1 = cls_obj.get("top1")
         if isinstance(top1, dict) and filtered:
             task_outputs["classification"] = {"top1": top1, "top_k": cls_obj.get("top_k", [])}
@@ -276,13 +289,13 @@ def _apply_filtered_outputs_to_row(row: dict[str, Any], task_type: str, filtered
 
 def _recompute_report_summary(report: dict[str, Any]) -> None:
     task_type = task_to_metadata_task_type(report.get("task_type"))
-    images = report.get("images") if isinstance(report.get("images"), list) else []
+    images = _image_rows(report.get("images"))
     detections_total = 0
     task_outputs_total = 0
     for row in images:
-        if not isinstance(row, dict):
-            continue
-        detections_total += len(row.get("detections") if isinstance(row.get("detections"), list) else [])
+        detections = row.get("detections")
+        if isinstance(detections, list):
+            detections_total += len(detections)
         task_outputs = row.get("task_outputs")
         if not isinstance(task_outputs, dict):
             continue
@@ -299,8 +312,8 @@ def _recompute_report_summary(report: dict[str, Any]) -> None:
         dets = task_outputs.get("detections")
         if isinstance(dets, list):
             task_outputs_total += len(dets)
-    summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
-    summary["images_processed"] = len([r for r in images if isinstance(r, dict)])
+    summary = _report_block(report.get("summary"))
+    summary["images_processed"] = len(images)
     summary["detections_total"] = detections_total
     summary["task_outputs_total"] = task_outputs_total
     report["summary"] = summary
@@ -317,12 +330,10 @@ def filter_inference_report_by_classes(
     if not class_ids:
         return report, 0
     task_type = task_to_metadata_task_type(report.get("task_type"))
-    images = report.get("images") if isinstance(report.get("images"), list) else []
+    images = _image_rows(report.get("images"))
     kept: list[dict[str, Any]] = []
     skipped_no_class = 0
     for row in images:
-        if not isinstance(row, dict):
-            continue
         filtered = filter_export_task_outputs(
             row,
             task_type,
@@ -336,7 +347,8 @@ def filter_inference_report_by_classes(
         kept.append(_apply_filtered_outputs_to_row(row, task_type, filtered))
     out = dict(report)
     out["images"] = kept
-    summary = dict(out.get("summary") if isinstance(out.get("summary"), dict) else {})
+    old_summary = out.get("summary")
+    summary = dict(old_summary) if isinstance(old_summary, dict) else {}
     summary["images_skipped_no_class"] = int(summary.get("images_skipped_no_class", 0)) + skipped_no_class
     out["summary"] = summary
     _recompute_report_summary(out)
@@ -385,8 +397,8 @@ def _write_data_yaml(dataset_dir: Path, class_names: dict[int, str]) -> None:
 
 
 def _model_block(report: dict[str, Any]) -> dict[str, Any]:
-    model = report.get("model") if isinstance(report.get("model"), dict) else {}
-    provider = model.get("provider") if isinstance(model.get("provider"), dict) else {}
+    model = _report_block(report.get("model"))
+    provider = _report_block(model.get("provider"))
     weights_abs = model.get("weights_absolute") or model.get("weights_value")
     weights_rel = model.get("weights_relative")
     return {
@@ -399,7 +411,7 @@ def _model_block(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def _inference_parameters_block(report: dict[str, Any]) -> dict[str, Any]:
-    params = report.get("parameters") if isinstance(report.get("parameters"), dict) else {}
+    params = _report_block(report.get("parameters"))
     return {
         "conf": params.get("conf"),
         "img_size": params.get("img_size"),
@@ -485,7 +497,7 @@ def _write_flat_dataset(
         "schema_version": SCHEMA_VERSION,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "labeling_type": "autolabel",
-        "source": report.get("source") if isinstance(report.get("source"), dict) else {},
+        "source": _report_block(report.get("source")),
         "model": _model_block(report),
         "inference_parameters": _inference_parameters_block(report),
         "export_parameters": {
@@ -528,7 +540,7 @@ def _write_independent_parts(
     created_at = datetime.now(timezone.utc).isoformat()
     model_block = _model_block(report)
     infer_params = _inference_parameters_block(report)
-    source_block = report.get("source") if isinstance(report.get("source"), dict) else {}
+    source_block = _report_block(report.get("source"))
     provenance = _portable_provenance(workspace_root, report_path, out_root)
 
     part_count = int(math.ceil(len(pending_exports) / float(files_per_dir))) if pending_exports else 0
@@ -647,7 +659,7 @@ def export_yolo_dataset(
         return _empty_summary(), set()
 
     dataset_dir = resolve_autolabel_dataset_dir(out_root, source_short)
-    images = report.get("images") if isinstance(report.get("images"), list) else []
+    images = _image_rows(report.get("images"))
     used_stems: set[str] = set()
     exported_paths: set[str] = set()
     all_class_names: dict[int, str] = {}
@@ -659,8 +671,6 @@ def export_yolo_dataset(
     pending_exports: list[tuple[str, str, str, list, dict[int, str]]] = []
 
     for row in images:
-        if not isinstance(row, dict):
-            continue
         src = _resolve_row_image_path(row, layout)
         if not src or not os.path.isfile(src):
             continue
@@ -703,7 +713,7 @@ def export_yolo_dataset(
             images_skipped_no_class=images_skipped_no_class,
         ), set()
 
-    images_input = len([r for r in images if isinstance(r, dict)])
+    images_input = len(images)
     split_dirs = bool(options.export_split_dirs)
 
     if split_dirs:
@@ -797,7 +807,7 @@ def export_prediction_overlays(
 ) -> tuple[list[str], str | None]:
     overlay_dir = Path(out_root) / "pred_overlays"
     task_type = task_to_metadata_task_type(report.get("task_type"))
-    images = report.get("images") if isinstance(report.get("images"), list) else []
+    images = _image_rows(report.get("images"))
     color_registry = LabelColorRegistry(Path(layout.root))
     saved: list[str] = []
     class_names: dict[int, str] = {}
@@ -806,8 +816,6 @@ def export_prediction_overlays(
     rendered_index = 0
 
     for row in images:
-        if not isinstance(row, dict):
-            continue
         src = _resolve_row_image_path(row, layout)
         if not src or not os.path.isfile(src):
             continue
@@ -823,7 +831,7 @@ def export_prediction_overlays(
                 class_ids=options.export_class_ids,
             )
         else:
-            task_outputs = row.get("task_outputs") if isinstance(row.get("task_outputs"), dict) else {}
+            task_outputs = _report_block(row.get("task_outputs"))
             if task_type == "segmentation":
                 raw = task_outputs.get("segments")
                 preds = [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
@@ -877,7 +885,7 @@ def patch_inference_report_artifacts(
     if not path.is_file():
         return
     payload = json.loads(path.read_text(encoding="utf-8"))
-    params = payload.get("parameters") if isinstance(payload.get("parameters"), dict) else {}
+    params = _report_block(payload.get("parameters"))
     params.update(
         {
             "export_dataset": options.export_dataset,
@@ -890,7 +898,7 @@ def patch_inference_report_artifacts(
         }
     )
     payload["parameters"] = params
-    artifacts = payload.get("artifacts") if isinstance(payload.get("artifacts"), dict) else {}
+    artifacts = _report_block(payload.get("artifacts"))
     if summary.dataset_dir:
         artifacts["autolabel_dataset"] = {
             **_portable_path_pair(

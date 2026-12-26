@@ -17,7 +17,7 @@ def run_all_command(
     build_run_data_yaml_map_cb: Callable[..., Any],
     auto_select_data_yaml_cb: Callable[..., Any],
     run_all_baseline_artifacts_cb: Callable[..., list[dict[str, str]]],
-    run_all_quality_stage_cb: Callable[..., tuple[list[dict[str, str]], dict[str, Any], bool]],
+    run_all_quality_stage_cb: Callable[..., tuple[list[dict[str, str]], dict[str, Any] | None, bool]],
     run_all_leaderboard_stage_cb: Callable[..., list[dict[str, str]]],
     run_all_speed_stage_cb: Callable[..., tuple[list[dict[str, str]], list[dict[str, Any]]]],
     run_all_pr_stage_cb: Callable[..., tuple[list[dict[str, str]], list[dict[str, Any]]]],

@@ -327,11 +327,11 @@ def compute_confidence_recommendations(
         "split": split,
         "computed_at": datetime.now().isoformat(timespec="seconds"),
         "source": "ultralytics.val.curves_results",
-        "objectives": {},
     }
+    objective_specs = (("A", 1.0), ("B", beta_recall), ("C", beta_precision))
     if normalized is None:
-        for objective, beta in (("A", 1.0), ("B", beta_recall), ("C", beta_precision)):
-            base["objectives"][objective] = {
+        fallback_objectives = {
+            objective: {
                 "objective": objective,
                 "beta": float(beta),
                 "global": {
@@ -345,51 +345,33 @@ def compute_confidence_recommendations(
                 },
                 "per_class": [],
             }
-        base["status"] = "fallback"
-        base["reason"] = "confidence_curves_not_available"
-        return base
+            for objective, beta in objective_specs
+        }
+        return {
+            **base,
+            "objectives": fallback_objectives,
+            "status": "fallback",
+            "reason": "confidence_curves_not_available",
+        }
 
     conf, p2d, r2d, _f1_2d, p_global, r_global = normalized
     support = _extract_class_support(metrics_obj, int(p2d.shape[0]))
-    base["objectives"]["A"] = _build_objective_payload(
-        "A",
-        1.0,
-        conf,
-        p2d,
-        r2d,
-        p_global,
-        r_global,
-        class_names,
-        fallback_confidence,
-        support=support,
-    )
-    base["objectives"]["B"] = _build_objective_payload(
-        "B",
-        beta_recall,
-        conf,
-        p2d,
-        r2d,
-        p_global,
-        r_global,
-        class_names,
-        fallback_confidence,
-        support=support,
-    )
-    base["objectives"]["C"] = _build_objective_payload(
-        "C",
-        beta_precision,
-        conf,
-        p2d,
-        r2d,
-        p_global,
-        r_global,
-        class_names,
-        fallback_confidence,
-        support=support,
-    )
-    base["status"] = "ok"
-    base["reason"] = None
-    return base
+    objectives = {
+        objective: _build_objective_payload(
+            objective,
+            beta,
+            conf,
+            p2d,
+            r2d,
+            p_global,
+            r_global,
+            class_names,
+            fallback_confidence,
+            support=support,
+        )
+        for objective, beta in objective_specs
+    }
+    return {**base, "objectives": objectives, "status": "ok", "reason": None}
 
 
 def recommendation_file_path(model_dir: str, split: str) -> str:

@@ -12,8 +12,8 @@ CSV_ROWS = 200
 
 def text_preview(path: Path) -> dict:
     size = path.stat().st_size
-    with path.open("rb") as stream:
-        raw = stream.read(TEXT_LIMIT + 1)
+    with path.open("rb") as source:
+        raw = source.read(TEXT_LIMIT + 1)
     shortened = len(raw) > TEXT_LIMIT
     text = raw[:TEXT_LIMIT].decode("utf-8-sig", errors="replace")
     result = {"size": size, "truncated": shortened, "text": text,

@@ -22,6 +22,7 @@ from smartrain.core.testing.artifact_paths import (
     format_test_dir,
     load_test_artifacts_manifest,
 )
+from smartrain.services.analyze.json_values import json_list
 from smartrain.tasks.metric_columns import metric_agg_columns_with_fallback, read_run_task_type
 
 DEFAULT_MAP_COL = "metrics/mAP50-95(B)"
@@ -265,7 +266,7 @@ def flatten_metadata(md: dict[str, Any], run_dir: str) -> dict[str, Any]:
     gpu = sp.get("gpu") or {}
     disk = sp.get("disk") or {}
     platform = sp.get("platform") or {}
-    gpus = gpu.get("devices") if isinstance(gpu.get("devices"), list) else []
+    gpus = json_list(gpu.get("devices"))
     row["sys_cpu_model"] = cpu.get("model")
     row["sys_cpu_arch"] = cpu.get("architecture")
     row["sys_cpu_logical_cores"] = cpu.get("logical_cores")

@@ -11,7 +11,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import yaml
@@ -44,7 +44,11 @@ from smartrain.services.datasets.roi_geometry import (
     select_roi_boxes as _select_roi_boxes,
 )
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if TYPE_CHECKING:
+    from torch import Tensor
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 DATASETS_INFO_FILE = "datasets_info.json"
 
@@ -208,6 +212,10 @@ def _copy_and_patch_yaml(dataset_root: str, output_root: str) -> None:
         os.makedirs(dest_dir, exist_ok=True)
     with open(dest, "w", encoding="utf-8") as f:
         yaml.safe_dump(data, f, allow_unicode=True, sort_keys=False, default_flow_style=False)
+
+
+def _as_numpy(values: np.ndarray | Tensor) -> np.ndarray:
+    return values if isinstance(values, np.ndarray) else values.cpu().numpy()
 
 
 def _infer_structure_from_dataset_root(dataset_root: str) -> str:
@@ -702,7 +710,7 @@ def main(argv=None) -> None:
     for dataset_key in resolved_keys:
         entry = datasets_info[dataset_key]
         structure = entry.get("structure")
-        if not structure:
+        if not isinstance(structure, str) or not structure:
             sys.exit(f"[ERROR] There is no structure field in the dataset record {dataset_key!r}")
         if legacy_source:
             source_path_abs = os.path.abspath(os.path.expanduser(legacy_source))
@@ -785,7 +793,6 @@ def main(argv=None) -> None:
             base_stem = f"{stem_prefix}{stem}" if stem_prefix else stem
 
             with Image.open(src_img) as im:
-                im = im.convert("RGB")
                 iw, ih = im.size
 
             results = model.predict(
@@ -797,17 +804,16 @@ def main(argv=None) -> None:
                 name="dataset-roi",
                 exist_ok=True,
             )
-            r = results[0]
-            if r.boxes is None or len(r.boxes) == 0:
-                xyxy, cls, confs = [], [], []
-            else:
-                xyxy = r.boxes.xyxy.cpu().numpy()
-                cls = r.boxes.cls.cpu().numpy()
-                confs = r.boxes.conf.cpu().numpy()
-
-            roi_list = _select_roi_boxes(
-                xyxy, cls, confs, cfg["class_ids"], cfg["roi_policy"], iw, ih
-            )
+            result = next(iter(results), None)
+            if result is None or not hasattr(result, "boxes"):
+                raise ValueError(f"ROI detection returned no box results for {src_img}")
+            boxes = result.boxes
+            roi_list = []
+            if boxes is not None and len(boxes):
+                roi_list = _select_roi_boxes(
+                    _as_numpy(boxes.xyxy), _as_numpy(boxes.cls), _as_numpy(boxes.conf),
+                    cfg["class_ids"], cfg["roi_policy"], iw, ih,
+                )
 
             if not roi_list:
                 if args.on_empty == "fail":
@@ -824,9 +830,8 @@ def main(argv=None) -> None:
                 x1, y1, x2, y2 = crop_unpadded
                 crop = _clamp_crop(x1, y1, x2, y2, cfg["pad_px"], iw, ih)
                 cx0, cy0, cx1, cy1 = crop
-                with Image.open(src_img) as im2:
-                    im2 = im2.convert("RGB")
-                    cropped = im2.crop((cx0, cy0, cx1, cy1))
+                with Image.open(src_img) as source_image:
+                    cropped = source_image.convert("RGB").crop((cx0, cy0, cx1, cy1))
                 out_image_path = os.path.join(out_img_dir, out_stem + os.path.splitext(fname)[1])
                 os.makedirs(out_img_dir, exist_ok=True)
                 cropped.save(out_image_path)

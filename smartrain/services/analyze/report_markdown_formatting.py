@@ -11,6 +11,7 @@ from typing import Any, Callable
 import numpy as np
 import pandas as pd
 
+from smartrain.services.analyze.json_values import json_mapping
 from smartrain.tasks.metric_columns import (
     compare_delta_column_names,
     detect_task_type_from_columns,
@@ -1149,7 +1150,7 @@ def _table_takeaway_lines(
         return lines[:MAX_NARRATIVE_BULLETS]
 
     if kind == "speed_quality":
-        sq = manifest.get("speed_quality") if isinstance(manifest.get("speed_quality"), dict) else {}
+        sq = json_mapping(manifest.get("speed_quality"))
         lines.extend(
             _speed_quality_takeaways(
                 df,

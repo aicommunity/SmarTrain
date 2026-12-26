@@ -65,7 +65,7 @@ def collect_ultralytics_style_gt(
     names: list[str],
 ) -> tuple[list[UnifiedGtRow], list[str], list[str]]:
     image_paths = _resolve_split_image_paths(data_yaml_path, split_name)
-    label_paths = img2label_paths(image_paths)
+    label_paths = img2label_paths(list(image_paths))
     gt_rows: list[UnifiedGtRow] = []
     issues: list[str] = []
     for im_file, lb_file in zip(image_paths, label_paths):

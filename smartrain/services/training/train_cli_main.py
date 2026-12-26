@@ -63,7 +63,7 @@ def main(
     parse_args_cb: Callable[[list[str]], Any] | None = None,
     run_interactive_train_setup_cb: Callable[[Any], bool] | None = None,
     load_ultralytics_yaml_cb: Callable[[str | None], dict[str, Any]] | None = None,
-    resolve_cli_paths_with_profile_cb: Callable[[Any, dict[str, Any]], tuple[str, str, str]] | None = None,
+    resolve_cli_paths_with_profile_cb: Callable[[Any, dict[str, Any]], tuple[str | None, str, str]] | None = None,
     run_train_after_setup_cb: Callable[..., Any] | None = None,
     normalize_model_spec_cb: Callable[..., str] | None = None,
 ) -> Any:

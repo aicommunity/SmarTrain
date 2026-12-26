@@ -653,8 +653,8 @@ def _copy_and_filter(
         )
         for k, v in item_reasons.items():
             removed_by_reason[k] += v
-        for k, v in item_class_counts.items():
-            removed_by_class[k] += v
+        for class_id, count in item_class_counts.items():
+            removed_by_class[class_id] += count
 
         orig_count = len(read_yolo_labels(item.label_path))
         kept_count = len(kept_labels)

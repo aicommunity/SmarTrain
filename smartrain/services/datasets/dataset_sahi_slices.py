@@ -122,8 +122,8 @@ def prepare_sahi_slices_dataset(
             img_path = os.path.join(images_path, name)
             lbl_path = os.path.join(labels_path, f"{stem}.txt")
             try:
-                with Image.open(img_path) as im:
-                    im = im.convert("RGB")
+                with Image.open(img_path) as source_image:
+                    im = source_image.convert("RGB")
                     iw, ih = im.size
                     label_lines: list[str] = []
                     if os.path.isfile(lbl_path):

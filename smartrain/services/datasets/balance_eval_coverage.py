@@ -275,7 +275,7 @@ def _head_bbox_undersample_balanced_train(
     selected_classes: set[str],
 ) -> tuple[list[tuple[str, str, str, list[str]]], dict[str, object], list[set[int]]]:
     """Stratified removal of excess bbox lines for head classes (plan §7)."""
-    empty_skips = [set() for _ in balanced_train]
+    empty_skips: list[set[int]] = [set() for _ in balanced_train]
     counts: Counter[str] = Counter()
     for _s, _img, _lbl, cls_names in balanced_train:
         for c in cls_names:

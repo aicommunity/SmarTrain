@@ -36,7 +36,7 @@ def patch_mfel_missing_symbols(*, host_globals: dict | None = None) -> None:
     g = host_globals if host_globals is not None else globals()
     host_name = str(g.get("__name__", __name__))
 
-    class _PatchedConvModule(MFELConvModuleShim, nn.Module):  # type: ignore[misc]
+    class _PatchedConvModule(MFELConvModuleShim, nn.Module):
         pass
 
     _PatchedConvModule.__module__ = host_name

@@ -12,6 +12,7 @@ from smartrain.core.runtime.path_portable import posix_relpath, store_path_under
 from smartrain.core.runtime.workspace_paths import resolve_workspace_root
 from smartrain.services.analyze.confidence_ensure import ensure_confidence_recommendations_for_analyze_runs
 from smartrain.services.analyze.eval_dataset_test_artifacts import collect_eval_dataset_test_artifacts
+from smartrain.services.analyze.json_values import json_mapping
 from smartrain.services.analyze.ultralytics_test_ensure import ensure_ultralytics_test_for_runs
 
 
@@ -127,6 +128,7 @@ def finalize_all_session(
             )
 
     single_run_mode = not others
+    tables = [a["path"] for a in artifacts if a["path"].endswith(".csv")]
     manifest = {
         "session_name": os.path.basename(session_root),
         "profile": profile,
@@ -135,7 +137,7 @@ def finalize_all_session(
         "single_run_mode": single_run_mode,
         "artifacts": artifacts,
         "images": [a["path"] for a in artifacts if a["path"].endswith(".png")],
-        "tables": [a["path"] for a in artifacts if a["path"].endswith(".csv")],
+        "tables": tables,
         "artifact_scope": {
             "single_run": ["test_metrics_recomputed.csv", "pr aggregate/per_class", "inference benchmark profile"],
             "cross_run": ["compare", "leaderboard", "speed_quality", "reports", "session manifest"],
@@ -212,8 +214,8 @@ def finalize_all_session(
                 continue
             if key == "csv" and test_csv_val and rel == test_csv_val:
                 continue
-            if rel not in manifest["tables"]:
-                manifest["tables"].append(rel)
+            if rel not in tables:
+                tables.append(rel)
 
     manifest_path = os.path.join(session_root, "session.json")
     write_manifest_cb(manifest_path, manifest)
@@ -224,8 +226,8 @@ def finalize_all_session(
         if profile in ("quality", "full") and "metric_sources" not in manifest:
             critical_missing.append("metric_sources")
         if profile == "full":
-            pr_meta = manifest.get("pr_per_class") if isinstance(manifest.get("pr_per_class"), dict) else {}
-            pr_csv_rel = str((pr_meta or {}).get("csv") or "")
+            pr_meta = json_mapping(manifest.get("pr_per_class"))
+            pr_csv_rel = str(pr_meta.get("csv") or "")
             if not pr_csv_rel:
                 critical_missing.append("pr_per_class_csv")
             elif not os.path.isfile(os.path.join(session_root, pr_csv_rel)):

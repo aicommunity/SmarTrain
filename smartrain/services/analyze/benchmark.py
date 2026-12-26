@@ -236,7 +236,8 @@ def run_inference_benchmark(
                 name="infer-bench",
                 exist_ok=True,
             )
-            model.predict(source=images[0], **pred_kw)
+            # Consume the single-frame prediction even when the backend returns a lazy iterator.
+            list(model.predict(source=images[0], **pred_kw))
             timings_ms: list[float] = []
             prep_ms: list[float] = []
             infer_ms: list[float] = []
@@ -249,7 +250,7 @@ def run_inference_benchmark(
                 disable=len(images) < 3,
             ):
                 start = time.perf_counter()
-                results = model.predict(source=img_path, **pred_kw)
+                results = list(model.predict(source=img_path, **pred_kw))
                 end = time.perf_counter()
                 timings_ms.append((end - start) * 1000.0)
                 if results:

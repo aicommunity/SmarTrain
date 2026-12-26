@@ -224,7 +224,10 @@ def _extract_io_spec(best_pt: Path, img_size: int | None) -> tuple[dict[str, Any
         model = YOLO(str(best_pt))
         x = torch.zeros((1, 3, sz, sz), dtype=torch.float32)
         with torch.no_grad():
-            y = model.model(x)
+            network = model.model
+            if not callable(network):
+                raise TypeError("loaded model does not expose a callable network")
+            y = network(x)
     except Exception as e:
         return io_spec, [f"failed to inspect model outputs: {e}"]
 

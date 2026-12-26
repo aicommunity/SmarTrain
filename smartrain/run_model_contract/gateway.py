@@ -185,7 +185,7 @@ def load_metrics(
     base = load_target(ref, source_kind=source_kind, options=options)
     if not base.models:
         return []
-    task_type = getattr(base.models[0], "task_type", "detection")
+    task_type = base.models[0].task_type
     return _collect_test_metrics(ref, task_type=task_type, format_name=format_name, split=split)
 
 
@@ -207,7 +207,7 @@ def load_predictions(
     base = load_target(ref, source_kind=source_kind, options=opts)
     if not base.models:
         return []
-    task_type = getattr(base.models[0], "task_type", "detection")
+    task_type = base.models[0].task_type
     schema_version = base.schema_version
     root = os.path.abspath(os.path.expanduser(str(ref).strip()))
     patterns = [

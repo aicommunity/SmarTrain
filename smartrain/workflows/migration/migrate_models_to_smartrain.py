@@ -89,7 +89,7 @@ def build_metadata(
         "hash": None,
     }
     if dataset_abs:
-        if _dataset_abs_under_workspace(dataset_abs, workspace_root):
+        if workspace_root and _dataset_abs_under_workspace(dataset_abs, workspace_root):
             rel = relativize_if_under(workspace_root, dataset_abs)
             if rel is not None:
                 dataset_block["path_under_workspace"] = rel

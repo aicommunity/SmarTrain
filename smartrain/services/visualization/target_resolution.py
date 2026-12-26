@@ -92,15 +92,16 @@ def resolve_dataset_target(layout: WorkspaceLayout, req: VisRequest) -> dict[str
         catalog = load_catalog(layout)
         if req.dataset not in catalog:
             raise KeyError(f"Dataset {req.dataset!r} not found in catalog.")
-        dataset_root = resolve_dataset_root_for_entry(
+        catalog_root = resolve_dataset_root_for_entry(
             dataset_name=str(req.dataset),
             info=catalog[str(req.dataset)],
             workspace_root=layout.root,
             source_catalog_dir=layout.datasets,
             legacy_source_parent=layout.datasets,
         )
+        dataset_root = Path(catalog_root)
         dataset_name = str(req.dataset)
-    data_yaml_path = (Path(dataset_root) / "data.yaml").resolve()
+    data_yaml_path = (dataset_root / "data.yaml").resolve()
     if not data_yaml_path.is_file():
         raise FileNotFoundError(f"data.yaml not found in dataset root: {dataset_root}")
     split_dirs = _data_yaml_split_dirs(data_yaml_path, req.splits)
@@ -109,7 +110,7 @@ def resolve_dataset_target(layout: WorkspaceLayout, req: VisRequest) -> dict[str
     class_names = _class_names_from_yaml(data_yaml_path)
     return {
         "dataset_name": dataset_name,
-        "dataset_root": Path(dataset_root).resolve(),
+        "dataset_root": dataset_root.resolve(),
         "data_yaml": data_yaml_path,
         "split_dirs": split_dirs,
         "class_names": class_names,

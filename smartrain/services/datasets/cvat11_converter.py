@@ -565,10 +565,15 @@ def _fmt_float(v: float) -> str:
     return s
 
 
+_CvatBoxes = list[tuple[str, tuple[float, float, float, float]]]
+_CvatPolygons = list[tuple[str, list[tuple[float, float]]]]
+_CvatImage = tuple[str, int, int, _CvatBoxes] | tuple[str, int, int, _CvatBoxes, _CvatPolygons]
+
+
 def build_cvat11_annotations_xml(
     *,
     task_name: str,
-    images: Sequence[Tuple[str, int, int, List[Tuple[str, Tuple[float, float, float, float]]]]],
+    images: Sequence[_CvatImage],
     labels: Sequence[str],
 ) -> str:
     now = datetime.now(timezone.utc).isoformat()
@@ -613,7 +618,7 @@ def build_cvat11_annotations_xml(
     for image_id, item in enumerate(images):
         if len(item) == 4:
             image_name, w, h, boxes = item
-            polygons: List[Tuple[str, List[Tuple[float, float]]]] = []
+            polygons: _CvatPolygons = []
         else:
             image_name, w, h, boxes, polygons = item
         box_parts: List[str] = []
@@ -681,9 +686,7 @@ def export_yolo_to_cvat11_zip(
     id_to_name = {i: str(n) for i, n in enumerate(list(names))}
     effective_task_name = (task_name or dataset_dir.name).strip() or "yolo_task"
 
-    cvat_images: List[
-        Tuple[str, int, int, List[Tuple[str, Tuple[float, float, float, float]]], List[Tuple[str, List[Tuple[float, float]]]]]
-    ] = []
+    cvat_images: list[_CvatImage] = []
     all_labels: List[str] = []
 
     for img_path, lbl_path in _iter_yolo_pairs_flat(images_dir, labels_dir):
@@ -692,8 +695,8 @@ def export_yolo_to_cvat11_zip(
         img_w = int(img_w)
         img_h = int(img_h)
 
-        boxes: List[Tuple[str, Tuple[float, float, float, float]]] = []
-        polygons: List[Tuple[str, List[Tuple[float, float]]]] = []
+        boxes: _CvatBoxes = []
+        polygons: _CvatPolygons = []
         for lb in _parse_yolo_label_file(lbl_path):
             label = id_to_name.get(int(lb.cls_id))
             if not label:

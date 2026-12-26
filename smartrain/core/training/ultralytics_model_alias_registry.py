@@ -53,7 +53,7 @@ def _discover_ultralytics_supported_aliases() -> tuple[str, ...]:
     Source: ultralytics/cfg/models/**/*.yaml
     """
     try:
-        import ultralytics  # type: ignore
+        import ultralytics
     except Exception:
         return _ULTRALYTICS_DEFAULT_FALLBACK_ALIASES
 

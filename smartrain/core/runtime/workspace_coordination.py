@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterator, Literal
 
 from smartrain.core.runtime.path_portable import posix_relpath
 from smartrain.core.runtime.workspace_paths import WorkspaceLayout, resolve_workspace_root
@@ -600,7 +600,7 @@ class WorkspaceSession:
         atexit.register(self._release_all)
         return self
 
-    def __exit__(self, exc_type, exc, tb) -> bool:
+    def __exit__(self, exc_type, exc, tb) -> Literal[False]:
         self._release_all()
         global _active_session
         if _active_session is self:

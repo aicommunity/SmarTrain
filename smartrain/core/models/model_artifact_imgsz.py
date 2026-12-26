@@ -40,7 +40,7 @@ def extract_imgsz_from_sidecar_payload(payload: dict[str, Any]) -> int | None:
 def extract_onnx_input_imgsz(onnx_path: Path) -> int | None:
     """Read static H/W from ONNX graph input when available."""
     try:
-        import onnx  # type: ignore
+        import onnx
     except Exception:
         return None
     try:
@@ -97,7 +97,7 @@ def extract_onnx_input_batch(onnx_path: Path) -> tuple[int | None, bool | None]:
     as unconstrained for inference batch clamping.
     """
     try:
-        import onnx  # type: ignore
+        import onnx
     except Exception:
         return None, None
     try:

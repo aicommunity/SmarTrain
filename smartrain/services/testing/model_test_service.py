@@ -140,9 +140,9 @@ def get_test_artifacts_status(root_dir: str, format_name: str | None = "pt") -> 
     if fmt == "pt" and dataset_yaml_abs and os.path.isfile(dataset_yaml_abs):
         try:
             payload = yaml.safe_load(Path(dataset_yaml_abs).read_text(encoding="utf-8")) or {}
-            if isinstance(payload, dict) and isinstance(payload.get("val"), str) and payload.get("val").strip():
-                if not val_metrics_exists:
-                    missing.append("val_metrics_csv")
+            val = payload.get("val") if isinstance(payload, dict) else None
+            if isinstance(val, str) and val.strip() and not val_metrics_exists:
+                missing.append("val_metrics_csv")
         except Exception:
             missing.append("dataset_yaml_read_failed")
     if not confidence_test_complete:
@@ -288,7 +288,9 @@ def sync_test_artifacts_manifest(
     backend_by_format = backend_by_format or {}
     for fmt in SUPPORTED_TEST_FORMATS:
         status = get_test_artifacts_status(root_dir, fmt)
-        existing_entry = formats.get(fmt) if isinstance(formats.get(fmt), dict) else {}
+        existing_entry = formats.get(fmt)
+        if not isinstance(existing_entry, dict):
+            existing_entry = {}
         if not any(
             (
                 status.metrics_exists,
@@ -417,22 +419,21 @@ def persist_target_test_artifacts_state(
         split_status=split_status,
         native_debug=native_debug,
     )
-    _update_run_metadata_after_test(root_dir)
-    _update_model_manifest_after_test(root_dir)
+
+    def update_legacy_metadata() -> None:
+        _update_run_metadata_after_test(root_dir)
+        _update_model_manifest_after_test(root_dir)
+
+    update_legacy_metadata()
     if (status or "").strip().lower() == "ok":
         from smartrain.run_model_contract.env import unified_dual_write_mode
         from smartrain.run_model_contract.io.write.snapshot_hook import maybe_dual_write_unified_snapshot
 
         dual_mode = unified_dual_write_mode()
-        legacy_writer = (
-            (lambda: (_update_run_metadata_after_test(root_dir), _update_model_manifest_after_test(root_dir)))
-            if dual_mode != "unified_only"
-            else None
-        )
         maybe_dual_write_unified_snapshot(
             root_dir,
             status_ok=True,
-            legacy_writer=legacy_writer,
+            legacy_writer=update_legacy_metadata if dual_mode != "unified_only" else None,
             warn_prefix="[WARN]",
         )
 

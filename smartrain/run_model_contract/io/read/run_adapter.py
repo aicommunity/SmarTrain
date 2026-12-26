@@ -8,7 +8,14 @@ from smartrain.core.runtime.path_portable import posix_relpath, store_path_under
 from smartrain.run_model_contract.domain.models import UnifiedModelRef, UnifiedPayload, UnifiedRunRef
 from smartrain.run_model_contract.refs import unified_target_from_run
 
-from .normalizers import normalize_backend, normalize_task
+from .normalizers import (
+    infer_backend_from_format,
+    infer_task_from_model_name,
+    model_format_from_path,
+    normalize_backend,
+    normalize_task,
+    provider_provenance,
+)
 
 
 def _dataset_ref_from_run_dir(run_dir: Path, ti: dict[str, Any]) -> str | None:
@@ -29,24 +36,6 @@ def _dataset_ref_from_run_dir(run_dir: Path, ti: dict[str, Any]) -> str | None:
     return parent_name or None
 
 
-def _infer_task_from_target_name(target_name: str) -> str:
-    name = str(target_name or "").strip().lower()
-    if "-cls" in name or "class" in name:
-        return "classification"
-    if "-seg" in name or "segment" in name:
-        return "segmentation"
-    return "detection"
-
-
-def _infer_backend_from_format(model_format: str) -> str:
-    fmt = str(model_format or "").strip().lower()
-    if fmt == "onnx":
-        return "onnxruntime"
-    if fmt in {"engine", "trt"}:
-        return "tensorrt"
-    return "ultralytics"
-
-
 class RunAdapter:
     def read(self, source_ref: str, options: dict[str, Any] | None = None) -> UnifiedPayload:
         run_dir = Path(source_ref).expanduser().resolve()
@@ -62,16 +51,16 @@ class RunAdapter:
         ti = md.get("training_info", {}) if isinstance(md, dict) else {}
 
         target = unified_target_from_run(run_dir)
-        model_format = target.model_path.suffix.lower().lstrip(".") or "pt"
+        model_format = model_format_from_path(target.model_path)
         raw_task = ti.get("task_type") if isinstance(ti, dict) else None
         task_type = normalize_task(raw_task)
         if not str(raw_task or "").strip():
-            task_type = _infer_task_from_target_name(target.model_path.name)
+            task_type = infer_task_from_model_name(target.model_path.name) or "detection"
         provider = ti.get("provider", {}) if isinstance(ti, dict) else {}
         raw_backend = provider.get("id") if isinstance(provider, dict) else None
         backend = normalize_backend(raw_backend)
         if not str(raw_backend or "").strip():
-            backend = _infer_backend_from_format(model_format)
+            backend = infer_backend_from_format(model_format)
 
         model = UnifiedModelRef(
             model_id=target.source_id,
@@ -79,7 +68,12 @@ class RunAdapter:
             weights_path=posix_relpath(str(target.model_path), str(run_dir)),
             config_path=None,
             labels_path=None,
-            provenance={"source_kind": "run", "source_ref": posix_relpath(str(run_dir), str(run_dir.parent.parent.parent)) if len(run_dir.parts) >= 3 else run_dir.name},
+            provenance={
+                "source_kind": "run",
+                "source_ref": posix_relpath(run_dir, run_dir.parent.parent.parent)
+                if len(run_dir.parts) >= 3 else run_dir.name,
+                **provider_provenance(backend, raw_backend),
+            },
             task_type=task_type,
             backend_type=backend,
         )

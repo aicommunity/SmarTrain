@@ -25,8 +25,8 @@ def convert_cvat11_folder_to_yolo_flat(
     (images/ must already exist). Otherwise images/ is copied to output_dir first.
     """
     source_root = Path(source_dir).expanduser().resolve()
-    in_place = output_dir is None or Path(output_dir).expanduser().resolve() == source_root
-    target_root = source_root if in_place else Path(output_dir).expanduser().resolve()
+    target_root = source_root if output_dir is None else Path(output_dir).expanduser().resolve()
+    in_place = target_root == source_root
 
     structure = detect_structure_cb(str(source_root))
     if structure != "cvat11":

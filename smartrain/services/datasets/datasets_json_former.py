@@ -117,7 +117,8 @@ from smartrain.services.datasets.datasets_json_scan_index_service import (
     _zip_extract_path as _svc_zip_extract_path,
 )
 
-sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 OUTPUT_FILE = DATASETS_INFO_FILE
 OUTPUT_CLASS_NAMES_FILE = CLASS_NAMES_FILE

@@ -92,7 +92,7 @@ def _copy_split_pairs(
     splits_data: dict[str, list[tuple[str, str]]],
     out_dir: str,
 ) -> dict[str, int]:
-    used_stems = {split: set() for split in ("train", "valid", "test")}
+    used_stems: dict[str, set[str]] = {split: set() for split in ("train", "valid", "test")}
     counts = {"train": 0, "valid": 0, "test": 0}
     for split_name, split_pairs in splits_data.items():
         for image_src, label_src in split_pairs:
@@ -183,7 +183,7 @@ def main(argv: list[str] | None = None) -> None:
             pairs = collect_label_image_pairs(images_path, labels_path)
             if not pairs:
                 continue
-            splits_data = split_pairs_by_ratio(pairs, train_part, val_part, test_part, rng=random)
+            splits_data = split_pairs_by_ratio(pairs, train_part, val_part, test_part)
             for split_name, split_pairs in splits_data.items():
                 splits_accum[split_name].extend(split_pairs)
                 bucket_counts[split_name] += len(split_pairs)

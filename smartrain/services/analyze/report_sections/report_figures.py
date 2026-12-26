@@ -10,6 +10,7 @@ import pandas as pd
 
 from smartrain.core.runtime.logging_config import get_logger
 from smartrain.core.runtime.path_portable import posix_relpath
+from smartrain.services.analyze.json_values import json_mapping
 from smartrain.services.analyze.report_markdown_formatting import (
     MAX_NARRATIVE_BULLETS,
     _abbrev_value,
@@ -175,7 +176,7 @@ def _build_ultra_legend_line(item: dict[str, Any], manifest: dict[str, Any], abb
     split = _ultralytics_split_hint(item)
     if row:
         return _legend_line_for_row(row, is_ru=is_ru, split=split)
-    run_info = item.get("run_info") if isinstance(item.get("run_info"), dict) else {}
+    run_info = json_mapping(item.get("run_info"))
     label = _abbrev_value(run_code, abbreviations) if run_code else run_name
     parts = [label or "?"]
     model = str(run_info.get("model") or "").strip()
@@ -254,7 +255,7 @@ def _figure_description_extra(rel: str, manifest: dict[str, Any], abbreviations:
         parts.append(", ".join(_COMPARE_CURVE_METRICS))
 
     if "speed_vs_map" in low:
-        sq = manifest.get("speed_quality") if isinstance(manifest.get("speed_quality"), dict) else {}
+        sq = json_mapping(manifest.get("speed_quality"))
         x_name = _column_display_name(str(sq.get("scatter_x") or "avg_inference_ms_per_frame"), is_ru)
         y_name = _column_display_name(str(sq.get("scatter_y") or "mAP50-95"), is_ru)
         parts.append(f"{x_name} vs {y_name}")
@@ -291,7 +292,7 @@ def _figure_takeaway_lines(
         return lines
     rr = str(report_root or "")
     if "speed_vs_map" in low and rr:
-        sq = manifest.get("speed_quality") if isinstance(manifest.get("speed_quality"), dict) else {}
+        sq = json_mapping(manifest.get("speed_quality"))
         csv_rel = str((sq or {}).get("csv") or "").strip()
         if csv_rel:
             p = os.path.join(rr, csv_rel)
@@ -469,11 +470,11 @@ def append_exec_ultra_pair_caption_lines(
     item: dict[str, Any],
     is_ru: bool,
 ) -> None:
-    run_info = item.get("run_info") if isinstance(item.get("run_info"), dict) else {}
+    run_info = json_mapping(item.get("run_info"))
     model = str(run_info.get("model") or "").strip()
     dataset = str(run_info.get("dataset_name") or "").strip()
     split = "test"
-    sources = item.get("artifact_sources") if isinstance(item.get("artifact_sources"), dict) else {}
+    sources = json_mapping(item.get("artifact_sources"))
     pr_src = str(sources.get("BoxPR_curve.png") or sources.get("PR_curve.png") or "")
     cm_src = str(sources.get("confusion_matrix_normalized.png") or sources.get("confusion_matrix.png") or "")
     prov = {"test": "test-split", "train_val_fallback": "train-val", "legacy": "legacy"}

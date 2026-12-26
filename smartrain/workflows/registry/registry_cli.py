@@ -156,8 +156,7 @@ def _cmd_models_add(ctx: RegistryCliContext, run_path: str) -> None:
     try:
         weights_rel = best_p.relative_to(run_root).as_posix()
     except ValueError:
-        weights_rel = Path("models") / best_p.name
-        weights_rel = weights_rel.as_posix()
+        weights_rel = (Path("models") / best_p.name).as_posix()
 
     copy_run_bundle(run_root, Path(dest_dir), include_tests=True, copy_run_models=True)
 

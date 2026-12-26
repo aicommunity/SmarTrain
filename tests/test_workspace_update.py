@@ -14,7 +14,8 @@ from smartrain.services.models.release_model_rename_service import (
     discover_release_models,
 )
 from smartrain.services.models.release_models_manifest import entry_key_for_pt, upsert_entry
-from smartrain.services.update.plan import UpdateCategory, parse_categories
+from smartrain.services.update.appliers import apply_step
+from smartrain.services.update.plan import UpdateCategory, UpdateStatus, parse_categories
 from smartrain.services.update.scanner import scan_workspace
 from smartrain.workflows.update import update_cli as uc
 
@@ -66,6 +67,107 @@ def test_scan_finds_legacy_train_and_root_metrics(tmp_path: Path) -> None:
     actions = {s.action for s in plan.steps}
     assert "migrate_train" in actions or any("train" in s.title for s in plan.steps)
     assert any(s.action == "migrate_tests" for s in plan.steps)
+
+
+def test_update_normalizes_legacy_model_references_once(tmp_path: Path) -> None:
+    deploy_workspace(str(tmp_path))
+    layout = WorkspaceLayout(str(tmp_path))
+    run = tmp_path / "runs" / "ds" / "run1"
+    weights = run / "models" / "detect_yolo11n_20260101_000000_640px_1epochs_b1.pt"
+    weights.parent.mkdir(parents=True)
+    weights.write_bytes(b"trained weights")
+    meta = run / "training_metadata.json"
+    payload = {
+        "training_info": {"model": "yolo11n", "dataset": {"name": "ds"}},
+        "paths": {"best_model": "train/weights/best.pt", "results": "train/results.csv"},
+        "source": {"source_weights": r"train\weights\best.pt", "source_run": "runs/ds/run1"},
+    }
+    original = json.dumps(payload).encode("utf-8")
+    meta.write_bytes(original)
+
+    step, = scan_workspace(layout).filtered(parse_categories("metadata")).steps
+    assert step.action == "normalize_metadata"
+    assert step.paths == ["runs/ds/run1/training_metadata.json"]
+    assert apply_step(layout, step, dry_run=True).status == UpdateStatus.DRY_RUN
+    assert meta.read_bytes() == original
+
+    assert apply_step(layout, step, dry_run=False).status == UpdateStatus.APPLIED
+    normalized = meta.read_bytes()
+    assert json.loads(normalized) == {
+        "training_info": payload["training_info"],
+        "paths": {"best_model": weights.name, "results": "train/results.csv"},
+        "source": {"source_weights": weights.name, "source_run": "runs/ds/run1"},
+    }
+    assert not scan_workspace(layout).filtered(parse_categories("metadata")).steps
+    assert apply_step(layout, step, dry_run=False).status == UpdateStatus.SKIPPED
+    assert meta.read_bytes() == normalized
+    assert weights.read_bytes() == b"trained weights"
+
+
+@pytest.mark.parametrize(
+    ("section", "key", "legacy"),
+    [("paths", "best_model", "BEST.PT"), ("source", "source_weights", r"train\weights\best.pt")],
+)
+def test_update_finds_each_legacy_reference_independently(
+    tmp_path: Path, section: str, key: str, legacy: str
+) -> None:
+    deploy_workspace(str(tmp_path))
+    layout = WorkspaceLayout(str(tmp_path))
+    run = tmp_path / "runs" / "ds" / "run1"
+    weights = run / "models" / "custom.pt"
+    weights.parent.mkdir(parents=True)
+    weights.write_bytes(b"trained weights")
+    meta = run / "training_metadata.json"
+    meta.write_text(json.dumps({section: {key: legacy}}), encoding="utf-8")
+
+    step, = scan_workspace(layout).filtered(parse_categories("metadata")).steps
+    assert step.detail == legacy
+    assert apply_step(layout, step, dry_run=False).status == UpdateStatus.APPLIED
+    assert json.loads(meta.read_bytes()) == {section: {key: weights.name}}
+    assert not scan_workspace(layout).filtered(parse_categories("metadata")).steps
+
+
+@pytest.mark.parametrize(
+    ("name", "reference"),
+    [
+        ("custom.pt", "models/custom.pt"),
+        ("my_weights.pt", "my_weights.pt"),
+        ("verybest.pt", "verybest.pt"),
+        ("best.pt", "best.pt"),
+    ],
+)
+def test_update_skips_unchanged_model_references(tmp_path: Path, name: str, reference: str) -> None:
+    deploy_workspace(str(tmp_path))
+    layout = WorkspaceLayout(str(tmp_path))
+    run = tmp_path / "runs" / "ds" / "run1"
+    weights = run / "models" / name
+    weights.parent.mkdir(parents=True)
+    weights.write_bytes(b"trained weights")
+    meta = run / "training_metadata.json"
+    meta.write_text(json.dumps({"paths": {"best_model": reference}}), encoding="utf-8")
+
+    assert not scan_workspace(layout).filtered(parse_categories("metadata")).steps
+
+
+def test_update_requires_canonical_weights_at_scan_and_apply(tmp_path: Path) -> None:
+    deploy_workspace(str(tmp_path))
+    layout = WorkspaceLayout(str(tmp_path))
+    run = tmp_path / "runs" / "ds" / "run1"
+    weights = run / "models" / "chosen.pt"
+    weights.parent.mkdir(parents=True)
+    (weights.parent / "other.pt").write_bytes(b"unrelated weights")
+    meta = run / "training_metadata.json"
+    original = json.dumps(
+        {"paths": {"best_model": weights.name}, "source": {"source_weights": "train/weights/best.pt"}}
+    ).encode("utf-8")
+    meta.write_bytes(original)
+
+    assert not scan_workspace(layout).filtered(parse_categories("metadata")).steps
+    weights.write_bytes(b"trained weights")
+    step, = scan_workspace(layout).filtered(parse_categories("metadata")).steps
+    weights.unlink()
+    assert apply_step(layout, step, dry_run=False).status == UpdateStatus.SKIPPED
+    assert meta.read_bytes() == original
 
 
 def test_update_dry_run_and_apply_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
