@@ -30,36 +30,59 @@ def active(data, key):
     return next((a for a in data.get("attempts", {}).get(key, []) if a["id"] == ident), {})
 
 
-def requirements(unit, data, key, checks, fingerprint):
+def required_items(unit):
+    if unit["id"] == PROJECT:
+        return ("project",)
+    if unit["id"] in LEGACY:
+        return (*PHASES, "code")
+    return PHASES if unit.get("transfer_task") else ("practice",)
+
+
+def requirements(unit, data, key, checks, fingerprint, practice_inputs=None):
     attempt = active(data, key)
-    if not attempt or unit["id"] not in (*LEGACY, PROJECT):
+    if unit["project"]["interaction"] != "code":
         return {}
-    stored = data.get("requirements", {}).get(attempt["id"], {})
+    stored = data.get("requirements", {}).get(attempt.get("id"), {})
     earned = {}
-    required = ("project",) if unit["id"] == PROJECT else (*PHASES, "code")
+    required = required_items(unit)
     for item in required:
         entry = stored.get(item, {})
         task = unit.get("transfer_task") if item == "transfer" else unit["task"]
-        version = 1 if item == "code" else checks[task]["version"]
-        if (entry.get("version") == version and entry.get("unit_version") == unit["version"]
-                and (item in PHASES or entry.get("fingerprint") == fingerprint)):
-            earned[item] = entry
+        version = 1 if item == "code" else checks[task].get("version", 1)
+        if (not entry.get("job_id") or entry.get("version") != version
+                or entry.get("unit_version") != unit.get("version", 1)):
+            continue
+        if entry.get("source") != "0.0.13" and entry.get("source_attempt") != attempt.get("id"):
+            continue
+        if item in PHASES and unit["id"] in LEGACY:
+            # The separately verified code receipt binds the current solution.
+            pass
+        elif item == "practice" and required == PHASES:
+            if entry.get("practice_inputs") != practice_inputs:
+                continue
+        elif entry.get("fingerprint") != fingerprint:
+            continue
+        earned[item] = entry
     missing = [k for k in required if k not in earned]
-    return {"earned": earned, "missing": missing, "upgrade": attempt.get("unit_version", 0) < unit["version"],
-            "code_only": all(earned.get(p, {}).get("source") == "0.0.13" for p in PHASES)}
+    return {"earned": earned, "missing": missing, "programming": unit["id"] in LEGACY,
+            "upgrade": bool(attempt and unit["id"] in (*LEGACY, PROJECT)
+                            and attempt.get("unit_version", 0) < unit["version"]),
+            "code_only": unit["id"] in LEGACY and all(earned.get(p, {}).get("source") == "0.0.13" for p in PHASES)}
 
 
-def award(data, unit, attempt_id, receipt, code_only):
+def award(data, unit, attempt_id, receipt, code_only, practice_inputs=None):
     evidence = data.setdefault("requirements", {}).setdefault(attempt_id, {})
-    base = dict(source="current", unit_version=unit["version"], job_id=receipt["result_id"],
+    base = dict(source="current", unit_version=unit.get("version", 1), job_id=receipt["result_id"],
                 source_attempt=attempt_id, fingerprint=receipt["input_fingerprint"], date=receipt["verified_at"])
     if unit["id"] == PROJECT:
         evidence["project"] = dict(base, version=receipt["check_version"])
-        return True
+        return
     if not code_only:
+        if practice_inputs is not None and receipt["phase"] == "practice":
+            base["practice_inputs"] = practice_inputs
         evidence[receipt["phase"]] = dict(base, version=receipt["check_version"])
-    evidence["code"] = dict(base, version=1)
-    return all(k in evidence for k in PHASES)
+    if unit["id"] in LEGACY:
+        evidence["code"] = dict(base, version=1)
 
 
 def _file(root, rel):

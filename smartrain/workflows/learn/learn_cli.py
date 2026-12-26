@@ -16,13 +16,15 @@ from smartrain.services.learn.workspace import LearningError, LearningWorkspace,
 
 
 def _add_common(sp: argparse.ArgumentParser) -> None:
-    sp.add_argument("--root", default=None, help="Learn root directory (or SMART_TRAIN_LEARN_ROOT)")
-    sp.add_argument("--json", action="store_true", help="JSON output where applicable")
+    # Absent options on the subparser must not overwrite those supplied before it.
+    sp.add_argument("--root", default=argparse.SUPPRESS, help="Learn root directory (or SMART_TRAIN_LEARN_ROOT)")
+    sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="JSON output where applicable")
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
     p = CliArgumentParser(prog="smartrain learn", description="Offline SmarTrain learning course")
     _add_common(p)
+    p.set_defaults(root=None, json=False)
     sub = p.add_subparsers(dest="cmd")
 
     list_p = sub.add_parser("list", help="List units for current track")
@@ -125,9 +127,10 @@ def _pilot(ws: LearningWorkspace, args: argparse.Namespace, as_json: bool) -> No
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return
     print(f"Учеников: {report['learners']}; пауза между событиями учитывается не дольше {report['idle_cap_minutes']} мин.")
-    print(f"{'урок':24s} {'устр.':5s} {'n':>2s} {'всего':>6s} {'актив.':>6s} {'ожид.':>6s} {'каталог':>7s} {'предл.':>6s}")
+    print("Для расчёта длительности нужны три полных наблюдения на одном типе устройства.")
+    print(f"{'урок':24s} {'устр.':5s} {'n':>2s} {'учтено':>6s} {'всего':>6s} {'актив.':>6s} {'ожид.':>6s} {'каталог':>7s} {'предл.':>6s}")
     for row in report["lessons"]:
-        print(f"{row['unit_id']:24s} {row['device']:5s} {row['learners']:>2d} {row['median_minutes']:>6.1f} "
+        print(f"{row['unit_id']:24s} {row['device']:5s} {row['learners']:>2d} {row['eligible_learners']:>6d} {row['median_minutes']:>6.1f} "
               f"{row['median_active_minutes']:>6.1f} {row['median_wait_minutes']:>6.1f} "
               f"{str(row['catalog_minutes'] or '—'):>7s} {str(row['suggested_minutes'] or '—'):>6s}")
 
@@ -141,7 +144,6 @@ def main(argv: list[str] | None = None) -> None:
         # CLI workspace coordination may emit informational messages. Reserve stdout for the launcher protocol.
         readiness_stream = sys.__stdout__
         sys.stdout = sys.stderr
-    # Subparser defaults can shadow pre-command globals; prefer any non-empty root/json.
     root = resolve_learn_root(getattr(args, "root", None))
     ws = LearningWorkspace(root)
     as_json = bool(args.json)
@@ -189,7 +191,10 @@ def main(argv: list[str] | None = None) -> None:
             except KeyboardInterrupt:
                 manager.cancel(job["job_id"])
                 raise
-            _print(job if as_json else f"{job['job_id']} {job['detail']}", as_json)
+            detail = f"{job['job_id']} {job['detail']}"
+            if ws.get_unit(args.unit_id)["category"] in {"real", "independent"} and job.get("log"):
+                detail += "\n" + job["log"].strip().splitlines()[-1]
+            _print(job if as_json else detail, as_json)
             if job["state"] != "passed":
                 raise SystemExit(1)
             return

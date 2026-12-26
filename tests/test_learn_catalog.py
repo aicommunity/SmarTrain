@@ -18,7 +18,14 @@ def test_catalog_loads_and_is_consistent() -> None:
     data, units = load_catalog()
     checks = load_checks()
     assert data["schema_version"] == 1
-    assert len(units) >= 18
+    expected = [
+        "ml_01_neural_networks", "ml_01b_training", "ml_02_vision_tasks", "yolo_01_overview",
+        "ult_01_dataset", "ult_02_train", "ult_03_val", "ult_04_predict", "ult_05_export",
+        "st_01_workspace", "st_02_scan", "st_03_merge", "st_04_train_cli", "st_05_analyze",
+        "st_06_test_registry", "lab_01_prep", "lab_02_knobs", "project_capstone",
+        "real_01_audit", "real_02_train", "real_03_diagnose", "own_01_data", "own_02_compare", "own_03_defend",
+    ]
+    assert list(units) == expected
     assert all(isinstance(check.get("version"), int) and check["version"] >= 1
                for check in checks.values())
     unit_ids = list(units)
@@ -53,7 +60,7 @@ def test_capstone_self_check_and_experiment_report_contract_are_catalogued() -> 
     assert unit["self_check"] == "project_capstone_self"
     assert len(checks[unit["self_check"]]["questions"]) == 5
     assert all(len(question["options"]) == 4 for question in checks[unit["self_check"]]["questions"])
-    assert checks[unit["task"]]["version"] == 6
+    assert checks[unit["task"]]["version"] == 7
     assert any(condition["kind"] == "capstone_experiment_contract"
                for condition in checks[unit["task"]]["conditions"])
 

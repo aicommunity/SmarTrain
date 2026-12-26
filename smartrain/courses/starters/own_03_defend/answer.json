@@ -1,0 +1,25 @@
+{
+  "frame": "",
+  "tp": null,
+  "fp": null,
+  "fn": null,
+  "selected": "",
+  "effect": "",
+  "delta_fn": null,
+  "delta_fp": null,
+  "action": "",
+  "spare_prediction": null,
+  "missed_truth": null,
+  "tray_4_4": "",
+  "tray_5_3": "",
+  "observation": "",
+  "cause": "",
+  "limit": "",
+  "next_step": "",
+  "self_review": {
+    "evidence": false,
+    "alternative": false,
+    "scope": false,
+    "experiment": false
+  }
+}

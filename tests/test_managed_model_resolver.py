@@ -52,6 +52,9 @@ def test_local_project_model_takes_precedence_over_bundled(tmp_path: Path, monke
 
 
 def test_bundle_manifest_cannot_escape_runtime_root(tmp_path: Path, monkeypatch) -> None:
+    # A legitimate fallback in the developer's Learn cache must not mask this test.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(LEARN_ROOT_ENV, raising=False)
     root = tmp_path / "runtime"
     root.mkdir()
     outside = tmp_path / "outside.pt"
@@ -61,6 +64,9 @@ def test_bundle_manifest_cannot_escape_runtime_root(tmp_path: Path, monkeypatch)
                         encoding="utf-8")
     monkeypatch.setenv(RUNTIME_MANIFEST_ENV, str(manifest))
     assert resolve_managed_model("yolo11n.pt") == "yolo11n.pt"
+    monkeypatch.setenv(LEARN_ROOT_ENV, str(tmp_path / "empty-learn"))
+    with pytest.raises(FileNotFoundError):
+        resolve_managed_model("yolo11n.pt")
 
 
 def test_verified_learn_cache_is_used_after_project_and_runtime_models(tmp_path: Path, monkeypatch) -> None:
@@ -152,19 +158,48 @@ def test_managed_ultralytics_config_is_created_in_user_directory(tmp_path: Path,
     calls = []
 
     class Settings:
+        def __init__(self, path):
+            self.file = path
+
         def update(self, values):
             calls.append(values)
-            settings_file.write_text(json.dumps(values), encoding="utf-8")
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            self.file.write_text(json.dumps(values), encoding="utf-8")
 
     root = tmp_path / "runtime"
     _configure_runtime(monkeypatch, root)
     config_dir = tmp_path / "user-config"
-    settings_file = config_dir / "settings.json"
+    settings_file = config_dir / "Ultralytics" / "settings.json"
     monkeypatch.setenv("YOLO_CONFIG_DIR", str(config_dir))
-    monkeypatch.setattr(ultralytics.utils, "SETTINGS", Settings())
+    monkeypatch.setattr(ultralytics.utils, "SETTINGS", Settings(settings_file))
 
     configure_managed_runtime()
 
     assert settings_file.is_file()
+    custom = b'{"sync":true,"clearml":true,"custom":"keep"}'
+    settings_file.write_bytes(custom)
+    configure_managed_runtime()
+    assert settings_file.read_bytes() == custom
     assert calls == [{"sync": False, "clearml": False}]
     assert __import__("os").environ["YOLO_AUTOINSTALL"] == "False"
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_managed_runtime_leaves_other_settings_untouched(tmp_path: Path, monkeypatch, legacy: bool) -> None:
+    import ultralytics.utils
+
+    _configure_runtime(monkeypatch, tmp_path / "runtime")
+    config_dir = tmp_path / "managed"
+    config_dir.mkdir()
+    monkeypatch.setenv("YOLO_CONFIG_DIR", str(config_dir))
+    if legacy:
+        (config_dir / "settings.json").write_text("{}", encoding="utf-8")
+
+    class Settings:
+        file = (config_dir if legacy else tmp_path / "outside") / "Ultralytics" / "settings.json"
+
+        def update(self, values):
+            pytest.fail("Existing settings and unrelated config roots must be left alone")
+
+    monkeypatch.setattr(ultralytics.utils, "SETTINGS", Settings())
+    configure_managed_runtime()

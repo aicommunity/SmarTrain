@@ -1,0 +1,14 @@
+{
+  "choice": "",
+  "delta_fp": null,
+  "delta_fn": null,
+  "reason": "",
+  "frame": "",
+  "tp": null,
+  "fp": null,
+  "fn": null,
+  "observation": "",
+  "cause": "",
+  "limit": "",
+  "next_step": ""
+}

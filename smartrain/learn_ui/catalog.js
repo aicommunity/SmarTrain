@@ -1,13 +1,15 @@
 // Sidebar catalog, skills panel, welcome blocks and the "next lesson" choice (E5: split out of app.js).
 import { $, make } from "./dom.js";
 
-export const categoryNames = { foundations: "Основы", ultralytics: "Ultralytics YOLO", smartrain: "SmarTrain", lab: "Лабораторные", project: "Итоговый проект" };
+export const categoryNames = { foundations: "Основы", ultralytics: "Ultralytics YOLO", smartrain: "SmarTrain", lab: "Лабораторные", project: "Учебный проект", real: "Реальные снимки", independent: "Свой проект и защита" };
 export const categoryAbout = {
   foundations: "Как модель видит изображение и как она учится; задачи компьютерного зрения; что такое YOLO.",
   ultralytics: "Набор данных, обучение, метрики, предсказания и экспорт — напрямую через библиотеку Ultralytics.",
   smartrain: "Тот же цикл в SmarTrain: рабочее пространство, индекс наборов, merge, запуски, анализ и реестр моделей.",
   lab: "Самостоятельная подготовка данных и эксперимент с параметрами обучения.",
   project: "Мини-пайплайн от данных до README, который может проверить другой человек.",
+  real: "Проверка разметки, обучение и диагностика на фотографиях крепежа.",
+  independent: "Свои съёмки, проверка гипотезы и защита на независимых данных.",
 };
 
 const masteredNow = unit => unit.mastered && !unit.needs_recheck;
@@ -33,6 +35,20 @@ export function unitState(unit, mastered, completed) {
 export function renderUnitList(target, units, { currentId, route, onOpen }) {
   const mastered = new Set(units.filter(masteredNow).map(unit => unit.id)), completed = new Set(route.completed || []);
   $("progress-count").textContent = `${mastered.size} / ${units.length} освоено`;
+  const previous = route.previous_programme;
+  document.querySelector(".previous-programme")?.remove();
+  if (previous) {
+    const label = previous.complete
+      ? `Редакция ${previous.version} завершена (${previous.total} из ${previous.total}).`
+      : `Редакция ${previous.version} · подтверждено ${previous.confirmed.length} из ${previous.total}.`;
+    const needed = units.filter(unit => unit.needs_recheck && !mastered.has(unit.id));
+    const info = make("details", "previous-programme");
+    info.append(make("summary", "", label));
+    info.append(make("small", "", needed.length
+      ? `Перепроверьте в текущей программе следующие уроки — ${needed.map(unit => unit.title).join(", ")}.`
+      : "Для текущей попытки повторных проверок нет."));
+    $("progress-count").closest("h2").after(info);
+  }
   $("progress-fill").style.width = `${units.length ? Math.round(100 * mastered.size / units.length) : 0}%`;
   const recommended = recommendedUnit(units);
   target.replaceChildren();

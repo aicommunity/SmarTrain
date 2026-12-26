@@ -68,6 +68,9 @@ def _verify(folder: Path, params: dict) -> dict[str, str]:
 def train_or_reuse(train, **options) -> float:
     """Return original training time, never substitute cache access time."""
     root = os.environ.get("SMART_TRAIN_LEARN_ROOT")
+    if options["device"] != "cpu":
+        # Ultralytics may fetch an extra probe model for its CUDA AMP check.
+        options.update(amp=False, workers=0)
     if not root or options["device"] != "cpu":
         start = time.perf_counter()
         train(**options)
@@ -105,7 +108,10 @@ def train_or_reuse(train, **options) -> float:
                 # the exact original args and the receipt records their hash.
                 args_file = target / "args.yaml"
                 args = yaml.safe_load(args_file.read_text(encoding="utf-8"))
-                args.update(data=options["data"], project=options["project"], name=target.name, save_dir=str(target))
+                # The starting checkpoint may have moved with a wheel upgrade. Its
+                # content was matched above as part of the verified signature.
+                args.update(model=str(train.__self__.ckpt_path), data=options["data"], project=options["project"],
+                            name=target.name, save_dir=str(target))
                 args_file.write_text(yaml.safe_dump(args, sort_keys=False, allow_unicode=True), encoding="utf-8")
                 print(f"LEARN_REUSE_RUN={proof['source']} imgsz={params['imgsz']}", flush=True)
                 proof["reused"] = True

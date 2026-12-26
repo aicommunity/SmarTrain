@@ -43,6 +43,7 @@ _PROFILES: dict[str, dict[str, Any]] = {
         "val_images": 12,
         "test_images": 12,
         "epochs": 20,
+        "batch": 8,
     },
 }
 
@@ -104,6 +105,21 @@ def execution_profile(
     )
 
 
+def configure_cpu_threads(default: int | None = None) -> None:
+    """Keep local CPU labs usable on shared machines, including YOLO's select_device reset."""
+    setting = os.environ.get("SMART_TRAIN_LEARN_CPU_THREADS")
+    if not setting and default is None:
+        return
+    import torch
+    from ultralytics.utils import torch_utils
+
+    n = int(setting or default)
+    if not 1 <= n <= max(os.cpu_count() or 1, 1):
+        raise ValueError("SMART_TRAIN_LEARN_CPU_THREADS должен быть от 1 до числа доступных процессоров.")
+    torch_utils.NUM_THREADS = n
+    torch.set_num_threads(n)
+
+
 def configure_learn_execution(*, training: bool = False) -> dict[str, Any]:
     """Resolve and export the same device/profile pair to a lesson and its children."""
     requested_device = str(os.environ.get(DEVICE_ENV) or "").strip()
@@ -120,6 +136,8 @@ def configure_learn_execution(*, training: bool = False) -> dict[str, Any]:
     if is_cuda_device(requested_device):
         validate_device_available(requested_device)
     device = resolve_device_request(requested_device)
+    if training and device == "cpu":
+        configure_cpu_threads()
     if training and not is_cuda_device(device) and requested_profile in {"", "cpu"}:
         requested_profile = "cpu_train"
     profile = execution_profile(device=device, profile=requested_profile)

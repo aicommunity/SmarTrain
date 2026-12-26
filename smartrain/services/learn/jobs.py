@@ -123,10 +123,66 @@ class JobManager:
             except (OSError, ValueError):
                 continue
 
+    def _cpu_baseline(self, track: str):
+        """Find the most recent usable short training, independently of probes and downloads."""
+        from .credits import digest
+        from .practice_data import read
+        progress = self.workspace.load_progress()
+        uid = "ult_02_train"
+        attempt = progress["active_attempts"].get(f"{track}:{uid}")
+        if not attempt:
+            return None
+        unit = self.workspace.get_unit(uid)
+        expected = execution_profile(device="cpu", profile="cpu_train")
+        results = self.workspace.state_dir / "results"
+        with self._lock:
+            candidates = sorted((j for j in self._jobs.values() if j.get("unit_id") == uid
+                                 and j.get("track") == track and j.get("attempt_id") == attempt
+                                 and j.get("kind") in {"run", "check"} and j.get("state") == "passed"),
+                                key=lambda j: j.get("created_at", 0), reverse=True)
+        for job in candidates:
+            result = job.get("result") or {}
+            profile = job.get("execution_profile") or {}
+            if (job.get("created_at", 0) <= progress.get("reset_at", 0)
+                    or job.get("artifacts_removed_at") or job.get("device") != "cpu"
+                    or job.get("unit_version") != unit["version"] or result.get("stale")
+                    or result.get("skipped") or result.get("ok") is False
+                    or profile.get("id") != expected["id"]
+                    or profile.get("profile_version") != expected["profile_version"]):
+                continue
+            try:
+                root = Path(result["result_path"])
+                job_id = job["job_id"]
+                if (root.parent.parent != results or root.name != RESULT_PROJECT_DIRNAME
+                        or root.parent.name not in {job_id[:n] for n in (8, 12, 16, 32)}
+                        or has_link_component(self.workspace.root, root)):
+                    continue
+                run = root / "runs/detect/learn_train"
+                path = run / "weights/best.pt"
+                if (not path.is_file() or has_link_component(root, path) or not path.stat().st_size):
+                    continue
+                proof = read(root, "runs/detect/learn_train/training-source.json")
+                params = proof["signature"]["parameters"]
+                if (proof["signature"]["profile_version"] != expected["profile_version"]
+                        or params["device"] != "cpu" or params["imgsz"] not in (64, 96)
+                        or any(params[k] != expected[k] for k in ("epochs", "batch", "seed"))
+                        or proof["files"]["weights/best.pt"] != digest(path)):
+                    continue
+                return path, dict(job_id=job_id, attempt_id=attempt, kind=job["kind"], imgsz=params["imgsz"],
+                                  epochs=params["epochs"], sha256=proof["files"]["weights/best.pt"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return None
+
+    def experiment_baseline(self, track: str) -> dict[str, Any] | None:
+        selected = self._cpu_baseline(track)
+        return selected[1] if selected else None
+
     def start(self, kind: str, unit_id: str, track: str, *, task_id: str | None = None,
               device: str | None = None, answers: dict[str, Any] | None = None,
               demo_id: str | None = None, model_name: str | None = None, force_retrain: bool = False,
-              project_mode: str | None = None, source_job_id: str | None = None) -> dict[str, Any]:
+              project_mode: str | None = None, source_job_id: str | None = None,
+              baseline_sha256: str | None = None) -> dict[str, Any]:
         from .credits import LEGACY, PROJECT
         if kind == "probe" and unit_id not in LEGACY:
             raise LearningError("В этом уроке нет быстрой проверки.")
@@ -134,7 +190,7 @@ class JobManager:
             project_mode = project_mode or "full"
             if project_mode not in ("full", "analyze") or (project_mode == "full" and source_job_id):
                 raise LearningError("Проверьте режим итогового проекта.")
-        elif project_mode is not None or source_job_id is not None:
+        elif project_mode is not None or (source_job_id is not None and kind != "experiment"):
             raise LearningError("Режим предназначен для запуска итогового проекта.")
         if kind not in {"run", "check", "demo", "prepare", "experiment", "probe"}:
             raise LearningError("Тип задания должен быть run, check или demo")
@@ -162,6 +218,9 @@ class JobManager:
         try:
             device = resolve_learn_device("cpu" if kind in {"demo", "prepare", "experiment"} else device)
             profile = execution_profile(device=device, profile="cpu_experiment" if kind == "experiment" else profile_id_for_device(device, unit_id))
+            if unit.get("category") in {"real", "independent"}:
+                profile = {"id": profile["id"], "dataset_profile": unit["category"], "device": device,
+                           "start": "yolo11n.pt" if unit.get("requires_models") else None}
         except (RuntimeError, ValueError) as exc:
             raise LearningError(f"Не удалось выбрать профиль вычислений: {exc}") from exc
         with self._lock:
@@ -176,25 +235,26 @@ class JobManager:
                 baseline_path = None
                 baseline_job_id = None
                 if kind == "experiment":
-                    baseline_job = self.latest(unit_id=unit_id, track=track, state="passed")
-                    if not baseline_job or baseline_job.get("kind") not in {"run", "check"}:
-                        raise LearningError("Сначала выполните короткий запуск обучения", code="baseline_required", status=409)
-                    base_root = Path((baseline_job.get("result") or {}).get("result_path") or "")
-                    baseline_path = base_root / "runs/detect/learn_train/weights/best.pt"
-                    if (not baseline_path.is_file() or has_link_component(self.workspace.root, baseline_path)
-                            or (self.workspace.state_dir / "results").resolve() not in baseline_path.resolve().parents):
-                        raise LearningError("Checkpoint короткого запуска недоступен")
-                    baseline_job_id = baseline_job["job_id"]
-                    attempt = self.workspace.new_attempt(unit_id, track)
                     with self.workspace.lock:
-                        progress = self.workspace.load_progress()
-                        for entry in progress["attempts"][f"{track}:{unit_id}"]:
-                            if entry["id"] == attempt["attempt_id"]:
-                                entry["execution_profile"] = profile
-                                entry["input_job_ids"] = [baseline_job_id]
-                        self.workspace.save_progress(progress)
-                project_path = self.workspace.create_project(unit_id, track)
-                if kind not in {"prepare", "probe"} and unit.get("requires_models"):
+                        selected = self._cpu_baseline(track)
+                        if not selected:
+                            raise LearningError("Сначала выполните короткое обучение на CPU в текущей попытке. "
+                                                "Для сравнения нужны сохранённые веса best.pt.",
+                                                code="baseline_required", status=409)
+                        baseline_path, baseline = selected
+                        baseline_job_id = baseline["job_id"]
+                        if ((source_job_id is not None and source_job_id != baseline_job_id)
+                                or (baseline_sha256 is not None and baseline_sha256 != baseline["sha256"])):
+                            raise LearningError("Источник весов изменился. Откройте урок заново.", status=409)
+                        source_job_id = baseline_job_id
+                        attempt = self.workspace._new_attempt_locked(
+                            unit_id, track, None, None,
+                            experiment={"execution_profile": profile, "input_job_ids": [baseline_job_id]})
+                    project_path = Path(attempt["path"])
+                else:
+                    project_path = self.workspace.create_project(unit_id, track)
+                if (kind not in {"prepare", "probe"} and unit.get("requires_models")
+                        and unit["category"] not in {"real", "independent"}):
                     from smartrain.services.learn.demo_dataset import DatasetProfileMismatch, _check_existing_profile
                     candidates = [project_path / "dataset", *(project_path / "raw_data").glob("*")]
                     try:
@@ -204,7 +264,8 @@ class JobManager:
                         raise LearningError(str(exc), code="dataset_profile_mismatch", status=409) from exc
                 context = self.workspace.unit_view(unit_id, track)
                 progress = self.workspace.load_progress()
-                attempt_id = (progress.get("active_attempts") or {}).get(f"{track}:{unit_id}")
+                attempt_id = (attempt["attempt_id"] if kind == "experiment" else
+                              progress["active_attempts"].get(f"{track}:{unit_id}"))
                 if context.get("requirements", {}).get("upgrade") and kind != "prepare":
                     raise LearningError("Откройте обновлённое задание в новой попытке.", status=409)
                 # Re-seeding also serializes data.yaml, changing its bytes and invalidating
@@ -531,11 +592,14 @@ class JobManager:
             return dict(job)
 
     def new_attempt(self, unit_id: str, track: str | None = None, rel: str | None = None,
-                    content: str | None = None) -> dict[str, Any]:
+                    content: str | None = None, *, editor: dict[str, Any] | None = None) -> dict[str, Any]:
         with self._lock:
             if self.active_job() is not None:
                 raise LearningError("Нельзя создавать попытку, пока выполняется задание", code="job_busy", status=409)
             with WorkspaceJobLease(self.workspace, "attempt-creation"):
+                if editor is not None:
+                    from . import drafts
+                    return drafts.change(self.workspace, editor, "branch")
                 return self.workspace.new_attempt(unit_id, track, rel, content)
 
     def activate_attempt(self, unit_id: str, track: str, attempt_id: str) -> dict[str, Any]:
@@ -628,6 +692,15 @@ class JobManager:
         destination = new_result_dir(self.workspace.state_dir / "results", job_id) / RESULT_PROJECT_DIRNAME
         destination.mkdir(parents=True, exist_ok=False)
         patterns = list(self.workspace.project_manifest(unit_id).get("artifact_patterns") or [])
+        if self.workspace.get_unit(unit_id)["category"] in {"real", "independent"}:
+            from .applied import seal_path
+            from .applied_data import read
+            seal = seal_path(self.workspace, folder)
+            outputs = read(seal.parent, seal.name)["files"]
+            preview = re.compile(r"preview/(?:A|B|control|new|train|val|empty|missing|duplicate|format)_(?:original|boxes)\.jpg")
+            patterns = ["report.json", *(name for name in outputs if preview.fullmatch(name))]
+            if unit_id == "own_03_defend":
+                patterns.append("review.md")
         patterns.append("dataset/dataset_manifest.json")
         copied: set[str] = set()
         for pattern in patterns:

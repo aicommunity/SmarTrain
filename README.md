@@ -18,7 +18,14 @@ profile and verifies each file by SHA-256.
   Learn data are stored under the current user's `Documents\SmarTrain` folder and remain after
   update or uninstall.
 
-Learn 0.0.14 assumes basic Python skills. You write functions in seven lessons, then build a training and analysis script for the final project. The script can train a new model or analyze saved weights. Both modes include validation and prediction.
+The Learn course in this source tree has **24 lessons** and assumes basic Python skills.
+In lessons 1–18 you write functions in seven exercises and build a script to train,
+validate and run a detector on synthetic data. Lessons 19–21 use 76 real photographs
+of bolt heads and nuts. In lessons 22–24 you label your own photos, compare two
+experiments on validation data and defend your choice on a separate test series.
+The course runs on CPU. The [first-run guide](docs/learn/first-run.md) covers model
+preparation and the local annotation tool. An installed release may have an earlier
+course. Run `smartrain learn list` to check.
 
 On first use, Learn asks for your name if the course folder has no saved profile. Updates keep existing profiles. Click your name in the header to edit it.
 
@@ -66,14 +73,14 @@ smartrain learn check --device cpu --answers answers.json
 smartrain learn ui
 ```
 
-See [the Learn first-run guide](https://github.com/aicommunity/SmarTrain/blob/main/docs/ru/learn/first-run.md).
+See [the Learn first-run guide](docs/learn/first-run.md).
 
 ## What's included
 
 - Single entry point: `smartrain` (module `smartrain.cli`).
 - Single-workspace model: `raw_data/`, `datasets/`, `runs/`, `analytics/`, `models/`, `inference/`, `tmp/`.
 - Pipeline support: `scan -> merge -> train -> analyze`.
-- Offline course: `smartrain learn` with 18 lessons, one learning programme, illustrated theory,
+- Offline course: `smartrain learn` with 24 lessons, one learning programme, illustrated theory,
   CLI checks, and a local browser helper.
 - Additional tools: `queue`, `registry`, `dataset` (`report`, `rename`, `convert`), `model`, `normalize-data-yaml`, `migrate`, `migrate-models`, `clearml-upload`, `plot`, `sahi`, `heatmap`, `orient`, `rotate`, `vis`, `deps`.
 - Internal package layout is being cleaned up from a flat root into domain folders:
@@ -310,8 +317,13 @@ tmux kill-session -t smartrain-train
 
 ### Learning at your own pace
 
-Open any of the 18 lessons. The first four require six correct answers each. When you
+Open the theory of any lesson. The first four require six correct answers each. When you
 change an answer, Learn keeps the other choices and their feedback. Optional self-checks
 offer explanations on request and do not affect progress. In **Files**, preview the
 saved output or reveal its exact location. Use **Disk space and cleanup** to review
 selected results before deleting copies. Projects, achievements and model caches stay in place.
+
+
+Keep the same workspace and active attempts. Lesson 21 uses the model from lesson 20.
+Lessons 23 and 24 use the data and experiment selected in the preceding lessons.
+A previous 18-lesson completion is recorded separately from completion of all 24 lessons.

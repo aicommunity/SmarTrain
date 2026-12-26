@@ -1,10 +1,12 @@
 import { bindProfile } from "./profile.js";
+import { renderApplied } from "./applied.js";
 import "./lesson.js";
 import { bindLessonNavigation } from "./navigation.js";
 import { bindStoragePanel } from "./maintenance.js";
 import { renderLog as renderJobLog } from "./log.js";
 import { createMetricsRenderer } from "./metrics.js";
 import { createEditorController } from "./editor.js";
+import { createDraftController } from "./drafts.js";
 import { $, make } from "./dom.js";
 import { createServiceLink } from "./service.js";
 import { initTheme } from "./theme.js";
@@ -54,6 +56,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     resultsCard: $("results-card"), jobSummary: $("job-summary"),
     getReference: () => service.reference,
   });
+  const drafts = createDraftController(api, $("draft-status"));
   const editorController = createEditorController({
     onTargets: (count) => { $("editor-help").textContent = `Целевых строк в этом файле: ${count}. ${count ? "Они отмечены жёлтым." : "Следуйте условию задания; для старой попытки доступен новый стартер."} Ctrl+S — сохранить, Ctrl+Enter — запустить, Esc, затем Tab — выйти.`; },
     editor, lineNumbers, highlights: $("editor-highlights"), make,
@@ -64,7 +67,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       if (name.endsWith(".yaml") || name.endsWith(".yml")) return "yaml";
       return "";
     },
-    onChange: updateDirty,
+    onChange: () => { updateDirty(); drafts.edit(editor.value, isDirty()); },
     onSave: () => isDirty() ? withActionLock(() => saveCode()).catch(showError) : setSaveState("Изменений нет"),
     onRun: (target) => startJob(target).catch(showError),
     getRunAction: () => $("btn-run").hidden ? "check" : "run",
@@ -110,7 +113,12 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     });
     $("btn-load-disk").disabled = busy || $("conflict-panel").hidden;
     $("btn-branch-draft").disabled = busy || $("conflict-panel").hidden;
-    document.querySelectorAll("[data-experiment-action]").forEach((button) => { button.disabled = busy; });
+    $("draft-panel").hidden = !codeMeta.editable || !isDirty();
+    $("btn-discard-draft").disabled = busy;
+    $("btn-discard-draft").hidden = Boolean(currentConflict);
+    document.querySelectorAll("[data-experiment-action]").forEach((button) => {
+      button.disabled = busy || button.dataset.experimentAction !== "ready";
+    });
     document.querySelectorAll("[data-prepare-model]").forEach((button) => { button.disabled = busy; });
     document.querySelectorAll("[data-attempt-activate]").forEach((button) => { button.disabled = busy; });
     document.querySelectorAll("[data-attempt-view]").forEach((button) => { button.disabled = busy; });
@@ -210,6 +218,26 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const label = $("project-path"); label.textContent = shortPath(full); label.title = full || "";
     label.dataset.full = full || "";
   }
+  function displayCode(code) {
+    codeMeta = code;
+    currentPath = code.relative_path || "";
+    currentConflict = null;
+    $("conflict-panel").hidden = true;
+    const options = { editable: code.editable, targets: code.edit_targets || [] };
+    editorController.setContent(code.content || "", options);
+    if (code.draft) {
+      editorController.setContent(code.draft.content, { ...options, clean: false });
+      if (code.draft.expected_sha256 !== code.sha256) {
+        currentConflict = code.draft;
+        $("conflict-panel").hidden = false;
+        $("conflict-message").textContent = "После создания черновика файл «" + currentPath +
+          "» изменился. В редакторе ваш черновик. Выберите версию с диска или сохраните черновик новой попыткой.";
+        codeMeta.sha256 = code.draft.expected_sha256;
+      }
+    }
+    drafts.bind(codeMeta, currentId, activeTrack);
+    updateDirty();
+  }
   async function loadCode(path = null, unitSequence = loadSequence) {
     const request = ++codeLoadSequence;
     const requestedId = currentId, requestedTrack = activeTrack;
@@ -221,8 +249,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       throw error;
     }
     if (request !== codeLoadSequence || unitSequence !== loadSequence || requestedId !== currentId || requestedTrack !== activeTrack) return;
-    codeMeta = code; currentPath = code.relative_path || "";
-    editorController.setContent(code.content || "", { editable: code.editable, targets: code.edit_targets || [] });
+    displayCode(code);
     renderProjectPath(currentUnit.project_dir || code.path || "");
     const select = $("file-select"); select.replaceChildren();
     (code.files || []).filter((item) => item.editable && item.exists !== false).forEach((item) => {
@@ -243,11 +270,17 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   function renderAssignment(unit) {
     const text = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
     window.LearnLesson.renderMarkdown(assignmentEl, text || "", { glossary: unit.glossary || {} });
+    if (["real", "independent"].includes(unit.category)) renderApplied(assignmentEl, unit, api);
     if (unit.id === "ult_02_train") {
       const button = make("button", "secondary", "Расширенный CPU-эксперимент: 120 кадров, 10 эпох, 128 px");
-      button.type = "button"; button.dataset.experimentAction = "true";
+      const source = unit.experiment_baseline;
+      button.type = "button"; button.dataset.experimentAction = source ? "ready" : "missing";
+      button.disabled = !source;
       button.addEventListener("click", () => startJob("experiment").catch(showError));
-      assignmentEl.append(make("p", "muted", "После короткого запуска эксперимент создаст отдельную попытку. Он не меняет достижения и сравнит модели на одинаковых 64 test-кадрах."), button);
+      const summary = source
+        ? `Источник весов best.pt — ${source.attempt_id}, ${source.kind === "check" ? "проверка" : "запуск"} ${source.job_id.slice(0, 8)}, ${source.epochs} эпохи, ${source.imgsz} px. SHA-256 ${source.sha256.slice(0, 12)}…`
+        : "Выполните короткое обучение на CPU в этой попытке. Для сравнения нужны сохранённые веса best.pt.";
+      assignmentEl.append(make("p", "muted", "Эксперимент сравнит модели на одинаковых 64 тестовых кадрах в отдельной попытке. Текущая работа и её зачёт сохранятся."), make("p", "muted", summary), button);
     }
     for (const demo of unit.available_demos || []) {
       const card = make("section", "demo-card");
@@ -374,11 +407,12 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     // Поздний ответ с кодом предыдущего урока не должен перерисовать новый редактор.
     ++codeLoadSequence;
     currentId = id; currentPath = ""; currentConflict = null; codeMeta = { editable: false, sha256: "", path: "" };
+    drafts.bind(null);
     editorController.setContent("", { editable: false });
     $("file-select").replaceChildren(); renderProjectPath(""); $("conflict-panel").hidden = true;
-    await api("/api/workspace", { method: "POST", body: JSON.stringify({ id, track }) });
-    if (sequence !== loadSequence) return;
-    const unit = await api(`/api/unit?id=${encodeURIComponent(id)}&track=${encodeURIComponent(track)}`);
+    // Opening the workspace already returns this unit, including its validated
+    // attempts. Re-reading it here would scan the same dataset a second time.
+    const { unit } = await api("/api/workspace", { method: "POST", body: JSON.stringify({ id, track }) });
     if (sequence !== loadSequence) return;
     // Settle at the incoming lesson's start before the old content is replaced.
     if (focus && !focusTask && $("welcome").hidden) navigation.top(start);
@@ -393,7 +427,11 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     // The catalog title already heads both parts. Keep the guided steps and links in the reading view.
     const reading = unit.markdown.replace(/^# [^\n]+\n/, "").replace(/^## Практика$/m,
       unit.interaction === "quiz" ? "## Как пройти тест" : "## Как выполнить задание");
-    const rendered = window.LearnLesson.renderMarkdown(mdEl, reading, { glossary: unit.glossary || {} });
+    const rendered = window.LearnLesson.renderMarkdown(mdEl, reading, {
+      glossary: unit.glossary || {},
+      predictAttempt: id === "ult_04_predict" ? unit.attempts?.find(a => a.active)?.id : null,
+      showValidation: () => navigateToUnit("ult_03_val", { part: "theory" }).catch(showError),
+    });
     window.LearnLesson.renderToc($("lesson-toc"), rendered.toc);
     selfCheck.render(unit);
     renderAssignment(unit);
@@ -418,7 +456,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (sequence !== loadSequence) return;
     await refreshCatalog();
     if (sequence !== loadSequence) return;
-    navigation.setLesson(id, catalogUnits, focusTask ? "practice" : part);
+    navigation.setLesson(id, catalogUnits, focusTask || codeMeta.draft ? "practice" : part);
     await restoreUnitLatestJob(unit);
     if (sequence !== loadSequence) return;
     // The message is set once, by the open that finished last: an action's own result wins over the default.
@@ -434,6 +472,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
 
   async function saveCode({ allowConflict = false } = {}) {
+    await drafts.flush();
     if (!currentId || !codeMeta.editable || !isDirty()) return true;
     const meta = codeMeta, content = editor.value, unit = currentId, file = currentPath;
     const matches = () => currentId === unit && currentPath === file && codeMeta === meta;
@@ -441,20 +480,23 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     try {
       const saved = await api("/api/code/save", { method: "POST", body: JSON.stringify({
         id: currentId, track: activeTrack, path: currentPath, content, expected_sha256: meta.sha256,
+        editor_token: meta.editor_token,
       }) });
       if (!matches()) return false;
-      codeMeta = Object.assign({}, meta, saved); editorController.acceptCurrent(content);
+      codeMeta = Object.assign({}, meta, saved, {content, draft: null}); editorController.acceptCurrent(content);
+      drafts.bind(codeMeta, currentId, activeTrack);
       $("conflict-panel").hidden = true; currentConflict = null; updateDirty();
       try {
         currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
         $("phase-badge").textContent = phaseLabel(currentUnit);
+        if (["real", "independent"].includes(currentUnit.category)) renderAssignment(currentUnit);
         renderAttempts(currentUnit); renderRequirements(currentUnit, id => showSavedJob(id, loadSequence).catch(showError));
         await refreshCatalog();
       } catch (_) { /* The save is committed; status refresh can happen on the next action. */ }
       return true;
     } catch (error) {
       if (!matches()) return false;
-      if (error.status === 409) {
+      if (error.status === 409 && error.data?.current_sha256) {
         currentConflict = error.data; $("conflict-panel").hidden = false;
         $("conflict-message").textContent = `На диске сохранена другая версия файла «${error.data.path}». Черновик в редакторе оставлен без изменений.`;
         setSaveState("Конфликт сохранения");
@@ -471,7 +513,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (!codeMeta.editable || isDirty()) return;
     const latest = await api(`/api/code?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}&path=${encodeURIComponent(currentPath)}`);
     if (latest.sha256 !== codeMeta.sha256) {
-      codeMeta = latest; editorController.setContent(latest.content, { editable: latest.editable }); updateDirty();
+      displayCode(latest);
       setFeedback("Файл изменился извне. Перед действием загружена актуальная версия.");
     }
   }
@@ -521,6 +563,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       if (currentUnit.interaction === "quiz" && kind === "check") showQuizNotice("Проверяем ответы…", "running");
       else setJobSummary(kind === "run" ? "Запускаем программу…" : "Подготовка…", "running");
       const body = { kind, id: currentId, track: activeTrack };
+      if (kind === "experiment") {
+        body.source_job_id = currentUnit.experiment_baseline.job_id;
+        body.baseline_sha256 = currentUnit.experiment_baseline.sha256;
+      }
       if (kind === "check") { body.task_id = currentUnit.task_id; if (currentUnit.interaction === "quiz") body.answers = quizAnswers(quizEl); }
       if (kind === "run" && currentId === "project_capstone") {
         body.project_mode = mode;
@@ -529,7 +575,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       if (force) body.force_retrain = true;
       if (kind === "demo") body.demo_id = demoId;
       if (kind === "prepare") body.model_name = modelName;
+      const forecast = currentId === "ult_04_predict" ? window.LearnLesson.currentForecast(mdEl) : null;
       const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+      if (forecast) window.LearnLesson.recordForecast(job.job_id, forecast);
       resultFiles.releaseImages();
       activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
       localStorage.setItem("smartrain-learn-active-job", activeJob);
@@ -666,7 +714,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
           currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
           renderModelStatus(currentUnit);
         }
-        if (job.project_mode && job.unit_id === currentId && job.track === activeTrack) {
+        if ((job.project_mode || (job.kind === "run" && ["real", "independent"].includes(currentUnit?.category))
+            || (currentId === "ult_02_train" && ["run", "experiment"].includes(job.kind)))
+            && job.unit_id === currentId && job.track === activeTrack) {
           await refreshCurrentUnitAfterCheck();
           updateActionAvailability();
         }
@@ -724,14 +774,19 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   // ------------------------------------------------------------------ conflicts and errors
   async function chooseDiskVersion() {
-    if (!currentConflict) return;
+    if (!currentConflict && !isDirty()) return;
+    await drafts.discard();
     const code = await api(`/api/code?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}&path=${encodeURIComponent(currentPath)}`);
-    codeMeta = code; editorController.setContent(code.content, { editable: code.editable }); currentConflict = null;
-    $("conflict-panel").hidden = true; updateDirty(); setFeedback("Загружена актуальная версия файла с диска.");
+    displayCode(code);
+    setFeedback("Загружена актуальная версия файла с диска.");
   }
   async function branchDraft() {
     if (!currentConflict) return;
-    const result = await api("/api/new-attempt", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack, path: currentPath, content: editor.value }) });
+    await drafts.flush();
+    const result = await api("/api/new-attempt", { method: "POST", body: JSON.stringify({
+      id: currentId, track: activeTrack, path: currentPath, content: editor.value,
+      expected_sha256: codeMeta.sha256, editor_token: codeMeta.editor_token,
+    }) });
     $("conflict-panel").hidden = true; currentConflict = null;
     await openUnit(currentId, activeTrack, { history: "none", feedback: `Черновик сохранён как новая попытка ${result.attempt_id}.` });
   }
@@ -782,7 +837,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   };
 
   async function initialize() {
-    await bindProfile(api);
+    await bindProfile(api, {
+      beforeEdit: drafts.flush,
+      afterEdit: async () => { if (codeMeta.editable) await loadCode(currentPath); },
+    });
     const progress = await api("/api/progress"); activeTrack = progress.track || "operator";
     skillNames = progress.skill_names || {};
     const status = await api("/api/status"); service.instance = status.instance_id || "";
@@ -902,6 +960,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     withActionLock(async () => { if (await prepareAction()) { await api("/api/new-attempt", { method: "POST", body: JSON.stringify({ id: currentId, track: activeTrack }) }); await openUnit(currentId, activeTrack, { history: "none", feedback: "Начата новая попытка." }); } }).catch(showError);
   });
   $("btn-load-disk").addEventListener("click", () => withActionLock(chooseDiskVersion).catch(showError));
+  $("btn-discard-draft").addEventListener("click", () => withActionLock(chooseDiskVersion).catch(showError));
   $("btn-branch-draft").addEventListener("click", () => withActionLock(branchDraft).catch(showError));
   $("file-select").addEventListener("change", (event) => withActionLock(async () => { if (await prepareAction()) await loadCode(event.target.value); }).catch(showError));
   $("stdin-form").addEventListener("submit", async (event) => { event.preventDefault(); if (!activeJob || activeJobKind !== "run" || activeJobState !== "running" || $("stdin-form").hidden) return; try { await api(`/api/jobs/${encodeURIComponent(activeJob)}/input`, { method: "POST", body: JSON.stringify({ value: $("stdin-value").value }) }); $("stdin-value").value = ""; } catch (error) { showError(error); } });
@@ -925,6 +984,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (id && catalogUnits.some((unit) => unit.id === id)) navigateToUnit(id, { history: "none", part: history.state?.part }).catch(showError);
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUnit) document.title = `${currentUnit.title} — ${BASE_TITLE}`; });
-  window.addEventListener("beforeunload", (event) => { if (isDirty()) { event.preventDefault(); event.returnValue = ""; } });
+  window.addEventListener("beforeunload", event => {
+    if (!drafts.pending()) return;
+    drafts.storeNow();
+    event.preventDefault(); event.returnValue = "";
+  });
   initialize().catch(showError);
 })();

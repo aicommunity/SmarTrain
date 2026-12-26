@@ -4,20 +4,20 @@ from __future__ import annotations
 import json
 import threading
 from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from smartrain.core.training import managed_model_resolver as resolver
 from smartrain.services.learn import catalog
-from smartrain.services.learn.http_service import LearningService
+from smartrain.services.learn.http_service import LearnHTTPServer, LearningService
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace
 
 pytestmark = pytest.mark.learn
 
 TRAINING_UNITS = {"ult_02_train", "ult_03_val", "ult_04_predict", "ult_05_export", "st_04_train_cli",
-                  "st_05_analyze", "st_06_test_registry", "lab_02_knobs", "project_capstone"}
+                  "st_05_analyze", "st_06_test_registry", "lab_02_knobs", "project_capstone",
+                  "real_02_train", "own_02_compare"}
 
 
 @pytest.fixture
@@ -83,7 +83,7 @@ def test_http_prepare_model_endpoint(tmp_path, monkeypatch) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     monkeypatch.setattr(resolver, "prefetch_learn_model", lambda name, root: None)
     service = LearningService(workspace)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server = LearnHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"
     server.origin = "http://127.0.0.1"
     thread = threading.Thread(target=server.serve_forever, daemon=True)

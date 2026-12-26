@@ -80,6 +80,11 @@ def test_partial_and_changed_plan(tmp_path):
     args = (UNIT, "operator", attempt)
     plan = w.upgrade(*args)
     assert list(plan["missing"]) == ["transfer"]
+    source = w.project_dir(UNIT) / "setup_and_scan.py"
+    source.write_bytes(source.read_bytes() + b"\n# Changed after preview\n")
+    with pytest.raises(LearningError):
+        w.upgrade(*args, expected=plan["plan"], preview=False)
+    plan = w.upgrade(*args)
     (old / "datasets/datasets_info.json").write_text("{}")
     with pytest.raises(LearningError):
         w.upgrade(*args, expected=plan["plan"], preview=False)
@@ -88,3 +93,61 @@ def test_partial_and_changed_plan(tmp_path):
     data["reset_at"] = time.time()
     w.save_progress(data)
     assert not w.upgrade(*args)["earned"]
+
+
+def test_programme_interrupted_before_commit_can_be_reopened(tmp_path, monkeypatch):
+    from smartrain.services.learn import programme
+    w = LearningWorkspace(tmp_path)
+    w.create_project("st_01_workspace")
+    data = w.load_progress()
+    for key in ("programme_revision", "programme_history", "requirements_schema", "requirements"):
+        data.pop(key, None)
+    data["tracks"]["operator"]["mastered"] = ["st_01_workspace"]
+    original = json.dumps(data).encode("utf-8")
+    w.progress_path.write_bytes(original)
+    def interrupt(*args):
+        raise OSError("test interruption")
+
+    with monkeypatch.context() as m:
+        m.setattr(programme, "upgrade_programme", interrupt)
+        with pytest.raises(OSError, match="test interruption"):
+            LearningWorkspace(tmp_path)
+    assert w.progress_path.read_bytes() == original
+    assert next(w.state_dir.glob("progress-before-edition-*.json")).read_bytes() == original
+    recovered = LearningWorkspace(tmp_path)
+    status = recovered.status()
+    assert not status["previous_programme"]["complete"]
+    assert "st_01_workspace" in status["previous_programme"]["unconfirmed"]
+    assert status["mastered"] == 0 and status["historical_mastered"] == 1
+    assert LearningWorkspace(tmp_path).status() == status
+
+
+@pytest.mark.parametrize("damaged", [False, True])
+def test_missing_first_practice_from_014_cli_is_restored_only_from_matching_receipts(tmp_path, monkeypatch, damaged):
+    w = LearningWorkspace(tmp_path)
+    w.create_project(UNIT)
+
+    def grade(task, folder, **kwargs):
+        project = kwargs["workdir"] / "p"
+        project.mkdir(parents=True)
+        return dict(ok=True, status=0, skipped=False, exit_code=0, task_id=task,
+                    check_version=w.checks[task]["version"], workdir=str(project))
+
+    monkeypatch.setattr("smartrain.services.learn.workspace.check_task", grade)
+    result = w.run_check(unit_id=UNIT)
+    w.run_check(unit_id=UNIT)
+    data = w.load_progress()
+    data.pop("programme_revision")
+    evidence = data["requirements"][data["active_attempts"][KEY]]
+    evidence.pop("practice")
+    w.save_progress(data)
+    if damaged:
+        report = Path(result["result_path"]) / "learn-result.json"
+        broken = json.loads(report.read_text(encoding="utf-8"))
+        broken["attempt_id"] = "other"
+        report.write_text(json.dumps(broken), encoding="utf-8")
+    upgraded = LearningWorkspace(tmp_path)
+    view = upgraded.unit_view(UNIT)
+    assert view["mastered"] is not damaged
+    assert view["requirements"]["missing"] == (["practice"] if damaged else [])
+    assert view["requirements"]["earned"]["code"] == evidence["code"]

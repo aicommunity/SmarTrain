@@ -114,6 +114,13 @@
     if (/^(https?:\/\/|mailto:)/i.test(target)) {
       node.href = target;
       if (/^https?:\/\//i.test(target)) { node.target = "_blank"; node.rel = "noopener noreferrer"; }
+    } else if (target === "ult_03_val.md" && ctx.showValidation) {
+      node.href = "#/unit/ult_03_val";
+      node.addEventListener("click", event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        ctx.showValidation();
+      });
     } else if (target.startsWith("#")) {
       node.href = target;
       node.addEventListener("click", (event) => {
@@ -265,6 +272,9 @@
         if (images.length === 1) {
           target.append(figure(images[0]));
           if (images[0][2].endsWith("/convolution_filter.svg")) target.append(convolution());
+          if (ctx.predictAttempt && images[0][2].endsWith("/conf_thresholds.svg")) {
+            target.append(predictionForecast(ctx.predictAttempt));
+          }
         }
         else { const gallery = el("div", "gallery"); images.forEach((image) => gallery.append(figure(image))); target.append(gallery); }
         continue;
@@ -434,8 +444,62 @@
     document.body.append(dialog); dialog.showModal(); close.focus();
   }
 
+  // Voluntary forecasts live only in this tab, independently from grades. A job
+  // keeps the choice made before launch, even if a later forecast changes.
+  const predictions = new Map(), runs = new Map();
+  const optionsByChange = { "1": "Больше", "0": "Столько же", "-1": "Меньше" };
+
+  function predictionForecast(attempt) {
+    const box = el("fieldset", "callout callout-example");
+    box.dataset.forecast = attempt;
+    box.append(el("legend", "callout-title", "Ваш прогноз для всех кадров при снижении conf с 0,25 до 0,01"));
+    const controls = el("div", "actions"), note = el("p", "muted");
+    note.setAttribute("role", "status");
+    const update = () => {
+      const choice = predictions.get(attempt);
+      for (const input of controls.querySelectorAll("input")) input.checked = input.value === choice;
+      note.textContent = choice === undefined
+        ? "По желанию. Прогноз не влияет на зачёт."
+        : "Прогноз сохранён в этой вкладке. После запуска откройте «Изображения» и сравните с результатом.";
+    };
+    for (const change of ["1", "0", "-1"]) {
+      const label = el("label"), input = el("input");
+      input.type = "radio";
+      input.name = "prediction-forecast";
+      input.value = change;
+      input.addEventListener("change", () => { predictions.set(attempt, change); update(); });
+      label.append(input, document.createTextNode(" " + optionsByChange[change]));
+      controls.append(label);
+    }
+    const clear = el("button", "secondary", "Снять выбор");
+    clear.type = "button";
+    clear.addEventListener("click", () => { predictions.delete(attempt); update(); });
+    controls.append(clear);
+    box.append(controls, note);
+    update();
+    return box;
+  }
+
+  function currentForecast(target) {
+    const attempt = target.querySelector("[data-forecast]")?.dataset.forecast;
+    const choice = predictions.get(attempt);
+    return choice === undefined ? null : {attempt, choice};
+  }
+
+  function recordForecast(jobId, forecast) {
+    runs.set(jobId, forecast);
+  }
+
+  function forecastReview(jobId, attempt, delta) {
+    const forecast = runs.get(jobId);
+    if (!forecast || forecast.attempt !== attempt) return "";
+    return "Ваш прогноз — «" + optionsByChange[forecast.choice] + "». " +
+      (Number(forecast.choice) === Math.sign(delta) ? "Прогноз совпал. " : "Прогноз не совпал. ");
+  }
+
   function renderMarkdown(target, markdown, options = {}) {
-    const ctx = { glossary: options.glossary || {}, usedIds: new Set(), toc: [], headingsByText: new Map(), termCounter: 0 };
+    const ctx = { glossary: options.glossary || {}, usedIds: new Set(), toc: [], headingsByText: new Map(),
+      termCounter: 0, predictAttempt: options.predictAttempt, showValidation: options.showValidation };
     target.replaceChildren();
     parseBlocks(String(markdown || "").split(/\r?\n/), target, ctx);
     return { toc: ctx.toc };
@@ -459,5 +523,6 @@
     target.append(list);
   }
 
-  window.LearnLesson = { renderMarkdown, renderToc, highlightInto, appendInline };
+  window.LearnLesson = { renderMarkdown, renderToc, highlightInto, appendInline, currentForecast,
+    recordForecast, forecastReview };
 })();

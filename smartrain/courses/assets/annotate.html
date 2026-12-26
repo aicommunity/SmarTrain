@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Разметка фотографий · SmarTrain 1.0</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f3;color:#19352c;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1340px;margin:auto;padding:20px clamp(12px,3vw,42px)}
+header,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:16px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(22px,3vw,30px);letter-spacing:-.03em}
+h2{font-size:18px}
+small,.help{font-size:14px;color:#49655c}
+.badge{font-size:13px;font-weight:650;letter-spacing:.04em}
+.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(320px,1fr);gap:16px;align-items:start}
+section,aside{display:grid;gap:14px;background:white;padding:16px;border:1px solid #d0ddd8;border-radius:14px;min-width:0}
+button,input,textarea{font:inherit;color:inherit;max-width:100%}
+button,input::file-selector-button,input[type=number]{background:#fff;border:1px solid #97ada5;border-radius:7px;padding:8px 12px}
+button,input::file-selector-button{cursor:pointer;font-weight:600;font-size:14px}
+button:hover:enabled,input::file-selector-button:hover{background:#e8f4ef}
+button.primary{color:white;background:#096947;border-color:#096947}
+button.primary:hover:enabled{background:#075238}
+button:disabled,textarea:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #087ab1;outline-offset:3px}
+input[type=number]{width:5.25rem}
+.work{min-height:320px;background:#1a302b;color:#f6faf8;border-radius:8px;display:grid;place-items:center;overflow:auto;max-height:75vh}
+.work.zoom{display:block}
+.work.zoom canvas{width:160%!important;max-width:none}
+#filename{overflow-wrap:anywhere;min-width:0}
+.work p{padding:24px;text-align:center}
+canvas{display:block;cursor:crosshair;max-width:100%;height:auto;touch-action:manipulation}
+[hidden]{display:none!important}
+textarea{resize:vertical;min-height:108px;display:block;width:100%;border:1px solid #98ada4;border-radius:7px;padding:10px;background:#f7faf9;font:14px/1.65 Consolas,monospace}
+#status{background:#e5f4ed;color:#174e38;padding:10px 12px;border-radius:7px;overflow-wrap:anywhere}
+#status.error{background:#fff0d6;color:#783414}
+ol{padding:0;list-style:none;margin:0;max-height:230px;overflow:auto}
+li{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #dce5e1;font-size:14px}
+li span{flex:1}
+li button{padding:5px 10px}
+summary{cursor:pointer}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}section,aside{padding:12px}.work{min-height:200px}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><div class="badge">SmarTrain Learn · 1.0</div><h1>Разметка фотографий</h1></div>
+    <p class="help">Фотография остаётся в браузере. Страница работает без сети.</p>
+  </header>
+  <div class="grid">
+    <section aria-label="Фотография и рамки">
+      <div class="row">
+        <button id="open">Выбрать снимок</button>
+        <input id="photo" type="file" aria-label="Фотография" accept="image/jpeg,image/png,image/webp" hidden>
+        <strong id="filename"></strong>
+      </div>
+      <div class="row">
+        <label for="classId">Номер класса</label>
+        <input id="classId" type="number" step="1" min="0" value="0">
+        <small>Нумерация с нуля по списку в data.yaml.</small>
+        <button id="zoom" disabled aria-pressed="false">Увеличить</button>
+      </div>
+      <div class="work">
+        <p id="placeholder">Выберите JPEG, PNG или WebP.<br>Для урока с крепежом откройте samples/missing.jpg.</p>
+        <canvas id="canvas" tabindex="0" aria-label="Разметка кадра" aria-describedby="hint keys" hidden></canvas>
+      </div>
+      <small id="position"></small>
+      <p id="hint">Щёлкните по двум противоположным углам объекта. Повторите для каждой детали.</p>
+      <div class="row">
+        <button id="undo" disabled>Отменить действие</button>
+        <button id="empty" disabled>Пустой кадр</button>
+      </div>
+      <details class="help"><summary>Управление с клавиатуры</summary>
+        <p id="keys">Перейдите на снимок клавишей Tab. Стрелки сдвигают прицел на пиксель, с Shift — на десять. Enter ставит угол. Esc отменяет первый угол. Для отмены последней правки нажмите Ctrl+Z на снимке.</p>
+      </details>
+    </section>
+    <aside aria-label="Результат">
+      <p id="status" role="status" aria-live="polite">Сначала выберите фотографию.</p>
+      <h2 id="count">Рамки · 0</h2>
+      <ol id="objects" aria-labelledby="count"></ol>
+      <label for="labels"><strong>Строки YOLO</strong></label>
+      <p class="help">Класс, центр X, центр Y, ширина и высота. Для проверки готового TXT вставьте его содержимое и примените строки.</p>
+      <textarea id="labels" aria-label="Строки YOLO" spellcheck="false" wrap="off" disabled></textarea>
+      <div class="row">
+        <button id="apply" disabled>Применить строки</button>
+        <button id="reset" disabled>Вернуть текст</button>
+      </div>
+      <div class="row">
+        <button id="save" class="primary" disabled>Скачать TXT</button>
+        <button id="copy" disabled>Скопировать строки</button>
+      </div>
+      <p class="help">После скачивания поместите TXT рядом с заданием в папку попытки или вставьте строки в редактор Learn. Страница не меняет файлы на диске.</p>
+    </aside>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const canvas = $("canvas"), ctx = canvas.getContext("2d"), labels = $("labels");
+let photo = null, name = "", corner = null, cursor = null, boxes = [], background = false;
+let changes = [], modified = false, draft = false, loading = false;
+function message(text, error = false) {
+  $("status").textContent = text;
+  $("status").classList.toggle("error", error);
+}
+function controls() {
+  const ready = Boolean(photo) && !loading;
+  const canSave = ready && !draft && !corner && (boxes.length || background);
+  $("open").disabled = loading;
+  $("zoom").disabled = !ready;
+  $("save").disabled = !canSave;
+  $("copy").disabled = !canSave || background;
+  $("undo").disabled = !ready || draft || (!corner && !changes.length);
+  $("empty").disabled = !ready || draft || Boolean(corner) || background;
+  $("apply").disabled = $("reset").disabled = !ready || !draft;
+  $("classId").disabled = loading || Boolean(corner);
+  labels.disabled = !ready || Boolean(corner);
+  $("objects").querySelectorAll("button").forEach(b => b.disabled = !ready || draft || Boolean(corner));
+}
+function line(b) {
+  return [b.id, (b.x + b.w / 2).toFixed(8), (b.y + b.h / 2).toFixed(8), b.w.toFixed(8), b.h.toFixed(8)].join(" ");
+}
+function draw() {
+  if (!photo) return;
+  const w = canvas.width, h = canvas.height;
+  ctx.drawImage(photo, 0, 0, w, h);
+  const scale = w / Math.max(1, canvas.getBoundingClientRect().width);
+  ctx.font = "bold " + 14 * scale + "px system-ui";
+  boxes.forEach((b, i) => {
+    const x = b.x*w, y = b.y*h, color = ["#62ffb0","#ffd55e","#78deff","#ff9efe"][b.id%4];
+    ctx.lineWidth = scale * 4; ctx.strokeStyle = "#10241d";
+    ctx.strokeRect(x,y,b.w*w,b.h*h);
+    ctx.lineWidth = scale * 2; ctx.strokeStyle = color;
+    ctx.strokeRect(x,y,b.w*w,b.h*h);
+    const title = (i+1) + " · " + b.id;
+    const width = ctx.measureText(title).width + 10 * scale;
+    const left = Math.min(x, w - width), top = Math.max(0, y - 21 * scale);
+    ctx.fillStyle = color; ctx.fillRect(left, top, width, 20 * scale);
+    ctx.fillStyle = "#10241d"; ctx.fillText(title, left+5*scale, top+15*scale);
+  });
+  if (cursor) {
+    const x = cursor.x*w, y = cursor.y*h;
+    ctx.save(); ctx.lineWidth = scale;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.moveTo(0,y); ctx.lineTo(w,y);
+    ctx.strokeStyle = "#132421"; ctx.stroke(); ctx.setLineDash([4*scale,4*scale]);
+    ctx.strokeStyle = "#fff"; ctx.stroke();
+    if (corner) {
+      ctx.lineWidth = 2*scale;
+      ctx.strokeRect(corner.x*w,corner.y*h,x-corner.x*w,y-corner.y*h);
+    }
+    ctx.restore();
+  }
+}
+function refresh() {
+  $("count").textContent = "Рамки · " + boxes.length;
+  $("objects").replaceChildren();
+  boxes.forEach((b,i) => {
+    const li = document.createElement("li"), text = document.createElement("span"), btn = document.createElement("button");
+    text.textContent = (i+1) + ". Класс " + b.id + " · " + Math.round(b.w*photo.width) + " × " + Math.round(b.h*photo.height) + " пикс.";
+    btn.textContent = "Удалить"; btn.setAttribute("aria-label", "Удалить рамку " + (i+1));
+    btn.onclick = () => update(boxes.filter((_, n) => n !== i), false, "Рамка удалена.");
+    li.append(text, btn); $("objects").append(li);
+  });
+  draft = false;
+  labels.value = boxes.map(line).join("\n");
+  if (photo) $("filename").textContent = name + " · " + photo.width + " × " + photo.height;
+  draw(); controls();
+}
+function update(next, empty, text) {
+  changes.push({boxes, background, modified});
+  if (changes.length > 100) changes.shift();
+  boxes = next; background = empty; modified = true; corner = null; cursor = null;
+  refresh();
+  message((!empty && !boxes.length) ? text + " Для фона нажмите «Пустой кадр»." : text);
+}
+function zoom(enabled) {
+  canvas.parentElement.classList.toggle("zoom",enabled);
+  $("zoom").textContent = enabled ? "Вписать" : "Увеличить";
+  $("zoom").setAttribute("aria-pressed",String(enabled));
+  draw();
+}
+$("zoom").onclick = () => zoom($("zoom").getAttribute("aria-pressed") !== "true");
+$("open").onclick = () => $("photo").click();
+$("photo").onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = "";
+  if ((modified || draft || corner) && !confirm("Открыть другой снимок? Текущая разметка на странице будет заменена.")) return;
+  if (!["image/jpeg","image/png","image/webp"].includes(file.type)) return message("Выберите JPEG, PNG или WebP.", true);
+  const url = URL.createObjectURL(file);
+  loading = true; $("photo").disabled = true; controls();
+  try {
+    const next = new Image();
+    next.src = url;
+    await next.decode();
+    photo = next; name = file.name;
+    const factor = Math.min(1, 2000 / Math.max(photo.width,photo.height));
+    canvas.width = Math.max(1,Math.round(photo.width * factor));
+    canvas.height = Math.max(1,Math.round(photo.height * factor));
+    canvas.style.width = "min(100%," + (62 * photo.width / photo.height) + "vh)";
+    canvas.hidden = false; $("placeholder").hidden = true; $("position").textContent = "";
+    boxes = []; changes = []; corner = cursor = null; modified = background = false;
+    zoom(false); refresh();
+    message("Укажите первый угол или вставьте строки из TXT.");
+  } catch {
+    message("Не удалось прочитать изображение. Проверьте формат файла.", true);
+  } finally {
+    URL.revokeObjectURL(url);
+    loading = false; $("photo").disabled = false; controls();
+  }
+};
+function clamp(n) { return Math.min(1,Math.max(0,n)); }
+function track(point) {
+  cursor = {x: clamp(point.x), y: clamp(point.y)};
+  $("position").textContent = "X " + Math.round(cursor.x*photo.width) + " · Y " + Math.round(cursor.y*photo.height);
+  draw();
+}
+function point(event) {
+  const r = canvas.getBoundingClientRect();
+  return {x:(event.clientX - r.left)/r.width, y:(event.clientY - r.top)/r.height};
+}
+function validId(token) {
+  return /^\d+$/.test(token) && Number.isSafeInteger(Number(token));
+}
+function mark(p) {
+  if (loading || !photo) return;
+  if (draft) return message("Примените изменения текста или нажмите «Вернуть текст».", true);
+  const id = $("classId").value;
+  if (!validId(id)) return message("Номер класса должен быть целым числом от нуля.", true);
+  track(p);
+  if (!corner) {
+    corner = cursor; controls();
+    return message("Теперь укажите противоположный угол. Esc отменит первый.");
+  }
+  const x = Math.min(corner.x,cursor.x), y = Math.min(corner.y,cursor.y);
+  const w = Math.abs(corner.x-cursor.x), h = Math.abs(corner.y-cursor.y);
+  if (w*photo.width < 0.999 || h*photo.height < 0.999) return message("Рамка слишком мала. Укажите другой угол.", true);
+  update([...boxes,{id:Number(id),x,y,w,h}], false, "Проверьте границы и номер класса. Можно добавить ещё одну рамку.");
+}
+canvas.onpointermove = event => { if (!loading) track(point(event)); };
+canvas.onpointerleave = () => { cursor = corner; $("position").textContent = ""; draw(); };
+canvas.onclick = event => mark(point(event));
+canvas.onkeydown = event => {
+  if (event.key === "Escape" && corner) return $("undo").click();
+  if (event.ctrlKey && event.key.toLowerCase() === "z") { event.preventDefault(); return $("undo").click(); }
+  const shift = event.shiftKey ? 10 : 1, p = cursor || {x:0.5,y:0.5};
+  if (event.key === "Enter") return mark(p);
+  const delta = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[event.key];
+  if (delta) {
+    event.preventDefault();
+    track({x:p.x+delta[0]*shift/photo.width, y:p.y+delta[1]*shift/photo.height});
+  }
+};
+$("undo").onclick = () => {
+  if (corner) { corner = cursor = null; controls(); draw(); message("Первый угол отменён."); return; }
+  const previous = changes.pop();
+  if (!previous) return;
+  ({boxes,background,modified} = previous);
+  refresh(); message(background ? "Восстановлен пустой кадр." : "Последняя правка отменена.");
+};
+$("empty").onclick = () => update([],true,"Фон подтверждён. Сохраните пустой TXT без строк.");
+labels.oninput = () => {
+  draft = true; controls(); message("Нажмите «Применить строки», чтобы проверить их и показать рамки.");
+};
+$("reset").onclick = () => { refresh(); message("Текст восстановлен по рисунку."); };
+$("apply").onclick = () => {
+  const rows = labels.value.trim().split(/\r?\n/);
+  if (!labels.value.trim()) return message("Для фона верните текст и нажмите «Пустой кадр».",true);
+  const parsed = [];
+  for (const [i,row] of rows.entries()) {
+    const [id,...tokens] = row.trim().split(/\s+/);
+    const [cx,cy,w,h] = tokens.map(Number);
+    const x = cx-w/2, y = cy-h/2, limit = 1e-8;
+    if (!validId(id) || tokens.length !== 4 ||
+        !tokens.every(t => /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(t) && Number.isFinite(Number(t))) ||
+        w < limit || h < limit || x < -limit || y < -limit || x+w > 1+limit || y+h > 1+limit) {
+      return message("Строка " + (i+1) + ". Нужны целый класс от нуля и четыре числа с точкой. Рамка должна целиком находиться в кадре и иметь ненулевую площадь.",true);
+    }
+    parsed.push({id:Number(id),x,y,w,h});
+  }
+  const duplicate = new Set(parsed.map(line)).size !== parsed.length;
+  update(parsed,false,duplicate ? "Есть одинаковые рамки. Удалите лишнюю строку или рамку." : "Строки применены. Сверьте рамки со снимком.");
+};
+$("save").onclick = () => {
+  const url = URL.createObjectURL(new Blob([labels.value ? labels.value+"\n" : ""],{type:"text/plain;charset=utf-8"}));
+  const link = document.createElement("a");
+  link.href = url; link.download = name.replace(/\.[^.]+$/, "") + ".txt";
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url),2000);
+  modified = false;
+  message("Запрошено скачивание " + link.download + ". Проверьте имя и папку файла.");
+};
+$("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(labels.value);
+    message("Строки скопированы. Вставьте их в нужный TXT.");
+  } catch {
+    labels.focus(); labels.select();
+    message("Браузер ограничил копирование. Текст выделен, нажмите Ctrl+C.");
+  }
+};
+window.addEventListener("resize",draw);
+window.addEventListener("beforeunload",event => {
+  if (modified || draft) { event.preventDefault(); event.returnValue = ""; }
+});
+</script>
+</body>
+</html>

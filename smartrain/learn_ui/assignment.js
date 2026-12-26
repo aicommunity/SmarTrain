@@ -24,6 +24,13 @@ export function renderRunPreview(unit) {
   const command = runCommandText(unit);
   if (!command || unit.interaction === "quiz") { target.hidden = true; return; }
   target.hidden = false;
+  if (["real", "independent"].includes(unit.category)) {
+    target.append("Команда для выбранной папки Learn — ", make("code", "", command),
+      ". Запуск готовит отчёт. После заполнения answer.json нажмите «Проверить».");
+    if (unit.models?.length) target.append(make("p", "",
+      "Стартовые веса yolo11n.pt. Параметры указаны в task.json. Повторная оценка читает сохранённые веса."));
+    return;
+  }
   target.append("«Запустить» выполнит ", make("code", "", command), " в папке урока. Проверка выполняется в отдельной копии. Её результаты доступны во вкладке «Файлы».");
   if (unit.models?.length) {
     const message = unit.selected_checkpoint
@@ -44,7 +51,9 @@ export function renderModelStatus(unit, { onPrepare }) {
   const box = $("model-status"); box.replaceChildren();
   const models = unit.interaction === "quiz" ? [] : unit.models || [];
   box.hidden = !models.length;
-  if (models.length) box.append(make("p", "", "На CPU используются встроенные стартовые веса. Базовые веса нужны для CUDA и отдельного расширенного опыта."));
+  if (models.length) box.append(make("p", "", ["real", "independent"].includes(unit.category)
+    ? "В этом практикуме для CPU и CUDA нужны проверенные базовые веса yolo11n.pt."
+    : "На CPU используются встроенные стартовые веса. Базовые веса нужны для CUDA и отдельного расширенного опыта."));
   const missing = models.filter((model) => !model.ready);
   box.classList.toggle("missing", missing.length > 0);
   if (!models.length) return;
@@ -66,7 +75,10 @@ export function renderModelStatus(unit, { onPrepare }) {
 const ATTEMPT_STATES = { queued: "в очереди", running: "выполняется", passed: "успешно", failed: "не пройдено", error: "ошибка", timeout: "тайм-аут", cancelled: "остановлено", skipped: "пропущено" };
 
 export function attemptStatus(attempt) {
+  if (attempt.mastered) return "Навык подтверждён";
+  if (attempt.completed) return attempt.needs_recheck ? "Практика пройдена. Перепроверьте новый вариант." : "Практика пройдена";
   const success = attempt.latest_successful_check;
+  if (success && attempt.needs_recheck) return "Нужно повторно проверить";
   if (success) return success.current ? (success.phase === "transfer" ? "Навык подтверждён" : "Практика пройдена") : "Нужно повторно проверить";
   return attempt.latest_job ? `Последнее задание: ${ATTEMPT_STATES[attempt.latest_job.state] || attempt.latest_job.state}` : "Проверок пока нет";
 }
@@ -104,7 +116,7 @@ export function requirementsText(unit) {
   const req = unit.requirements;
   if (!req?.missing) return [];
   if (req.upgrade) return ["Это предыдущая версия задания. Проверьте, какие этапы можно зачесть. Старые файлы сохранятся."];
-  const labels = { practice: "Практика", transfer: "Новый вариант", code: "Свой код", project: "Итоговый проект" };
+  const labels = { practice: "Практика", transfer: "Новый вариант", code: "Свой код", project: "Учебный проект" };
   const lines = Object.entries(req.earned).map(([id, proof]) => {
     const source = proof.source === "0.0.13" ? " по попытке " + proof.source_attempt.split("-").pop() + " из 0.0.13" : "";
     return labels[id] + " — зачтено" + source;
@@ -139,11 +151,11 @@ export function renderRequirements(unit, viewSource) {
   const project = unit.id === "project_capstone";
   $("btn-upgrade").hidden = !req.upgrade;
   $("btn-check").hidden = Boolean(req.upgrade);
-  $("btn-probe").hidden = !req.missing || req.upgrade || project;
+  $("btn-probe").hidden = !req.programming || req.upgrade || project;
   $("btn-analyze").hidden = !project || req.upgrade || !unit.project_runs?.full;
   $("btn-run").textContent = project ? "Обучить и проанализировать" : "Запустить";
   if (req.upgrade || req.code_only) $("btn-run").hidden = true;
   if (project || req.upgrade || req.code_only) $("btn-retrain").hidden = true;
-  if (project) $("task-title").textContent = "Итоговый проект";
+  if (project) $("task-title").textContent = "Учебный проект";
   if (req.code_only) $("task-title").textContent = "Самостоятельный код";
 }

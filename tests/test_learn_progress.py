@@ -74,5 +74,8 @@ def test_workspace_progress_and_hints_are_route_specific(tmp_path) -> None:
     data = ws.load_progress()
     data["tracks"]["engineer"]["completed"].append("ult_01_dataset")
     ws.save_progress(data)
-    assert ws.unit_view("ult_01_dataset", "engineer")["completed"]
+    # An old route flag on its own cannot substitute for an attempt receipt.
+    assert ws.unit_view("ult_01_dataset", "engineer")["needs_recheck"]
+    assert not ws.unit_view("ult_01_dataset", "engineer")["completed"]
+    assert ws.public_progress()["tracks"]["engineer"]["historical_completed"] == ["ult_01_dataset"]
     assert not ws.unit_view("ult_01_dataset", "operator")["completed"]

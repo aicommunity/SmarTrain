@@ -1,5 +1,12 @@
 # Release Notes
 
+## 0.0.15
+
+Learn now includes 24 lessons and 57 checks. Six new lessons cover real
+fastener images, evaluation and a required project using the learner's own
+photographs. The previous 18-lesson programme retains its own completion
+record. See the [upgrade instructions and release details](releases/0.0.15.md).
+
 ## 0.0.6
 
 ### Removed: canonical read legacy fallback environment flags

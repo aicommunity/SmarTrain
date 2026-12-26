@@ -18,7 +18,7 @@ st_analyze = "Анализ запусков"
 st_test = "Тестирование и реестр"
 lab_prep = "Подготовка данных"
 lab_knobs = "Эксперименты с параметрами"
-project = "Итоговый проект"
+project = "Учебный проект"
 
 [[units]]
 id = "ml_01_neural_networks"
@@ -291,7 +291,7 @@ id = "st_06_test_registry"
 title = "Тестирование и реестр моделей"
 category = "smartrain"
 duration_minutes = 25
-objective = "Протестировать веса .pt и, если возможно, записать результат в registry."
+objective = "Проверить веса .pt и подтвердить связь записи реестра с тем же запуском."
 tracks = ["operator", "engineer"]
 source = "smartrain/st_06_test_registry.md"
 starter = "starters/st_06_test_registry"

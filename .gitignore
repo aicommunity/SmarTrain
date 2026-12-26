@@ -51,3 +51,8 @@ SmarTrain-Learn/
 
 /installer/tests/dpi_layout/bin/
 /installer/tests/dpi_layout/obj/
+
+# Selected, licensed teaching photographs. Keep all other training inputs local.
+!/smartrain/courses/assets/learn_real/*/images/AUT-*.jpg
+/smartrain/courses/assets/learn_real/**/*.cache
+/tmp/t24/

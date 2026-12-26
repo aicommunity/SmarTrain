@@ -90,6 +90,10 @@
               <div class="path-row"><span class="path-caption">Папка урока:</span> <code id="project-path" class="path-label"></code><button id="btn-copy-path" type="button" class="link-button">Скопировать путь</button><button id="btn-open-folder" type="button" class="link-button" disabled>Открыть папку урока</button></div>
               <div class="file-row"><label for="file-select">Файл</label><select id="file-select" disabled></select><button id="btn-open-editor" type="button" class="secondary" disabled>Открыть во внешнем редакторе</button></div>
               <p id="external-action-status" class="action-status" role="status" aria-live="polite"></p>
+              <div id="draft-panel" hidden>
+                <span id="draft-status" class="muted" role="status"></span>
+                <button id="btn-discard-draft" class="link-button" type="button">Отменить правки и загрузить файл с диска</button>
+              </div>
               <p id="editor-help" class="editor-help">Строки задания отмечены жёлтым. Ctrl+S — сохранить, Ctrl+Enter — запустить, Esc, затем Tab — выйти из редактора.</p>
               <div class="editor-shell"><pre id="line-numbers" aria-hidden="true">1</pre><div class="editor-code"><pre id="editor-highlights" aria-hidden="true"></pre><textarea wrap="off" id="editor" aria-label="Редактор учебного файла" aria-describedby="editor-help" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div></div>
               <div id="requirements" class="requirements" aria-live="polite" hidden></div>

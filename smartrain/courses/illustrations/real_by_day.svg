@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 335" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Сравнение съёмок</title>
+  <desc id="desc">В первой серии стало на одну ложную рамку меньше. Во второй на один пропуск больше.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="920" height="335" rx="24" fill="#f8fafc"/>
+  <text x="460" y="36" font-size="21" font-weight="700" fill="#0f172a" text-anchor="middle">Где именно изменился результат?</text>
+  <rect x="25" y="64" width="422" height="218" fill="#f1f5f9" rx="16" stroke="#94a3b8" stroke-width="2" />
+  <text x="236" y="92" font-size="17" font-weight="700" fill="#334155" text-anchor="middle">День 1  ·  два объекта</text>
+  <text x="73" y="149" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">FP</text>
+  <text x="141" y="135" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">A</text>
+  <rect x="168" y="120" width="212" height="19" fill="#e2e8f0" rx="4" />
+  <rect x="168" y="120" width="212" height="19" fill="#1e3a8a" rx="4" />
+  <text x="401" y="135" font-size="16" font-weight="700" fill="#1e3a8a" text-anchor="middle">2</text>
+  <text x="141" y="162" font-size="15" font-weight="700" fill="#5b21b6" text-anchor="middle">B</text>
+  <rect x="168" y="147" width="212" height="19" fill="#e2e8f0" rx="4" />
+  <rect x="168" y="147" width="106" height="19" fill="#5b21b6" rx="4" />
+  <text x="401" y="162" font-size="16" font-weight="700" fill="#5b21b6" text-anchor="middle">1</text>
+  <text x="73" y="226" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">FN</text>
+  <text x="141" y="212" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">A</text>
+  <rect x="168" y="197" width="212" height="19" fill="#e2e8f0" rx="4" />
+  <text x="401" y="212" font-size="16" font-weight="700" fill="#1e3a8a" text-anchor="middle">0</text>
+  <text x="141" y="239" font-size="15" font-weight="700" fill="#5b21b6" text-anchor="middle">B</text>
+  <rect x="168" y="224" width="212" height="19" fill="#e2e8f0" rx="4" />
+  <text x="401" y="239" font-size="16" font-weight="700" fill="#5b21b6" text-anchor="middle">0</text>
+  <rect x="472" y="64" width="422" height="218" fill="#f1f5f9" rx="16" stroke="#94a3b8" stroke-width="2" />
+  <text x="683" y="92" font-size="17" font-weight="700" fill="#334155" text-anchor="middle">День 2  ·  два объекта</text>
+  <text x="520" y="149" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">FP</text>
+  <text x="588" y="135" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">A</text>
+  <rect x="615" y="120" width="212" height="19" fill="#e2e8f0" rx="4" />
+  <text x="848" y="135" font-size="16" font-weight="700" fill="#1e3a8a" text-anchor="middle">0</text>
+  <text x="588" y="162" font-size="15" font-weight="700" fill="#5b21b6" text-anchor="middle">B</text>
+  <rect x="615" y="147" width="212" height="19" fill="#e2e8f0" rx="4" />
+  <text x="848" y="162" font-size="16" font-weight="700" fill="#5b21b6" text-anchor="middle">0</text>
+  <text x="520" y="226" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">FN</text>
+  <text x="588" y="212" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">A</text>
+  <rect x="615" y="197" width="212" height="19" fill="#e2e8f0" rx="4" />
+  <rect x="615" y="197" width="106" height="19" fill="#1e3a8a" rx="4" />
+  <text x="848" y="212" font-size="16" font-weight="700" fill="#1e3a8a" text-anchor="middle">1</text>
+  <text x="588" y="239" font-size="15" font-weight="700" fill="#5b21b6" text-anchor="middle">B</text>
+  <rect x="615" y="224" width="212" height="19" fill="#e2e8f0" rx="4" />
+  <rect x="615" y="224" width="212" height="19" fill="#5b21b6" rx="4" />
+  <text x="848" y="239" font-size="16" font-weight="700" fill="#5b21b6" text-anchor="middle">2</text>
+  <text x="460" y="311" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">A — исходный порог 0,25. B — порог 0,60. Разница по всей валидации для FP равна −1, для FN равна +1.</text>
+</svg>

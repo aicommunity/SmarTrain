@@ -3,6 +3,20 @@ import { $, make } from "./dom.js";
 import { cleanLogLines, parseProgress } from "./log.js";
 import { predictionRows, renderCsv as renderCsvTable } from "./metrics.js";
 
+// Compare the learner's two runs only. Older or incomplete reports may still
+// be inspected frame by frame, but cannot confirm or refute a forecast.
+export function predictionComparison(rows) {
+  if (!rows.length || !rows.every(([base, selected]) =>
+    base?.key === "baseline" && selected?.key === "selected" &&
+    base.conf === 0.25 && selected.conf === 0.01 && base.imgsz === selected.imgsz &&
+    base.sha256 && base.sha256 === selected.sha256 && base.name === selected.name &&
+    [base, selected].every(item => Number.isInteger(item.box_count) && item.box_count >= 0)
+  )) return null;
+  const before = rows.reduce((total, row) => total + row[0].box_count, 0);
+  const after = rows.reduce((total, row) => total + row[1].box_count, 0);
+  return { before, after, delta: after - before };
+}
+
 export const JOB_STATE_NAMES = { queued: "В очереди", running: "Выполняется", passed: "Успешно", failed: "Не пройдено", error: "Ошибка", timeout: "Превышено время", cancelled: "Остановлено", skipped: "Пропущено" };
 
 export function isRunning(state) { return state === "queued" || state === "running"; }
@@ -325,10 +339,32 @@ export function createResultFiles({ token, api }) {
       const box = make("section", "prediction-view"), controls = make("div", "actions");
       const prev = make("button", "secondary", "Предыдущий кадр"), next = make("button", "secondary", "Следующий кадр");
       const summary = make("p", "muted"), pair = make("div", "prediction-pair");
+      const comparison = predictionComparison(rows);
+      if (comparison) {
+        const {before, after, delta} = comparison;
+        const why = delta > 0
+          ? "Появились дополнительные рамки. Сверьте каждую из них с объектами на снимках. Среди них могут быть ложные срабатывания."
+          : delta === 0
+            ? "Количество не изменилось. Возможно, между порогами нет кандидатов, переживших подавление дублей. Сверьте ещё и координаты."
+            : "Рамок стало меньше. Проверьте, совпадают ли веса и настройки обработки в обоих запусках.";
+        box.append(make("p", "", window.LearnLesson.forecastReview(data.job_id, data.attempt_id, delta) +
+          "Ваша модель, все кадры (" + rows.length + "). При conf = 0,25 рамок было " + before +
+          ", при 0,01 стало " + after + ". " + why));
+      }
       summary.setAttribute("aria-live", "polite");
       function display() {
         const row = rows[index];
         summary.textContent = (index + 1) + " из " + rows.length + " · " + row[0].name;
+        if (comparison && Array.isArray(row[1].boxes) && row[1].boxes.length === row[1].box_count) {
+          const scores = row[1].boxes.map(b => b.confidence);
+          if (scores.every(Number.isFinite)) {
+            const low = scores.filter(s => s > 0.01 && s <= 0.25).sort((a, b) => b - a);
+            summary.textContent += low.length
+              ? " · Оценки рамок между порогами у вашей модели — " +
+                low.map(s => s.toLocaleString("ru", {maximumFractionDigits: 4})).join(", ")
+              : " · У вашей модели нет рамок с оценкой между порогами.";
+          }
+        }
         pair.replaceChildren();
         for (const item of row) {
           const file = files.find(f => f.path === item.path && f.kind === "image");

@@ -379,6 +379,28 @@ def training_loop() -> None:
     save("training_loop.svg", svg)
 
 
+def helmet_resolution() -> None:
+    """Keep the field of view fixed. Magnification makes lost pixels visible."""
+    svg = Svg(980, 408, "Одна каска при трёх размерах входа",
+              "На одном кадре ширина каски уменьшается с 22 до 11 и 5,5 пикселя.")
+    index = 3
+    helmet = next(box for cls, box in scene_boxes(index) if cls == 0)
+    for column, side in enumerate((128, 64, 32)):
+        x, y, size = 50 + column * 315, 58, 250
+        svg.text(x + size / 2, 36, f"{side} × {side}", size=19, weight=700)
+        svg.image(x, y, size, size, scene_png(index, size=side, downsample=side))
+        svg.rect(x, y, size, size, stroke="#cbd5e1")
+        x1, y1, x2, y2 = place(helmet, x, y, size)
+        # Outside the object, so the outline never paints over the helmet.
+        svg.rect(x1 - 4, y1 - 4, x2 - x1 + 8, y2 - y1 + 8, stroke="#fff", sw=5)
+        svg.rect(x1 - 4, y1 - 4, x2 - x1 + 8, y2 - y1 + 8, stroke="#1e3a8a", sw=2)
+        px = fmt((helmet[2] - helmet[0]) * side).replace(".", ",")
+        svg.text(x + size / 2, 341, f"Ширина каски ≈ {px} px", size=17, weight=700, fill="#1e3a8a")
+    svg.text(490, 383, "Рамка отмечает левую каску. Все три изображения увеличены до одного размера для сравнения.",
+             fill=MUTED, size=15)
+    save("helmet_resolution.svg", svg)
+
+
 def learning_rate_steps() -> None:
     svg = Svg(980, 390, "Шаг обучения: слишком маленький, подходящий, слишком большой",
               "На кривой loss от значения веса показаны три последовательности шагов градиентного спуска с разным learning rate.")
@@ -720,10 +742,10 @@ def iou_examples() -> None:
         svg.rect(ox + pred[0], oy + pred[1], 120, 120, fill="#fee2e233", stroke=PRED_COLOR, sw=3, dash="7 4")
         if ix2 > ix1 and iy2 > iy1:
             svg.rect(ox + ix1, oy + iy1, ix2 - ix1, iy2 - iy1, fill="#f59e0b", opacity=0.55)
-        verdict, color = (("совпадение (TP)", "#166534") if value >= 0.5 else ("не совпадение", "#991b1b"))
+        verdict, color = (("порог пройден", "#166534") if value >= 0.5 else ("ниже порога", "#991b1b"))
         svg.text(ox + 100, 310, f"IoU = {value:.2f}", size=20, weight=800, fill=color)
         svg.text(ox + 100, 335, verdict, size=14, weight=600, fill=color)
-    svg.text(490, 40, "IoU = площадь пересечения / площадь объединения", size=18, weight=700)
+    svg.text(490, 40, "IoU = площадь пересечения / площадь объединения · порог 0,5", size=18, weight=700)
     legend(svg, 340, 362, [(GT_COLOR, "разметка", False)])
     legend(svg, 480, 362, [(PRED_COLOR, "предсказание", True)])
     save("iou_examples.svg", svg)
@@ -815,14 +837,14 @@ def pr_curve() -> None:
 
 # ------------------------------------------------------------------ ult_04
 
-CANDIDATES = [  # (class, dx, dy, dw, conf) relative to ground-truth boxes of scene 1
+CANDIDATES = [  # (class, dx, dy, dw, conf) relative to the annotated boxes of scene 3
     (0, 0.0, 0.0, 0.0, 0.88), (0, 0.02, 0.01, 0.01, 0.71), (0, -0.02, 0.0, 0.015, 0.43),
     (1, 0.0, 0.0, 0.0, 0.79), (1, 0.025, 0.02, 0.0, 0.62), (1, -0.015, -0.01, 0.01, 0.34),
 ]
 JUNK = [((0.04, 0.6, 0.16, 0.74), 1, 0.12), ((0.82, 0.18, 0.95, 0.27), 0, 0.05), ((0.55, 0.55, 0.66, 0.66), 1, 0.03)]
 
 
-def _candidate_boxes(index=1):
+def _candidate_boxes(index=3):
     boxes = scene_boxes(index)
     result = []
     for object_index, (cls, box) in enumerate(boxes):
@@ -836,25 +858,35 @@ def _candidate_boxes(index=1):
     return result
 
 
-def nms_before_after() -> None:
-    svg = Svg(980, 430, "NMS: из пачки рамок — одна на объект",
-              "До постобработки вокруг каждого объекта несколько перекрывающихся рамок; NMS оставляет самую уверенную.")
-    index, size = 3, 300
-    candidates = [item for item in _candidate_boxes(index) if item[2] >= 0.25]
+def _nms(candidates, threshold=0.5):
+    """The illustrated class-aware NMS suppresses IoU strictly above threshold."""
     kept = []
     for item in sorted(candidates, key=lambda value: -value[2]):
-        if all(item[0] != other[0] or _iou(item[1], other[1]) < 0.5 for other in kept):
+        if all(item[0] != other[0] or _iou(item[1], other[1]) <= threshold for other in kept):
             kept.append(item)
-    for column, (title, items) in enumerate((("До NMS (conf ≥ 0.25)", candidates), ("После NMS (IoU 0.5)", kept))):
+    return kept
+
+
+def nms_before_after() -> None:
+    svg = Svg(980, 448, "Как NMS подавляет дубли",
+              "В этой сцене из 11 кандидатов остаются четыре рамки. Пунктиром отмечены семь удалённых дублей.")
+    index, size = 3, 300
+    candidates = [item for item in _candidate_boxes(index) if item[2] > 0.25]
+    kept = _nms(candidates)
+    for column, (title, items) in enumerate((("До NMS · conf > 0,25", candidates), ("После NMS · порог IoU 0,5", kept))):
         x = 70 + column * 540
         svg.text(x + size / 2, 40, title, size=18, weight=700)
         svg.image(x, 60, size, size, scene_png(index))
         svg.rect(x, 60, size, size, stroke="#cbd5e1")
-        for cls, box, conf in items:
-            svg.rect(*place(box, x, 60, size), stroke=CLASS_COLORS[cls], sw=2)
+        for item in items:
+            cls, box, _ = item
+            draw_box(svg, *place(box, x, 60, size), CLASS_COLORS[cls], dashed=item not in kept, sw=2)
         svg.text(x + size / 2, 390, f"рамок: {len(items)}", size=16, weight=700, fill=MUTED)
     svg.arrow(390, 210, 590, 210)
-    svg.lines(490, 135, ["Сортируем по conf.", "Убираем дубли одного", "класса при IoU ≥ 0.5."], size=13, fill=MUTED)
+    svg.lines(490, 135, ["Начинаем с самой", "уверенной рамки.", "Сравниваем внутри класса."], size=14, fill=MUTED)
+    svg.lines(490, 252, ["IoU > 0,5", "Убираем более слабую", "из двух рамок."], size=14, fill=MUTED)
+    svg.text(490, 425, "Синие рамки — каски, розовые — жилеты. Пунктиром показаны отброшенные кандидаты.",
+             size=15, fill=INK)
     save("nms_before_after.svg", svg)
 
 
@@ -863,21 +895,17 @@ def conf_thresholds() -> None:
               "Одни и те же предсказания при трёх порогах: низкий оставляет мусор, высокий теряет слабые верные объекты.")
     index, size = 3, 260
     candidates = _candidate_boxes(index)
-    kept_by_nms = []
-    for item in sorted(candidates, key=lambda value: -value[2]):
-        if all(item[0] != other[0] or _iou(item[1], other[1]) < 0.5 for other in kept_by_nms):
-            kept_by_nms.append(item)
     for column, threshold in enumerate((0.01, 0.25, 0.6)):
         x = 40 + column * 320
-        items = [item for item in kept_by_nms if item[2] >= threshold]
+        items = _nms([item for item in candidates if item[2] > threshold])
         svg.text(x + size / 2, 40, f"conf = {threshold}", size=18, weight=700, family=MONO)
         svg.image(x, 60, size, size, scene_png(index))
         svg.rect(x, 60, size, size, stroke="#cbd5e1")
         for cls, box, conf in items:
             draw_box(svg, *place(box, x, 60, size), CLASS_COLORS[cls], f"{conf:.2f}", sw=2)
-        note = {0: "+ ложные срабатывания", 1: "разумный баланс", 2: "слабые объекты пропали"}[column]
+        note = ("3 лишние рамки", "4 верные рамки", "2 пропуска")[column]
         svg.text(x + size / 2, 350, f"рамок: {len(items)} · {note}", size=14, weight=600, fill=MUTED)
-    svg.text(490, 385, "Порог выбирают по задаче: где дороже пропуск (FN) или ложная тревога (FP).", size=14, fill=INK)
+    svg.text(490, 385, "Синие рамки — каски, розовые — жилеты. Во всех трёх случаях порог IoU для NMS равен 0,5.", size=14, fill=INK)
     save("conf_thresholds.svg", svg)
 
 
@@ -982,15 +1010,15 @@ def scan_index() -> None:
     svg.text(378, 195, "scan", size=14, weight=700, fill="#f8fafc", family=MONO)
     svg.rect(430, 60, 520, 290, fill="#0f172a", rx=12)
     json_lines = ['"learn_demo": {', '  "classes": {"helmet": 0, "vest": 1},', '  "structure": "split",',
-                  '  "elements_count": 12,', '  "data_path": "datasets/learn_demo",',
-                  '  "source_ref": "raw_data/learn_demo",', '  "dataset_hash": "42ea9ac1",', '  "modified": false', "}"]
+                  '  "elements_count": 36,', '  "data_path": "datasets/learn_demo",',
+                  '  "source_ref": "raw_data/learn_demo",', '  "dataset_hash": "ef34b8e6",', '  "modified": false', "}"]
     for row, value in enumerate(json_lines):
         svg.add(f'<text x="452" y="{96 + row * 28}" font-size="15" fill="#e2e8f0" font-family="{MONO}" '
                 f'xml:space="preserve">{esc(value)}</text>')
     svg.text(690, 340, "datasets/datasets_info.json", size=13, fill="#94a3b8")
     svg.text(490, 36, "Индекс — каталог наборов: где лежат, какие классы, сколько кадров", size=17, weight=700)
     svg.lines(490, 382, ["Ключ learn_demo потом передают в merge и train вместо пути к data.yaml.",
-                         "Изменили исходники — запустите scan снова: изменится source_signature и hash."], size=14, fill=MUTED)
+                         "После правки исходников повторите scan. Изменения того же размера могут сохранить dataset_hash."], size=14, fill=MUTED)
     save("scan_index.svg", svg)
 
 
@@ -1232,7 +1260,7 @@ def experiment_design() -> None:
     svg = Svg(980, 360, "План честного эксперимента",
               "Два запуска отличаются ровно одним параметром; всё остальное зафиксировано, результаты записываются в таблицу.")
     header = ["", "knob_a", "knob_b"]
-    rows = [["данные", "dataset v1", "dataset v1"], ["модель", "yolo11n.pt", "yolo11n.pt"], ["epochs / batch", "1 / 1", "1 / 1"],
+    rows = [["данные", "dataset v1", "dataset v1"], ["модель", "learn.pt", "learn.pt"], ["epochs / batch", "3 / 4", "3 / 4"],
             ["imgsz", "64", "96"], ["время, с", "запишите", "запишите"], ["mAP50", "запишите", "запишите"]]
     widths = [200, 220, 220]
     y = 50
@@ -1246,7 +1274,7 @@ def experiment_design() -> None:
             svg.text(x + widths[column] / 2, y + 25, value, size=14, weight=700 if row_index == 0 or column == 0 else 400)
             x += widths[column]
         y += 38
-    svg.text(490, 330, "Меняется одна строка (жёлтая) — значит, разницу во времени можно связать с imgsz.", size=14)
+    svg.text(490, 330, "Короткий опыт на CPU. Меняем только размер входа и проверяем разброс при повторах.", size=14)
     save("experiment_design.svg", svg)
 
 
@@ -1289,7 +1317,7 @@ def report_checklist() -> None:
 
 
 FIGURES = [
-    pixels_matrix, convolution_filter, image_axes, feature_hierarchy, training_loop, learning_rate_steps, train_val_curves,
+    pixels_matrix, convolution_filter, image_axes, feature_hierarchy, helmet_resolution, training_loop, learning_rate_steps, train_val_curves,
     data_splits, scene_three_tasks, semantic_vs_instance, yolo_grid_nms, yolo_model_sizes, bbox_normalization,
     label_file_anatomy, transfer_learning, training_log_anatomy, loss_curves, iou_examples, tp_fp_fn, pr_curve,
     nms_before_after, conf_thresholds, export_pipeline, export_parity, workspace_writers, scan_index, merge_remap,

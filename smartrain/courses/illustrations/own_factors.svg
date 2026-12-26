@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 310" role="img" aria-labelledby="t d" font-family="Segoe UI, sans-serif" font-weight="600">
+<title id="t">Что меняется между A и B</title><desc id="d">Оцениваем оба варианта на одних и тех же кадрах val.</desc>
+<rect x="0" y="0" width="980" height="310" rx="7" stroke="none" stroke-width="3" fill="#f7f9fd"/><text x="490" y="38" text-anchor="middle" fill="#193153" font-size="26">Что меняется между A и B</text>
+<rect x="20" y="62" width="460" height="184" rx="7" stroke="none" stroke-width="3" fill="#e5edf8"/>
+<rect x="500" y="62" width="460" height="184" rx="7" stroke="none" stroke-width="3" fill="#e5edf8"/>
+<text x="250" y="108" text-anchor="middle" fill="#193153" font-size="22">Меняем порог</text>
+<text x="250" y="164" text-anchor="middle" fill="#255798" font-size="22">веса 1  →  conf 0,10</text>
+<text x="250" y="212" text-anchor="middle" fill="#08705f" font-size="22">веса 1  →  conf 0,25</text>
+<text x="730" y="108" text-anchor="middle" fill="#193153" font-size="22">Меняем масштаб</text>
+<text x="730" y="164" text-anchor="middle" fill="#255798" font-size="22">старт  →  192  →  веса 1</text>
+<text x="730" y="212" text-anchor="middle" fill="#08705f" font-size="22">старт  →  320  →  веса 2</text>
+<text x="490" y="287" text-anchor="middle" fill="#193153" font-size="19">Оцениваем оба варианта на одних и тех же кадрах val.</text>
+</svg>

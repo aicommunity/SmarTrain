@@ -42,7 +42,7 @@ def test_cache_requires_identical_inputs_and_verified_outputs(tmp_path, monkeypa
             folder = Path(kw["project"]) / kw["name"]
             (folder / "weights").mkdir(parents=True, exist_ok=True)
             (folder / "weights/best.pt").write_bytes(b"weights")
-            (folder / "args.yaml").write_text(yaml.safe_dump(kw), encoding="utf-8")
+            (folder / "args.yaml").write_text(yaml.safe_dump(dict(kw, model=str(self.ckpt_path))), encoding="utf-8")
             (folder / "results.csv").write_text("metrics/mAP50(B)\n0\n0.1\n0.3\n", encoding="utf-8")
 
     model = Model()
@@ -58,10 +58,17 @@ def test_cache_requires_identical_inputs_and_verified_outputs(tmp_path, monkeypa
         folder = data.parent / "run"
         args = yaml.safe_load((folder / "args.yaml").read_text(encoding="utf-8"))
         assert args["data"] == str(data / "data.yaml")
+        assert args["model"] == str(model.ckpt_path)
         return json.loads((folder / "training-source.json").read_text(encoding="utf-8"))["reused"]
 
     assert not exercise("first")
+    old = model.ckpt_path
+    model.ckpt_path = tmp_path / "next version" / "initial.pt"
+    model.ckpt_path.parent.mkdir()
+    old.rename(model.ckpt_path)
     assert exercise("second")
+    original = next(tmp_path.glob(".smartrain-learn/**/args.yaml"))
+    assert yaml.safe_load(original.read_text(encoding="utf-8"))["model"] == str(old)
     next(tmp_path.glob(".smartrain-learn/**/best.pt")).write_bytes(b"corrupted")
     assert not exercise("third")
     assert not exercise("size", 96)

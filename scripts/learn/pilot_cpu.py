@@ -4,8 +4,10 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import re
 import runpy
+import shutil
 import time
 from pathlib import Path
 
@@ -14,6 +16,7 @@ import yaml
 from smartrain.services.learn.jobs import JobManager, LearningWorkspace, RunSession
 
 FIXTURES = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tests/learn_pilot_solutions.py"))
+APPLIED = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tests/learn_applied_solutions.py"))
 EDITS = {
     "ult_01_dataset": ("", "1 0.7422 0.6133 0.1719 0.1953\n"),
     "ult_02_train": ("default=64", "default=96"),
@@ -31,6 +34,28 @@ EDITS = {
 }
 
 
+def transfer_target(uid, unit):
+    if uid == "ult_01_dataset":
+        return "dataset/test/labels/test_8.txt"
+    if uid == "st_01_workspace":
+        return "README.md"
+    return unit["project"]["run"]["target"]
+
+
+def transfer_solution(uid, source):
+    old, new = EDITS[uid]
+    if uid == "ult_01_dataset":
+        if any(line.split()[:1] == ["1"] for line in source.splitlines()):
+            raise ValueError("The starter already contains a vest annotation")
+        return source.rstrip() + "\n" + new
+    replacements = new if isinstance(new, tuple) else (new,)
+    if source.count(old) != len(replacements):
+        raise ValueError(f"{uid}: expected {len(replacements)} edit targets for {old!r}")
+    for replacement in replacements:
+        source = source.replace(old, replacement, 1)
+    return source
+
+
 def run(manager, uid, kind, output, *, reject=False, **options):
     start = time.monotonic()
     job = manager.start(kind, uid, "operator", device="cpu", **options)
@@ -45,8 +70,12 @@ def run(manager, uid, kind, output, *, reject=False, **options):
     print(path.name, job["state"], round(time.monotonic()-start, 1), job.get("detail", ""), flush=True)
     result = job.get("result") or {}
     if reject:
-        assert job["phase"] == "transfer" and job["state"] == "failed", job["state"]
-        assert result.get("ok") is False and not result.get("stale") and job["detail"]
+        expected = "practice" if uid in APPLIED["IDS"] else "transfer"
+        if (job["phase"] != expected or job["state"] != "failed" or result.get("ok") is not False
+                or result.get("status") != 1 or result.get("stale") or result.get("skipped")
+                or not job.get("detail") or (expected == "transfer" and result.get("exit_code") != 0)):
+            raise RuntimeError(f"{uid}: expected a grading refusal, got {job['state']} "
+                               f"(exit={result.get('exit_code')}): {job.get('detail')}")
         return job
     if (job["state"] != "passed" or result.get("exit_code") not in (0, None)
             or (kind == "check" and not result.get("ok"))):
@@ -119,10 +148,35 @@ def main():
     args.root.mkdir(parents=True, exist_ok=True)
     marker.touch()
     w = LearningWorkspace(args.root)
+    if os.environ.get("LEARN_PILOT_MODEL"):
+        from smartrain.core.training.managed_model_resolver import learn_model_cache_dir, verified_cached_model
+        models = learn_model_cache_dir(w.root)
+        models.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(os.environ["LEARN_PILOT_MODEL"], models / "yolo11n.pt")
+        if not verified_cached_model("yolo11n.pt", w.root):
+            raise ValueError("Invalid pilot weights")
     manager = JobManager(w, RunSession())
     failures = []
-    for uid in args.units or [*EDITS, "project_capstone"]:
+    for uid in args.units or list(w.units):
         try:
+            if uid in APPLIED["IDS"]:
+                APPLIED["practice"](w, manager, uid, args.out, run)
+                continue
+            if w.units[uid]["project"]["interaction"] == "quiz":
+                w.create_project(uid)
+                questions = w.checks[w.units[uid]["task"]]["questions"]
+                correct = {q["id"]: q["correct"] for q in questions}
+                first = questions[0]
+                wrong = {**correct, first["id"]: next(o["id"] for o in first["options"]
+                                                        if o["id"] != first["correct"])}
+                negative = w.run_check(unit_id=uid, answers=wrong)
+                assert not negative["ok"] and not negative["diagnostics"][0]["correct"]
+                assert negative["diagnostics"][0]["hint"]
+                positive = w.run_check(unit_id=uid, answers=correct)
+                assert positive["ok"] and len(positive["diagnostics"]) == 6 and w.unit_view(uid)["mastered"]
+                (args.out / f"{uid}-quiz.json").write_text(json.dumps([negative, positive], ensure_ascii=False),
+                                                           encoding="utf-8")
+                continue
             if uid == "project_capstone":
                 project(w, manager, args.out)
                 continue
@@ -141,23 +195,9 @@ def main():
             if not w.unit_view(uid)["mastered"]:
                 run(manager, uid, "check", args.out, reject=True)
                 assert not w.unit_view(uid)["mastered"]
-                target = folder / ({
-                    "ult_01_dataset": "dataset/test/labels/test_8.txt",
-                    "st_01_workspace": "README.md",
-                }.get(uid) or w.get_unit(uid)["project"]["run"]["target"])
-                old, new = EDITS[uid]
+                target = folder / transfer_target(uid, w.get_unit(uid))
                 source = target.read_text(encoding="utf-8")
-                if uid == "ult_01_dataset":
-                    assert new not in source
-                    source = source.rstrip() + "\n" + new
-                elif uid == "st_01_workspace":
-                    assert source.count(old) == len(new)
-                    for replacement in new:
-                        source = source.replace(old, replacement, 1)
-                else:
-                    assert source.count(old) == 1
-                    source = source.replace(old, new)
-                target.write_text(source, encoding="utf-8")
+                target.write_text(transfer_solution(uid, source), encoding="utf-8")
             run(manager, uid, "check", args.out)
             assert w.unit_view(uid)["mastered"]
         except Exception:

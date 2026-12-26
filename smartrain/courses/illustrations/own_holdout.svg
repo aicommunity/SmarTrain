@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 310" role="img" aria-labelledby="t d" font-family="Segoe UI, sans-serif" font-weight="600">
+<title id="t">Граница независимой проверки</title><desc id="d">После подбора по test понадобится новая контрольная серия.</desc>
+<rect x="0" y="0" width="980" height="310" rx="7" stroke="none" stroke-width="3" fill="#f7f9fd"/><text x="490" y="38" text-anchor="middle" fill="#193153" font-size="26">Граница независимой проверки</text>
+<rect x="22" y="68" width="294" height="176" rx="7" stroke="none" stroke-width="3" fill="#e5edf8"/>
+<text x="169" y="111" text-anchor="middle" fill="#255798" font-size="24">Выбор по val</text>
+<text x="169" y="163" text-anchor="middle" fill="#193153" font-size="20">сравнить A и B</text>
+<text x="169" y="210" text-anchor="middle" fill="#08705f" font-size="20">обосновать решение</text>
+<text x="329" y="161" text-anchor="middle" fill="#193153" font-size="22">→</text>
+<rect x="343" y="68" width="294" height="176" rx="7" stroke="none" stroke-width="3" fill="#e5edf8"/>
+<text x="490" y="111" text-anchor="middle" fill="#255798" font-size="24">Фиксация</text>
+<text x="490" y="163" text-anchor="middle" fill="#193153" font-size="20">веса, размер, порог</text>
+<text x="490" y="210" text-anchor="middle" fill="#08705f" font-size="20">выбор сохранён</text>
+<text x="650" y="161" text-anchor="middle" fill="#193153" font-size="22">→</text>
+<rect x="664" y="68" width="294" height="176" rx="7" stroke="none" stroke-width="3" fill="#e5edf8"/>
+<text x="811" y="111" text-anchor="middle" fill="#255798" font-size="24">Контроль test</text>
+<text x="811" y="163" text-anchor="middle" fill="#193153" font-size="20">измерить один вариант</text>
+<text x="811" y="210" text-anchor="middle" fill="#08705f" font-size="20">разобрать ошибки</text>
+<text x="490" y="287" text-anchor="middle" fill="#193153" font-size="19">После подбора по test понадобится новая контрольная серия.</text>
+</svg>
