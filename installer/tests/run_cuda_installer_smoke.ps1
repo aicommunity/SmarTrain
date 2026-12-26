@@ -39,7 +39,7 @@ $uninstallExit = $null
 $record = $null
 $failure = $null
 $settingsFile = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)) `
-    'SmarTrain\ultralytics\settings.json'
+    'SmarTrain\ultralytics\Ultralytics\settings.json'
 $settingsExistedBefore = Test-Path -LiteralPath $settingsFile -PathType Leaf
 $settingsHashAfter = $null
 
