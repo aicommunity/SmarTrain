@@ -24,11 +24,11 @@ def test_lesson_json_examples_are_parseable():
 def test_quiz_quality_budget():
     report = audit()
     all_q = report["groups"]["all"]
-    assert all_q["count"] == 91 and all(row["options"] == 4 for row in report["questions"])
+    assert all_q["count"] == 109 and all(row["options"] == 4 for row in report["questions"])
     assert not all_q["missing_hint"] and not all_q["missing_why"]
     assert .85 <= all_q["mean_ratio"] <= 1.15
-    assert max(all_q["longest"], all_q["shortest"]) <= .35 * 91
-    assert all_q["extreme"] <= 5 and all(18 <= n <= 28 for n in all_q["positions"])
+    assert max(all_q["longest"], all_q["shortest"]) <= .35 * all_q["count"]
+    assert all_q["extreme"] <= 5 and all(21 <= n <= 34 for n in all_q["positions"])
     for key, group in report["groups"].items():
         assert max(group["positions"]) < group["count"]
         if key in {"task", "self_check"}:

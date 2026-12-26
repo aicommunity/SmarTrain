@@ -17,7 +17,7 @@ else:
     import tomli as tomllib
 
 _ID = re.compile(r"^[a-z0-9_]+$")
-_CATEGORIES = {"foundations", "ultralytics", "smartrain", "lab", "project"}
+_CATEGORIES = {"foundations", "ultralytics", "smartrain", "lab", "project", "real", "independent"}
 _TRACKS = {"operator", "engineer"}
 # Sections every lesson must keep; the rest of the structure is up to the author.
 _LESSON_SECTIONS = (
@@ -31,7 +31,8 @@ _IMAGE_SUFFIXES = {".svg", ".png", ".jpg", ".jpeg", ".webp"}
 
 # Content quality gates (see docs/ru/learn/audit-2026-12.md, section 1.4).
 QUALITY_GATES_ENABLED = True
-MIN_PROSE_CHARS = {"foundations": 8000, "ultralytics": 5000, "smartrain": 4200, "lab": 4500, "project": 4000}
+MIN_PROSE_CHARS = {"foundations": 8000, "ultralytics": 5000, "smartrain": 4200, "lab": 4500,
+                   "project": 4000, "real": 4200, "independent": 4200}
 MIN_PROSE_CHARS_BY_UNIT = {"st_02_scan": 6000, "st_04_train_cli": 6000}
 MIN_ILLUSTRATIONS = 2
 MIN_QUIZ_OPTIONS = 3

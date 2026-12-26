@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 342" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Проверка координат гайки</title>
+  <desc id="desc">Кадр 400 × 200. Гайка в рамке от (80, 40) до (160, 120).</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="920" height="342" rx="24" fill="#f8fafc"/>
+  <text x="460" y="36" font-size="21" font-weight="700" fill="#0f172a" text-anchor="middle">Два угла → центр и размеры → доли кадра</text>
+  <rect x="48" y="82" width="400" height="200" fill="#fff" stroke="#475569" stroke-width="2" />
+  <path d="M88 83L88 281" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M128 83L128 281" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M168 83L168 281" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M208 83L208 281" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M248 83L248 281" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M288 83L288 281" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M328 83L328 281" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M368 83L368 281" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M408 83L408 281" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M49 122L447 122" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M49 162L447 162" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M49 202L447 202" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <path d="M49 242L447 242" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+  <text x="48" y="71" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">(0, 0)</text>
+  <text x="248" y="308" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">400 px</text>
+  <text x="24" y="184" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">200</text>
+  <path d="M128,162 l20.0,-35 h40 l20.0,35 l-20.0,35 h-40 Z" stroke="#475569" stroke-width="2" fill="#cbd5e1"/>
+  <circle cx="168" cy="162" r="16.8" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+  <rect x="128" y="122" width="80" height="80" fill="none" stroke="#047857" stroke-width="3" />
+  <text x="120" y="112" font-size="14" font-weight="700" fill="#047857" text-anchor="middle">(80, 40)</text>
+  <text x="214" y="219" font-size="14" font-weight="700" fill="#047857" text-anchor="middle">(160, 120)</text>
+  <circle cx="168" cy="162" r="4" fill="#0f172a"/>
+  <path d="M172 162L237 162" stroke="#64748b" stroke-width="1" fill="none"/>
+  <text x="242" y="168" font-size="16" font-weight="400" fill="#0f172a" text-anchor="start">Центр (120, 80)</text>
+  <rect x="480" y="69" width="411" height="235" fill="#dbeafe" rx="16" stroke="#60a5fa" stroke-width="2" />
+  <text x="685.5" y="97" font-size="17" font-weight="700" fill="#1e3a8a" text-anchor="middle">Класс 1  ·  bolt_nut</text>
+  <text x="685" y="134" font-size="17" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">x = 120 / 400 = 0.30</text>
+  <text x="685" y="163" font-size="17" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">y =  80 / 200 = 0.40</text>
+  <text x="685" y="192" font-size="17" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">w =  80 / 400 = 0.20</text>
+  <text x="685" y="221" font-size="17" font-weight="400" fill="#0f172a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">h =  80 / 200 = 0.40</text>
+  <rect x="525" y="244" width="320" height="40" fill="#0f172a" rx="8" />
+  <text x="685" y="270" font-size="18" font-weight="400" fill="#fff" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">1 0.30 0.40 0.20 0.40</text>
+</svg>

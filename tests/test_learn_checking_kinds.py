@@ -647,7 +647,10 @@ experiment:
 
     assert ok is True
     assert "args.yaml" in detail and "results.csv" in detail
-    readme.write_text(readme.read_text(encoding="utf-8").replace("0.6502", "0.60"), encoding="utf-8")
+    original = readme.read_text(encoding="utf-8")
+    readme.write_text(original.replace("metrics/mAP50(B)", "epoch").replace("0.6502", "2"), encoding="utf-8")
+    assert not ch._evaluate_static(check, project, {})[0]
+    readme.write_text(original.replace("0.6502", "0.60"), encoding="utf-8")
     ok, detail = ch._evaluate_static(check, project, {})
     assert ok is False
     assert "последняя строка" in detail

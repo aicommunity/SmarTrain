@@ -53,10 +53,10 @@ def test_clearml_upload_shows_optional_extra_when_clearml_is_missing(
         upload_run(str(tmp_path / "run"))
 
 
-def test_course_catalog_accepts_current_18_unit_course() -> None:
+def test_course_catalog_accepts_current_24_unit_course() -> None:
     course_root = ROOT / "smartrain" / "courses"
 
-    assert runtime_validation.validate_course_catalog(course_root) == "18 lesson manifests parsed"
+    assert runtime_validation.validate_course_catalog(course_root) == "24 lesson manifests parsed"
 
 
 def test_course_catalog_rejects_duplicate_unit_ids(tmp_path: Path) -> None:

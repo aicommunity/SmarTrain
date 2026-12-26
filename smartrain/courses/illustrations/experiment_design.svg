@@ -18,15 +18,15 @@
   <rect x="170" y="126" width="200" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
   <text x="270" y="151" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">модель</text>
   <rect x="370" y="126" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
-  <text x="480" y="151" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">yolo11n.pt</text>
+  <text x="480" y="151" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">learn.pt</text>
   <rect x="590" y="126" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
-  <text x="700" y="151" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">yolo11n.pt</text>
+  <text x="700" y="151" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">learn.pt</text>
   <rect x="170" y="164" width="200" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
   <text x="270" y="189" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">epochs / batch</text>
   <rect x="370" y="164" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
-  <text x="480" y="189" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">1 / 1</text>
+  <text x="480" y="189" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">3 / 4</text>
   <rect x="590" y="164" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
-  <text x="700" y="189" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">1 / 1</text>
+  <text x="700" y="189" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">3 / 4</text>
   <rect x="170" y="202" width="200" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
   <text x="270" y="227" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">imgsz</text>
   <rect x="370" y="202" width="220" height="38" fill="#fef3c7" stroke="#cbd5e1" stroke-width="1" />
@@ -45,5 +45,5 @@
   <text x="480" y="303" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">запишите</text>
   <rect x="590" y="278" width="220" height="38" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
   <text x="700" y="303" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">запишите</text>
-  <text x="490" y="330" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Меняется одна строка (жёлтая) — значит, разницу во времени можно связать с imgsz.</text>
+  <text x="490" y="330" font-size="14" font-weight="400" fill="#0f172a" text-anchor="middle">Короткий опыт на CPU. Меняем только размер входа и проверяем разброс при повторах.</text>
 </svg>

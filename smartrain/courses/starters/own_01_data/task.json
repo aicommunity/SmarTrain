@@ -1,0 +1,12 @@
+{
+  "topic": "tray",
+  "user": "",
+  "names": [
+    "bolt",
+    "nut"
+  ],
+  "rule": "",
+  "miss_cost": "",
+  "false_alarm_cost": "",
+  "own_photos": false
+}

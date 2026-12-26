@@ -26,11 +26,11 @@
   <text x="452" y="180" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;elements_count&quot;: 36,</text>
   <text x="452" y="208" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;data_path&quot;: &quot;datasets/learn_demo&quot;,</text>
   <text x="452" y="236" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;source_ref&quot;: &quot;raw_data/learn_demo&quot;,</text>
-  <text x="452" y="264" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;dataset_hash&quot;: &quot;42ea9ac1&quot;,</text>
+  <text x="452" y="264" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;dataset_hash&quot;: &quot;ef34b8e6&quot;,</text>
   <text x="452" y="292" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">  &quot;modified&quot;: false</text>
   <text x="452" y="320" font-size="15" fill="#e2e8f0" font-family="Consolas, 'Cascadia Mono', monospace" xml:space="preserve">}</text>
   <text x="690" y="340" font-size="13" font-weight="400" fill="#94a3b8" text-anchor="middle">datasets/datasets_info.json</text>
   <text x="490" y="36" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Индекс — каталог наборов: где лежат, какие классы, сколько кадров</text>
   <text x="490" y="382" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Ключ learn_demo потом передают в merge и train вместо пути к data.yaml.</text>
-  <text x="490" y="400.9" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">Изменили исходники — запустите scan снова: изменится source_signature и hash.</text>
+  <text x="490" y="400.9" font-size="14" font-weight="400" fill="#475569" text-anchor="middle">После правки исходников повторите scan. Изменения того же размера могут сохранить dataset_hash.</text>
 </svg>

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 366" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Два порога</title>
+  <desc id="desc">При переходе с 0,25 на 0,60 исчезают одна верная и одна ложная рамки.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="920" height="366" rx="24" fill="#f8fafc"/>
+  <text x="460" y="36" font-size="21" font-weight="700" fill="#0f172a" text-anchor="middle">Пять предсказаний на четыре эталона</text>
+  <rect x="219" y="68" width="120" height="75" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="279" y="96" font-size="17" font-weight="700" fill="#166534" text-anchor="middle">0,95</text>
+  <text x="279" y="125" font-size="15" font-weight="400" fill="#166534" text-anchor="middle">есть пара</text>
+  <rect x="356" y="68" width="120" height="75" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="416" y="96" font-size="17" font-weight="700" fill="#166534" text-anchor="middle">0,82</text>
+  <text x="416" y="125" font-size="15" font-weight="400" fill="#166534" text-anchor="middle">есть пара</text>
+  <rect x="493" y="68" width="120" height="75" fill="#fef3c7" rx="16" stroke="#f59e0b" stroke-width="2" />
+  <text x="553" y="96" font-size="17" font-weight="700" fill="#92400e" text-anchor="middle">0,75</text>
+  <text x="553" y="125" font-size="15" font-weight="400" fill="#92400e" text-anchor="middle">нет пары</text>
+  <rect x="630" y="68" width="120" height="75" fill="#dcfce7" rx="16" stroke="#4ade80" stroke-width="2" />
+  <text x="690" y="96" font-size="17" font-weight="700" fill="#166534" text-anchor="middle">0,55</text>
+  <text x="690" y="125" font-size="15" font-weight="400" fill="#166534" text-anchor="middle">есть пара</text>
+  <rect x="767" y="68" width="120" height="75" fill="#fef3c7" rx="16" stroke="#f59e0b" stroke-width="2" />
+  <text x="827" y="96" font-size="17" font-weight="700" fill="#92400e" text-anchor="middle">0,32</text>
+  <text x="827" y="125" font-size="15" font-weight="400" fill="#92400e" text-anchor="middle">нет пары</text>
+  <text x="116" y="113" font-size="16" font-weight="400" fill="#475569" text-anchor="middle">Уверенность</text>
+  <text x="116" y="194" font-size="17" font-weight="600" fill="#0f172a" text-anchor="middle">conf = 0,25</text>
+  <rect x="219" y="168" width="120" height="40" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="279" y="194" font-size="16" font-weight="700" fill="#166534" text-anchor="middle">TP</text>
+  <rect x="356" y="168" width="120" height="40" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="416" y="194" font-size="16" font-weight="700" fill="#166534" text-anchor="middle">TP</text>
+  <rect x="493" y="168" width="120" height="40" fill="#fef3c7" rx="8" stroke="#f59e0b" stroke-width="2" />
+  <text x="553" y="194" font-size="16" font-weight="700" fill="#92400e" text-anchor="middle">FP</text>
+  <rect x="630" y="168" width="120" height="40" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="690" y="194" font-size="16" font-weight="700" fill="#166534" text-anchor="middle">TP</text>
+  <rect x="767" y="168" width="120" height="40" fill="#fef3c7" rx="8" stroke="#f59e0b" stroke-width="2" />
+  <text x="827" y="194" font-size="16" font-weight="700" fill="#92400e" text-anchor="middle">FP</text>
+  <text x="116" y="252" font-size="17" font-weight="600" fill="#0f172a" text-anchor="middle">conf = 0,60</text>
+  <rect x="219" y="226" width="120" height="40" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="279" y="252" font-size="16" font-weight="700" fill="#166534" text-anchor="middle">TP</text>
+  <rect x="356" y="226" width="120" height="40" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="416" y="252" font-size="16" font-weight="700" fill="#166534" text-anchor="middle">TP</text>
+  <rect x="493" y="226" width="120" height="40" fill="#fef3c7" rx="8" stroke="#f59e0b" stroke-width="2" />
+  <text x="553" y="252" font-size="16" font-weight="700" fill="#92400e" text-anchor="middle">FP</text>
+  <rect x="630" y="226" width="120" height="40" fill="#f1f5f9" rx="8" stroke="#94a3b8" stroke-width="2" />
+  <text x="690" y="252" font-size="16" font-weight="700" fill="#334155" text-anchor="middle">отсев</text>
+  <rect x="767" y="226" width="120" height="40" fill="#f1f5f9" rx="8" stroke="#94a3b8" stroke-width="2" />
+  <text x="827" y="252" font-size="16" font-weight="700" fill="#334155" text-anchor="middle">отсев</text>
+  <text x="460" y="315" font-size="16" font-weight="400" fill="#475569" text-anchor="middle">Пропуски = 4 − число пар. После смены порога их стало два вместо одного.</text>
+</svg>

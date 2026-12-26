@@ -3,12 +3,11 @@ from __future__ import annotations
 import json
 import re
 import threading
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-from smartrain.services.learn.http_service import LearningService
+from smartrain.services.learn.http_service import LearnHTTPServer, LearningService
 from smartrain.services.learn.job_metrics import collect_metric_summaries, compare_metric_summaries
 from smartrain.services.learn.workspace import LearningWorkspace
 
@@ -30,7 +29,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
     workspace = LearningWorkspace(tmp_path / "learn")
     workspace.save_learner_profile({"name": "Ученик"})
     service = LearningService(workspace)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server = LearnHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"
     server.origin = "http://127.0.0.1"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -49,7 +48,7 @@ def test_browser_quiz_dataset_run_check_hints_and_conflict(tmp_path) -> None:
 
             # A fresh learner sees the course overview first; starting opens the first unit by URL.
             expect(page.locator("#welcome")).to_be_visible()
-            expect(page.locator("#welcome-blocks .welcome-block")).to_have_count(5)
+            expect(page.locator("#welcome-blocks .welcome-block")).to_have_count(7)
             expect(page.locator("#lesson")).to_be_hidden()
             page.locator("#btn-welcome-start").click()
             expect(page.locator("#welcome")).to_be_hidden()
@@ -243,7 +242,7 @@ def test_browser_yolo_info_demo_shows_report_without_changing_lesson_progress(tm
         "running": False, "outcome": "success", "exit_code": 0,
         "log": RESULT_MARKER + json.dumps(report), "log_truncated": False,
     }
-    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server = LearnHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"
     server.origin = "http://127.0.0.1"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -314,7 +313,7 @@ def test_browser_can_view_and_activate_registered_attempts(tmp_path) -> None:
     active_attempt = workspace.load_progress()["active_attempts"]["operator:st_02_scan"]
     assert active_attempt != original_attempt
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server = LearnHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"
     server.origin = "http://127.0.0.1"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -399,7 +398,7 @@ def test_browser_renders_persisted_server_metric_comparison(tmp_path) -> None:
     service.jobs._jobs[current["job_id"]] = current
     service.jobs._write(current)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server = LearnHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"
     server.origin = "http://127.0.0.1"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -476,7 +475,7 @@ def test_browser_can_explicitly_compare_metrics_across_attempts(tmp_path) -> Non
         service.jobs._write(job)
         jobs.append(job)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server = LearnHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"
     server.origin = "http://127.0.0.1"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -535,7 +534,7 @@ def test_browser_late_code_response_cannot_replace_the_selected_lesson(tmp_path)
                 release_code.wait(timeout=3)
             super().do_GET()
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), DelayedHandler)
+    server = LearnHTTPServer(("127.0.0.1", 0), DelayedHandler)
     server.expected_host = "127.0.0.1"
     server.origin = "http://127.0.0.1"
     thread = threading.Thread(target=server.serve_forever, daemon=True)

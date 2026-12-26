@@ -52,6 +52,9 @@ def test_local_project_model_takes_precedence_over_bundled(tmp_path: Path, monke
 
 
 def test_bundle_manifest_cannot_escape_runtime_root(tmp_path: Path, monkeypatch) -> None:
+    # A legitimate fallback in the developer's Learn cache must not mask this test.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(LEARN_ROOT_ENV, raising=False)
     root = tmp_path / "runtime"
     root.mkdir()
     outside = tmp_path / "outside.pt"
@@ -61,6 +64,9 @@ def test_bundle_manifest_cannot_escape_runtime_root(tmp_path: Path, monkeypatch)
                         encoding="utf-8")
     monkeypatch.setenv(RUNTIME_MANIFEST_ENV, str(manifest))
     assert resolve_managed_model("yolo11n.pt") == "yolo11n.pt"
+    monkeypatch.setenv(LEARN_ROOT_ENV, str(tmp_path / "empty-learn"))
+    with pytest.raises(FileNotFoundError):
+        resolve_managed_model("yolo11n.pt")
 
 
 def test_verified_learn_cache_is_used_after_project_and_runtime_models(tmp_path: Path, monkeypatch) -> None:

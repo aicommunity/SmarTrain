@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, TextIO
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from smartrain.services.learn import drafts
 from smartrain.services.learn.job_metrics import compare_selected_metric_summaries
 from smartrain.services.learn.jobs import JobManager
 from smartrain.services.learn.preview import text_preview
@@ -42,6 +43,14 @@ def public_payload(data: Any) -> Any:
             safe["hint"] = data.get("hint") or "Вернитесь к примеру в уроке."
         return safe
     return {key: public_payload(value) for key, value in data.items()}
+
+
+class LearnHTTPServer(ThreadingHTTPServer):
+    """Keep enough pending connections for the browser's parallel ES module imports."""
+
+    # Through Python 3.14 the default backlog is five. On Windows a busy
+    # accept loop then refuses a module and the whole app fails to initialize.
+    request_queue_size = max(64, ThreadingHTTPServer.request_queue_size)
 
 
 class LearningService:
@@ -185,7 +194,9 @@ class LearningService:
             return False
         task_id = str(result.get("task_id") or job.get("task_id") or "")
         check = self.workspace.checks.get(task_id) or {}
-        if check.get("kind") == "quiz" and result.get("editorial_version", 1) != check.get("editorial_version", 1):
+        from .programme import QUIZ_EDITIONS
+        if check.get("kind") == "quiz" and not (
+                QUIZ_EDITIONS.get(unit_id, 1) <= result.get("editorial_version", 1) <= check.get("editorial_version", 1)):
             return False
         if result.get("check_version", check.get("version", 1)) != check.get("version", 1):
             return False
@@ -212,7 +223,13 @@ class LearningService:
             if (successful or {}).get("created_at", 0) < progress.get("reset_at", 0):
                 successful = None
             success_current = self._check_is_current(successful, unit_id, track, str(attempt_id))
+            assessment = {}
+            if unit["project"]["interaction"] == "code":
+                snapshot = {**progress, "active_attempts": {**progress["active_attempts"], key: attempt_id}}
+                status = self.workspace._assessment(unit, snapshot, track)
+                assessment = {field: status[field] for field in ("mastered", "completed", "needs_recheck")}
             attempts.append({
+                **assessment,
                 "id": attempt_id, "number": index, "created_at": attempt.get("created_at"),
                 "active": attempt_id == active_id, "branched_from": attempt.get("branched_from"),
                 "latest_job": self._job_brief(latest),
@@ -286,6 +303,8 @@ class LearningService:
         view = self.workspace.unit_view(unit_id, track)
         key = f"{track}:{unit_id}"
         attempt_id = (self.workspace.load_progress().get("active_attempts") or {}).get(key)
+        if unit_id == "ult_02_train":
+            view["experiment_baseline"] = self.jobs.experiment_baseline(track)
         if unit_id in {"ult_03_val", "ult_04_predict", "ult_05_export"}:
             folder = self.workspace.project_dir(unit_id, track)
             receipt = self.workspace._project_file(folder, "inputs/checkpoint.json")
@@ -310,7 +329,12 @@ class LearningService:
             successful, current=self._check_is_current(successful, unit_id, track, str(attempt_id)),
         )
         verification = (self.workspace.load_progress().get("verified_files") or {}).get(key) or {}
-        view["verified_result_id"] = verification.get("result_id")
+        if view.get("requirements"):
+            earned = view["requirements"]["earned"]
+            view["verified_result_id"] = next((earned[p]["job_id"] for p in ("project", "code", "transfer", "practice")
+                                               if p in earned), None)
+        else:
+            view["verified_result_id"] = verification.get("result_id") if verification.get("attempt_id") == attempt_id else None
         return view
 
     def handler(self):
@@ -359,8 +383,13 @@ class LearningService:
                     "default-src 'self'; connect-src 'self'; style-src 'self'; "
                     "script-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'",
                 )
-                self.end_headers()
-                self.wfile.write(raw)
+                try:
+                    self.end_headers()
+                    self.wfile.write(raw)
+                except ConnectionError:
+                    # Reloading cancels outstanding requests. There is no client
+                    # left to receive a second response from the error handler.
+                    self.close_connection = True
 
             def _json(self, status: int, data: dict[str, Any]) -> None:
                 self._send(status, "application/json; charset=utf-8", json.dumps(public_payload(data), ensure_ascii=False))
@@ -442,11 +471,17 @@ class LearningService:
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, service._attempts(ident, track))
+                    elif path == "/api/applied":
+                        from .applied import view
+                        try:
+                            self._json(200, view(service.workspace, {k: v[0] for k, v in query.items()}))
+                        except (KeyError, OSError, TypeError, ValueError, IndexError) as exc:
+                            raise LearningError(str(exc)) from exc
                     elif path == "/api/code":
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         rel = query.get("path", [None])[0]
-                        self._json(200, service.workspace.read_code(ident, track, rel))
+                        self._json(200, drafts.open_file(service.workspace, ident, track, rel))
                     elif path == "/api/project/files":
                         ident = query.get("id", [""])[0]
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
@@ -557,7 +592,12 @@ class LearningService:
                     if path == "/api/models/prepare":
                         self._json(200, service.workspace.prepare_model(str(body.get("name") or "")))
                         return
-                    if path == "/api/code/save":
+                    if path == "/api/code/draft":
+                        action = "discard" if body.get("discard") is True else "draft"
+                        self._json(200, drafts.change(service.workspace, body, action))
+                    elif path == "/api/code/save" and "editor_token" in body:
+                        self._json(200, drafts.change(service.workspace, body, "save"))
+                    elif path == "/api/code/save":
                         result = service.workspace.save_code(
                             body.get("id", ""),
                             body.get("content", ""),
@@ -596,7 +636,8 @@ class LearningService:
                             preview=body.get("preview") is not False, expected=body.get("plan")))
                     elif path == "/api/new-attempt":
                         self._json(200, service.jobs.new_attempt(body.get("id", ""), body.get("track"),
-                                                                      body.get("path"), body.get("content")))
+                                    body.get("path"), body.get("content"),
+                                    editor=body if "editor_token" in body else None))
                     elif path == "/api/inputs/checkpoint":
                         from smartrain.services.learn.lesson_inputs import bind_checkpoint
                         self._json(200, bind_checkpoint(service.workspace, service.jobs, body.get("id", ""),
@@ -623,7 +664,8 @@ class LearningService:
                                                         model_name=body.get("model_name"),
                                                         force_retrain=body.get("force_retrain", False),
                                                         project_mode=body.get("project_mode"),
-                                                        source_job_id=body.get("source_job_id"))
+                                                        source_job_id=body.get("source_job_id"),
+                                                        baseline_sha256=body.get("baseline_sha256"))
                             self._json(202, result)
                         except LearningError as exc:
                             self._json(exc.status, {"code": exc.code, "error": str(exc)})
@@ -694,7 +736,7 @@ class LearningService:
 
 # Every module the page loads must be listed: anything else under / is a 404.
 UI_STATIC_FILES = frozenset({
-    "app.js", "api.js", "assignment.js", "catalog.js", "navigation.js", "profile.js", "dom.js", "editor.js", "lesson.js", "log.js",
+    "app.js", "api.js", "applied.js", "assignment.js", "catalog.js", "navigation.js", "profile.js", "dom.js", "drafts.js", "editor.js", "lesson.js", "log.js",
     "maintenance.js", "metrics.js", "quiz.js", "results.js", "service.js", "theme.js", "styles.css",
 })
 
@@ -751,7 +793,7 @@ def start_learning_ui(
     service = LearningService(workspace)
     warm_device_probe()
     handler = service.handler()
-    httpd = ThreadingHTTPServer((bind, port), handler)
+    httpd = LearnHTTPServer((bind, port), handler)
     service.httpd = httpd
     httpd.daemon_threads = True
     _, actual_port = httpd.server_address[:2]

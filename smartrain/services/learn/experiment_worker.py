@@ -14,6 +14,9 @@ def run(root: Path, baseline: Path) -> dict:
 
     from smartrain.core.training.managed_model_resolver import resolve_managed_model
     from smartrain.services.learn.demo_dataset import seed_demo_into_project
+    from smartrain.services.learn.execution_profile import configure_cpu_threads
+
+    configure_cpu_threads(default=1)
 
     dataset = seed_demo_into_project(root, profile="cpu_experiment")
     started = time.monotonic()

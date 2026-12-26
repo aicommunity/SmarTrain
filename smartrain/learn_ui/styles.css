@@ -1,4 +1,15 @@
 /* SmarTrain Learn. Colours come from variables so the dark theme only overrides :root. */
+.applied-report{margin:0 0 1rem;padding:1rem;background:var(--panel-soft);border:1px solid var(--line);border-radius:12px;min-width:0;overflow-wrap:anywhere}
+.applied-report details{margin:.65rem 0;padding:.6rem 0;border-top:1px solid var(--line)}
+.applied-report summary{cursor:pointer;color:var(--accent-dark);font-weight:600}
+.applied-report button{margin:.5rem .3rem 0 0}
+.applied-scroll{overflow:auto;max-height:24rem;margin:.75rem 0}
+.applied-scroll table{border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums;width:100%}
+.applied-scroll :is(th,td){white-space:nowrap;border-bottom:1px solid var(--line);padding:.45rem;text-align:right}
+.applied-scroll :is(td,th):first-child{text-align:left}
+.applied-scroll th{background:var(--panel-mute);position:sticky;top:0}
+.applied-pictures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:.5rem;margin-top:.7rem}
+.applied-pictures img{display:block;width:100%;height:auto;border-radius:6px}
 :root{
   color-scheme:light;
   --scroll-thumb:#81948c;--scroll-track:#ebf1ee;--button-hover:var(--accent-dark);

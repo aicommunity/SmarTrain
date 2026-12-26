@@ -689,6 +689,8 @@ def _yolo_label_row(check: dict[str, Any], project: Path) -> tuple[bool, str]:
     expected = ((x1 + x2) / 2 / size, (y1 + y2) / 2 / size, (x2 - x1) / size, (y2 - y1) / size)
     tolerance = float(check.get("tolerance") or 0.003)
     best: tuple[float, str] | None = None
+    labels_found = []
+    added = 0
     for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         parts = line.split()
         if not parts:
@@ -703,7 +705,9 @@ def _yolo_label_row(check: dict[str, Any], project: Path) -> tuple[bool, str]:
         if any(not 0.0 <= value <= 1.0 for value in values):
             return False, f"{rel}, строка {number}: координаты YOLO должны быть долями от 0 до 1, а не пикселями"
         if row_class != class_id:
+            labels_found.append((row_class, values))
             continue
+        added += 1
         error = max(abs(actual - wanted) for actual, wanted in zip(values, expected))
         if best is None or error < best[0]:
             labels = ("x_center", "y_center", "width", "height")
@@ -711,6 +715,24 @@ def _yolo_label_row(check: dict[str, Any], project: Path) -> tuple[bool, str]:
             best = (error, labels[worst])
     if best is None:
         return False, f"в {rel} нет строки класса {class_id}"
+    if "original_test_frame" in check:
+        from .demo_dataset import render_scene
+
+        if added != 1:
+            return False, f"В {rel} жилет размечен несколько раз. Оставьте одну строку класса {class_id}."
+        _, boxes = render_scene(check["original_test_frame"], split="test")
+        for ident, (left, top, right, bottom) in boxes:
+            if ident == class_id:
+                continue
+            target = ((left + right) / (2 * size), (top + bottom) / (2 * size),
+                      (right - left) / size, (bottom - top) / size)
+            match = next((i for i, (other, coords) in enumerate(labels_found)
+                          if other == ident and all(abs(a - b) <= tolerance for a, b in zip(coords, target))), None)
+            if match is None:
+                return False, f"В {rel} потеряна или изменена исходная рамка каски. Верните её строку."
+            labels_found.pop(match)
+        if labels_found:
+            return False, f"В {rel} есть лишняя или повторная рамка. Сохраните исходные каски и один жилет."
     if best[0] <= tolerance:
         return True, f"строка класса {class_id} совпадает с рамкой (отклонение {best[0]:.4f})"
     return False, (f"строка класса {class_id} не совпадает с рамкой: сильнее всего ошибка в {best[1]} "
@@ -722,17 +744,23 @@ def _validate_readme(project: Path, check: dict[str, Any]) -> tuple[bool, str]:
     if not path.is_file():
         return False, f"{path.name} missing"
     text = path.read_text(encoding="utf-8").strip()
-    if len(text) < int(check.get("min_readme_chars") or 40):
-        return False, f"{path.name} needs more meaningful content"
-    for title in check.get("readme_sections") or []:
+    text = re.sub(r"(?s)<!--.*?-->", "", text)
+    text = re.sub(r"(?ms)^```ya?ml[^\n]*\n.*?^```[ \t]*$", "", text)
+    sections = check.get("readme_sections") or []
+    total = 0 if sections else len(text.strip())
+    for title in sections:
         match = re.search(
             rf"(?ms)^##\s+{re.escape(str(title))}\s*$\n(.*?)(?=^##\s+|\Z)", text
         )
         if not match:
-            return False, f"README section missing: {title}"
-        body = match.group(1).strip()
-        if len(body) < 30 or re.search(r"\[[^]]+\]|TODO|TBD|placeholder", body, re.IGNORECASE):
-            return False, f"README section needs a meaningful description: {title}"
+            return False, f"В README отсутствует раздел «{title}»."
+        body = re.sub(r"!?\[([^\]\n]+)\]\([^\n)]*\)", r"\1", match.group(1)).strip()
+        if not body or re.search(r"(?im)^\s*\[.+?\]\s*$|\b(?:TODO|TBD|placeholder)\b", body):
+            return False, f"Заполните раздел README «{title}» своим текстом."
+        total += len(body)
+    minimum = int(check.get("min_readme_chars") or 40)
+    if total < minimum:
+        return False, f"В разделах README {total} символов авторского текста. Требуется не менее {minimum}."
     return True, "README sections are filled"
 
 
@@ -812,8 +840,8 @@ def _capstone_experiment_contract(check: dict[str, Any], project: Path) -> tuple
     metric_name = metric.get("name")
     source = metric.get("source")
     expected_source = str(check.get("metrics_source") or f"{expected_run}/results.csv:last")
-    if not isinstance(metric_name, str) or not metric_name.strip():
-        return False, "experiment.metric.name должен совпадать с именем столбца results.csv"
+    if metric_name != "metrics/mAP50(B)":
+        return False, "В experiment.metric.name укажите метрику качества metrics/mAP50(B) из results.csv."
     if source != expected_source:
         return False, f"experiment.metric.source={source!r}; ожидается {expected_source!r}"
     csv_rel = expected_source.removesuffix(":last")
@@ -834,7 +862,8 @@ def _capstone_experiment_contract(check: dict[str, Any], project: Path) -> tuple
         return False, f"{csv_rel} не содержит строк метрик или столбца {metric_name!r}"
     actual_value = _number_or_none(rows[-1].get(metric_name))
     submitted_value = _number_or_none(metric.get("value"))
-    if actual_value is None or submitted_value is None:
+    if (actual_value is None or submitted_value is None or isinstance(metric.get("value"), bool)
+            or not 0 <= submitted_value <= 1 or not 0 <= actual_value <= 1):
         return False, f"experiment.metric.value и значение {metric_name} в последней строке должны быть конечными числами"
     tolerance = float(check.get("metric_abs_tolerance", 0.0005))
     if abs(submitted_value - actual_value) > tolerance:

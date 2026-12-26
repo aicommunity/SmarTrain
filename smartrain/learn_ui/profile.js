@@ -1,7 +1,7 @@
 import { $ } from "./dom.js";
 
 // One local learner per workspace. Wait for onboarding before opening even a direct lesson URL.
-export async function bindProfile(api) {
+export async function bindProfile(api, { beforeEdit, afterEdit } = {}) {
   const button = $("learner"), dialog = $("profile-dialog"), form = $("profile-form");
   const name = $("learner-name"), email = $("learner-email"), error = $("profile-error");
   const save = $("profile-save"), cancel = $("profile-cancel");
@@ -41,10 +41,13 @@ export async function bindProfile(api) {
     save.disabled = cancel.disabled = true;
     name.readOnly = email.readOnly = true;
     try {
+      const editing = Boolean(profile);
+      if (editing) await beforeEdit?.();
       const result = await api("/api/profile", {
         method: "POST", body: JSON.stringify({ name: name.value.trim(), email: email.value.trim() }),
       });
       profile = result.profile;
+      if (editing) await afterEdit?.();
       display();
       dialog.close();
     } catch (exc) {

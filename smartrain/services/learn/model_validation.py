@@ -166,6 +166,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         parameters = json.loads(args.parameters)
+        if parameters.get("device", "cpu") == "cpu" and args.kind in {"validation", "predict", "project"}:
+            from smartrain.services.learn.execution_profile import configure_cpu_threads
+
+            configure_cpu_threads(default=1)
         if args.kind == "checkpoint":
             result = _checkpoint(parameters)
         elif args.kind == "validation":

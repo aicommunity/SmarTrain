@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 325" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Ширина гайки на входе</title>
+  <desc id="desc">При ширине 960, 320 и 192 пикселя гайка занимает 60, 20 и 12 пикселей.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="920" height="325" rx="24" fill="#f8fafc"/>
+  <text x="460" y="36" font-size="21" font-weight="700" fill="#0f172a" text-anchor="middle">Одна гайка при трёх размерах входа</text>
+  <rect x="26" y="60" width="278" height="201" fill="#f1f5f9" rx="16" stroke="#94a3b8" stroke-width="2" />
+  <text x="165" y="88" font-size="17" font-weight="700" fill="#334155" text-anchor="middle">Кадр  ·  960 px</text>
+  <path d="M105,158 l30.0,-52 h60 l30.0,52 l-30.0,52 h-60 Z" stroke="#475569" stroke-width="2" fill="#cbd5e1"/>
+  <circle cx="165" cy="158" r="25.2" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+  <path d="M105 219L225 219" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M105 214L105 224" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M225 214L225 224" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="165" y="245" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">60 px</text>
+  <rect x="321" y="60" width="278" height="201" fill="#dbeafe" rx="16" stroke="#60a5fa" stroke-width="2" />
+  <text x="460" y="88" font-size="17" font-weight="700" fill="#1e3a8a" text-anchor="middle">Кадр  ·  320 px</text>
+  <path d="M440,158 l10.0,-17 h20 l10.0,17 l-10.0,17 h-20 Z" stroke="#475569" stroke-width="2" fill="#cbd5e1"/>
+  <circle cx="460" cy="158" r="8.4" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+  <path d="M440 219L480 219" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M440 214L440 224" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M480 214L480 224" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="460" y="245" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">20 px</text>
+  <rect x="616" y="60" width="278" height="201" fill="#e0e7ff" rx="16" stroke="#818cf8" stroke-width="2" />
+  <text x="755" y="88" font-size="17" font-weight="700" fill="#3730a3" text-anchor="middle">Кадр  ·  192 px</text>
+  <path d="M743,158 l6.0,-10 h12 l6.0,10 l-6.0,10 h-12 Z" stroke="#475569" stroke-width="2" fill="#cbd5e1"/>
+  <circle cx="755" cy="158" r="5.04" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+  <path d="M743 219L767 219" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M743 214L743 224" stroke="#64748b" stroke-width="2" fill="none"/>
+  <path d="M767 214L767 224" stroke="#64748b" stroke-width="2" fill="none"/>
+  <text x="755" y="245" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">12 px</text>
+  <text x="460" y="295" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">Ширина детали = 60 × ширина входа / 960. Фрагменты показаны при одном увеличении.</text>
+</svg>

@@ -37,10 +37,14 @@ def _without_identity(check: dict) -> dict:
     return {key: value for key, value in check.items() if key not in {"id", "version", "success"}}
 
 
-def test_every_practical_unit_has_a_transfer() -> None:
+def test_original_practical_units_have_a_transfer_and_applied_units_have_one_check() -> None:
     practical = {unit_id for unit_id, unit in UNITS.items()
                  if unit.get("project", {}).get("interaction") == "code" and unit_id != "project_capstone"}
-    assert practical == set(TRANSFER_UNITS)
+    applied = {"real_01_audit", "real_02_train", "real_03_diagnose",
+               "own_01_data", "own_02_compare", "own_03_defend"}
+    assert practical == set(TRANSFER_UNITS) | applied
+    assert applied.isdisjoint(TRANSFER_UNITS)
+    assert all(CHECKS[UNITS[uid]["task"]]["kind"] == "applied" for uid in applied)
 
 
 @pytest.mark.parametrize("unit_id", TRANSFER_UNITS)

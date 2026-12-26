@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 308" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Разбиение по датам</title>
+  <desc id="desc">Учебный пример. Во второй серии четвёртый кадр ошибочно в train.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="920" height="308" rx="24" fill="#f8fafc"/>
+  <text x="460" y="36" font-size="21" font-weight="700" fill="#0f172a" text-anchor="middle">Одна дата съёмки — одна часть набора</text>
+  <text x="281" y="77" font-size="17" font-weight="600" fill="#475569" text-anchor="middle">Назначения до проверки</text>
+  <text x="715" y="77" font-size="17" font-weight="600" fill="#475569" text-anchor="middle">После сверки дат</text>
+  <text x="66" y="129" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">День 1</text>
+  <rect x="120" y="98" width="74" height="50" fill="#dbeafe" rx="8" stroke="#60a5fa" stroke-width="2" />
+  <text x="157" y="129" font-size="17" font-weight="600" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">train</text>
+  <rect x="203" y="98" width="74" height="50" fill="#dbeafe" rx="8" stroke="#60a5fa" stroke-width="2" />
+  <text x="240" y="129" font-size="17" font-weight="600" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">train</text>
+  <rect x="286" y="98" width="74" height="50" fill="#dbeafe" rx="8" stroke="#60a5fa" stroke-width="2" />
+  <text x="323" y="129" font-size="17" font-weight="600" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">train</text>
+  <rect x="369" y="98" width="74" height="50" fill="#dbeafe" rx="8" stroke="#60a5fa" stroke-width="2" />
+  <text x="406" y="129" font-size="17" font-weight="600" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">train</text>
+  <rect x="554" y="98" width="74" height="50" fill="#dbeafe" rx="8" stroke="#60a5fa" stroke-width="2" />
+  <text x="591" y="129" font-size="17" font-weight="600" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">train</text>
+  <rect x="637" y="98" width="74" height="50" fill="#dbeafe" rx="8" stroke="#60a5fa" stroke-width="2" />
+  <text x="674" y="129" font-size="17" font-weight="600" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">train</text>
+  <rect x="720" y="98" width="74" height="50" fill="#dbeafe" rx="8" stroke="#60a5fa" stroke-width="2" />
+  <text x="757" y="129" font-size="17" font-weight="600" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">train</text>
+  <rect x="803" y="98" width="74" height="50" fill="#dbeafe" rx="8" stroke="#60a5fa" stroke-width="2" />
+  <text x="840" y="129" font-size="17" font-weight="600" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">train</text>
+  <path d="M465 123L529 123" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="66" y="203" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">День 2</text>
+  <rect x="120" y="172" width="74" height="50" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="157" y="203" font-size="17" font-weight="600" fill="#166534" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">val</text>
+  <rect x="203" y="172" width="74" height="50" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="240" y="203" font-size="17" font-weight="600" fill="#166534" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">val</text>
+  <rect x="286" y="172" width="74" height="50" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="323" y="203" font-size="17" font-weight="600" fill="#166534" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">val</text>
+  <rect x="369" y="172" width="74" height="50" fill="#dbeafe" rx="8" stroke="#60a5fa" stroke-width="2" />
+  <text x="406" y="203" font-size="17" font-weight="600" fill="#1e3a8a" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">train</text>
+  <rect x="365" y="168" width="82" height="58" fill="none" rx="10" stroke="#b45309" stroke-width="3" />
+  <rect x="554" y="172" width="74" height="50" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="591" y="203" font-size="17" font-weight="600" fill="#166534" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">val</text>
+  <rect x="637" y="172" width="74" height="50" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="674" y="203" font-size="17" font-weight="600" fill="#166534" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">val</text>
+  <rect x="720" y="172" width="74" height="50" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="757" y="203" font-size="17" font-weight="600" fill="#166534" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">val</text>
+  <rect x="803" y="172" width="74" height="50" fill="#dcfce7" rx="8" stroke="#4ade80" stroke-width="2" />
+  <text x="840" y="203" font-size="17" font-weight="600" fill="#166534" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace">val</text>
+  <rect x="799" y="168" width="82" height="58" fill="none" rx="10" stroke="#b45309" stroke-width="3" />
+  <path d="M465 197L529 197" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="460" y="268" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">В этой задаче известна одна ошибка. Исправляем только назначение одного снимка.</text>
+</svg>

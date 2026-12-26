@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 310" role="img" aria-labelledby="t d" font-family="Segoe UI, sans-serif" font-weight="600">
+<title id="t">Пять кадров с двенадцатью крышками</title><desc id="d">Вариант B добавил три ложные рамки и сократил число пропусков на два.</desc>
+<rect x="0" y="0" width="980" height="310" rx="7" stroke="none" stroke-width="3" fill="#f7f9fd"/><text x="490" y="38" text-anchor="middle" fill="#193153" font-size="26">Пять кадров с двенадцатью крышками</text>
+<text x="244" y="90" text-anchor="middle" fill="#193153" font-size="22">Ложные рамки FP</text>
+<text x="64" y="138" text-anchor="middle" fill="#193153" font-size="22">A</text>
+<rect x="92" y="110" width="120" height="39" rx="7" stroke="none" stroke-width="3" fill="#255798"/>
+<text x="239" y="138" text-anchor="middle" fill="#193153" font-size="22">2</text>
+<text x="64" y="206" text-anchor="middle" fill="#193153" font-size="22">B</text>
+<rect x="92" y="178" width="300" height="39" rx="7" stroke="none" stroke-width="3" fill="#08705f"/>
+<text x="419" y="206" text-anchor="middle" fill="#193153" font-size="22">5</text>
+<text x="709" y="90" text-anchor="middle" fill="#193153" font-size="22">Пропуски FN</text>
+<text x="529" y="138" text-anchor="middle" fill="#193153" font-size="22">A</text>
+<rect x="557" y="110" width="240" height="39" rx="7" stroke="none" stroke-width="3" fill="#255798"/>
+<text x="824" y="138" text-anchor="middle" fill="#193153" font-size="22">4</text>
+<text x="529" y="206" text-anchor="middle" fill="#193153" font-size="22">B</text>
+<rect x="557" y="178" width="120" height="39" rx="7" stroke="none" stroke-width="3" fill="#08705f"/>
+<text x="704" y="206" text-anchor="middle" fill="#193153" font-size="22">2</text>
+<text x="490" y="287" text-anchor="middle" fill="#193153" font-size="19">Вариант B добавил три ложные рамки и сократил число пропусков на два.</text>
+</svg>

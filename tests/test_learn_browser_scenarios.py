@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 import contextlib
+import re
 import threading
 from collections.abc import Iterator
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-from smartrain.services.learn.http_service import LearningService
+from smartrain.services.learn.http_service import LearnHTTPServer, LearningService
 from smartrain.services.learn.job_metrics import collect_metric_summaries
 from smartrain.services.learn.workspace import LearningWorkspace
 
@@ -17,10 +17,10 @@ pytestmark = pytest.mark.learn_ui
 
 
 @contextlib.contextmanager
-def serve(service: LearningService, *, onboarded=True) -> Iterator[ThreadingHTTPServer]:
+def serve(service: LearningService, *, onboarded=True) -> Iterator[LearnHTTPServer]:
     if onboarded and not service.workspace.learner_profile():
         service.workspace.save_learner_profile({"name": "Ученик"})
-    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server = LearnHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"  # type: ignore[attr-defined]
     server.origin = "http://127.0.0.1"  # type: ignore[attr-defined]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -50,12 +50,137 @@ def browser_page(viewport: dict[str, int] | None = None, *, classic=False):
             browser.close()
 
 
-def url(server: ThreadingHTTPServer, path: str = "/") -> str:
+def url(server: LearnHTTPServer, path: str = "/") -> str:
     return f"http://127.0.0.1:{server.server_address[1]}{path}"
+
+
+def test_applied_review_is_bound_to_attempt_and_works_on_small_screen(tmp_path, monkeypatch):
+    import runpy
+
+    from smartrain.services.learn.applied_worker import run
+
+    ws = LearningWorkspace(tmp_path)
+    uid = "own_01_data"
+    folder = ws.create_project(uid)
+    fixtures = runpy.run_path(str(Path(__file__).with_name("learn_applied_solutions.py")))
+    fixtures["source"](folder)
+    with monkeypatch.context() as m:
+        m.chdir(folder)
+        run(ws, "operator", uid, "cpu")
+    with serve(LearningService(ws)) as server, browser_page({"width": 390, "height": 850}) as (page, expect):
+        page.goto(url(server, "/#/unit/" + uid), wait_until="networkidle")
+        page.locator("#part-practice").click()
+        panel = page.locator(".applied-report")
+        expect(panel).to_contain_text("Проверьте паспорт")
+        panel.get_by_role("button", name="Перечень снимков").click()
+        expect(panel).to_contain_text("1–12 из 12")
+        panel.get_by_role("button", name="Снимок val").click()
+        expect(panel.locator("img")).to_have_count(2)
+        page.wait_for_function("[...document.querySelectorAll('.applied-report img')].every(i => i.naturalWidth > 0)")
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+        page.goto(url(server, "/#/unit/own_03_defend"))
+        page.reload(wait_until="networkidle")
+        page.locator("#part-practice").click()
+        expect(panel).to_contain_text("Сначала завершите")
+        expect(panel.locator("a")).to_have_attribute("href", "#/unit/own_02_compare")
+        expect(page.locator("#lesson-next")).to_be_disabled()
 
 
 def lesson_ready(page, expect, timeout: int = 30000) -> None:
     expect(page.locator("#lesson")).to_have_attribute("aria-busy", "false", timeout=timeout)
+
+
+def test_draft_recovery_on_another_port_and_explicit_disk_choice(tmp_path):
+    root = tmp_path / "learn"
+    ws = LearningWorkspace(root)
+    route = "/#/unit/real_02_train"
+    with browser_page() as (page, expect), serve(LearningService(ws)) as first:
+        page.goto(url(first, route), wait_until="networkidle")
+        lesson_ready(page, expect)
+        page.locator("#part-practice").click()
+        page.locator("#file-select").select_option("answer.json")
+        editor = page.locator("#editor")
+        expect(editor).to_have_value(re.compile("class_objects"))
+        path = ws.project_dir("real_02_train", "operator") / "answer.json"
+        original = path.read_bytes()
+        draft = '{"observation":"виден блик на гайке"}'
+        editor.fill(draft)
+        expect(page.locator("#draft-status")).to_contain_text("Черновик сохранён")
+        assert path.read_bytes() == original
+        # A fresh service on a different port has neither JS state nor the previous origin's storage.
+        with serve(LearningService(LearningWorkspace(root))) as second:
+            page.goto(url(second, route), wait_until="networkidle")
+            lesson_ready(page, expect)
+            expect(page.locator("#file-select")).to_have_value("answer.json")
+            expect(editor).to_be_visible()
+            expect(editor).to_have_value(draft)
+            expect(page.locator("#draft-status")).to_contain_text("восстановлен")
+            assert path.read_bytes() == original
+            external = '{"observation":"новая версия с диска"}'
+            path.write_text(external, encoding="utf-8")
+            page.reload(wait_until="networkidle")
+            lesson_ready(page, expect)
+            expect(page.locator("#conflict-panel")).to_be_visible()
+            expect(editor).to_have_value(draft)
+            assert path.read_text(encoding="utf-8") == external
+            page.locator("#btn-load-disk").click()
+            expect(editor).to_have_value(external)
+            expect(page.locator("#draft-panel")).to_be_hidden()
+            assert not list((ws.state_dir / "drafts").glob("*.json"))
+            # Start another draft, reload, and commit explicitly.
+            editor.fill(draft)
+            expect(page.locator("#draft-status")).to_contain_text("Черновик сохранён")
+            page.reload(wait_until="networkidle")
+            lesson_ready(page, expect)
+            expect(editor).to_have_value(draft)
+            page.locator("#btn-save").click()
+            expect(page.locator("#save-state")).to_have_text("Сохранено")
+            assert path.read_text(encoding="utf-8") == draft
+            assert not list((ws.state_dir / "drafts").glob("*.json"))
+
+
+def test_predict_optional_forecast_uses_matching_frames_and_learner_only(tmp_path):
+    import json
+
+    def run(conf, scores):
+        return {"conf": conf, "imgsz": 64, "output_dir": "comparison", "frames": [{
+            "name": "a.jpg", "sha256": "a" * 64, "box_count": len(scores),
+            "boxes": [{"confidence": score} for score in scores]}]}
+
+    report = {"baseline": run(.25, [.81]), "selected": run(.01, [.81, .12]), "reference": run(.01, [.99] * 5)}
+    with serve(LearningService(LearningWorkspace(tmp_path))) as server, browser_page() as (page, expect):
+        page.goto(url(server, "/#/unit/ult_04_predict"), wait_until="networkidle")
+        lesson_ready(page, expect)
+        forecast = page.locator("[data-forecast]")
+        expect(forecast).to_be_visible()
+        forecast.get_by_label("Больше", exact=True).check()
+        page.route("**/api/results/forecast-job/file?*", lambda r: r.fulfill(json={"text": json.dumps(report)}))
+        page.evaluate("""async () => {
+            const lesson = window.LearnLesson;
+            const forecast = lesson.currentForecast(document.querySelector("#markdown"));
+            const {createResultFiles} = await import("/results.js");
+            lesson.recordForecast("forecast-job", forecast);
+            document.querySelector('[name="prediction-forecast"][value="-1"]').click();
+            createResultFiles({token: ""}).renderList({
+                job_id: "forecast-job", attempt_id: forecast.attempt,
+                files: [{path:"comparison/prediction_report.json", kind:"text", size:200}]
+            });
+        }""")
+        view = page.locator(".prediction-view")
+        expect(view).to_contain_text("Прогноз совпал")
+        expect(view).to_contain_text("было 1, при 0,01 стало 2")
+        expect(view).to_contain_text("0,12")
+        assert page.evaluate("""async report => {
+            const {predictionRows} = await import("/metrics.js");
+            const {predictionComparison} = await import("/results.js");
+            const original = window.LearnLesson.forecastReview("forecast-job", "other-attempt", 1);
+            report.baseline.frames[0].sha256 = "wrong";
+            return !original && predictionComparison(predictionRows(report)) === null;
+        }""", report)
+        forecast.get_by_role("button", name="Снять выбор").click()
+        assert page.evaluate("window.LearnLesson.currentForecast(document.querySelector('#markdown'))") is None
+        page.locator('#markdown a[href="#/unit/ult_03_val"]').click()
+        expect(page).to_have_url(re.compile("ult_03_val$"))
 
 
 def relative_luminance(css_color: str) -> float:
@@ -107,7 +232,7 @@ def test_parts_keep_scroll_draft_and_result_tab(tmp_path):
         lesson_ready(page, expect)
         theory, practice = page.locator("#part-theory"), page.locator("#part-practice")
         expect(page.locator("#practice")).to_be_hidden()
-        expect(page.locator("#lesson-top")).to_have_text("Урок 6 из 18")
+        expect(page.locator("#lesson-top")).to_have_text("Урок 6 из 24")
         page.locator("#contents").click()
         expect(page.locator("#program")).to_be_hidden()
         page.locator("#contents").click()
@@ -191,10 +316,10 @@ def test_compact_program_and_quiz_switching(tmp_path):
         expect(page.locator("#contents")).to_be_focused()
         page.locator("#contents").click()
         page.locator('[data-id="project_capstone"]').click()
-        expect(page.locator("#lesson-top")).to_have_text("Урок 18 из 18")
-        expect(page.locator("#lesson-next")).to_be_disabled()
+        expect(page.locator("#lesson-top")).to_have_text("Урок 18 из 24")
+        expect(page.locator("#lesson-next")).to_be_enabled()
         page.locator("#lesson-prev").click()
-        expect(page.locator("#lesson-top")).to_have_text("Урок 17 из 18")
+        expect(page.locator("#lesson-top")).to_have_text("Урок 17 из 24")
         for width in (320, 390, 768, 900, 901, 960, 1280, 1920):
             page.set_viewport_size({"width": width, "height": 768})
             for part in ("practice", "theory"):
@@ -464,6 +589,7 @@ def test_finish_capstone_first_then_open_registry(tmp_path):
     }
     p["requirements"][p["active_attempts"][key]] = {"project": {
         "version": w.checks[unit["task"]]["version"], "unit_version": unit["version"],
+        "job_id": "project-fixture", "source_attempt": p["active_attempts"][key],
         "fingerprint": w._source_fingerprint(folder, unit), "source": "current"}}
     w.save_progress(p)
     uid = "st_06_test_registry"
@@ -480,8 +606,8 @@ def test_finish_capstone_first_then_open_registry(tmp_path):
         page.goto(url(server, "/#/unit/project_capstone"), wait_until="networkidle")
         lesson_ready(page, expect)
         page.locator("#part-practice").click()
-        expect(page.locator("#next-unit")).to_contain_text("Как нейросеть видит изображение")
-        expect(page.locator("#progress-count")).to_contain_text("1 / 18")
+        expect(page.locator("#next-unit")).to_contain_text("Аудит и разметка болтовых соединений")
+        expect(page.locator("#progress-count")).to_contain_text("1 / 24")
         page.locator('[data-id="st_06_test_registry"]').click()
         lesson_ready(page, expect)
         page.locator("#part-practice").click()
@@ -776,8 +902,10 @@ def test_navigation_retains_header_and_returns_to_reading(tmp_path, width):
         assert page.evaluate("Math.max(...window.headerSamples)") <= 0
         page.evaluate("window.headerSamples = null; window.scrollTo(0, 0)")
         page.locator("#lesson-prev").click()
-        expect(page.locator("#lesson-top")).to_have_text("Урок 5 из 18")
+        # The first visit also creates the dataset. Its lesson number is
+        # committed with the navigation controls at the end of the open.
         lesson_ready(page, expect)
+        expect(page.locator("#lesson-top")).to_have_text("Урок 5 из 24")
         assert nav.bounding_box()["y"] == pytest.approx(initial, abs=1)
 
 

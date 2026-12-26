@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 345" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Неверный класс</title>
+  <desc id="desc">Головка найдена. Гайку приняли за головку. Получается TP 1, FP 1, FN 1.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#64748b"/></marker></defs>
+  <rect width="920" height="345" rx="24" fill="#f8fafc"/>
+  <text x="460" y="36" font-size="21" font-weight="700" fill="#0f172a" text-anchor="middle">Две рамки и два объекта. Сколько совпадений?</text>
+  <rect x="62" y="62" width="370" height="210" fill="#fff" rx="12" stroke="#cbd5e1" stroke-width="2" />
+  <path d="M97,167 l30.5,-53 h61 l30.5,53 l-30.5,53 h-61 Z" stroke="#475569" stroke-width="2" fill="#cbd5e1"/>
+  <rect x="97" y="113" width="122" height="108" fill="none" stroke="#047857" stroke-width="3" />
+  <text x="97" y="102" font-size="16" font-weight="700" fill="#047857" text-anchor="start">T0   c0</text>
+  <rect x="105" y="119" width="122" height="108" fill="none" stroke="#b45309" stroke-width="3" stroke-dasharray="7 4" />
+  <text x="105" y="249" font-size="16" font-weight="700" fill="#b45309" text-anchor="start">P0   c0</text>
+  <text x="326" y="133" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">Головка</text>
+  <text x="326" y="173" font-size="16" font-weight="400" fill="#0f172a" text-anchor="middle">Пара T0 и P0</text>
+  <text x="326" y="211" font-size="20" font-weight="700" fill="#047857" text-anchor="middle">TP</text>
+  <rect x="489" y="62" width="370" height="210" fill="#fff" rx="12" stroke="#cbd5e1" stroke-width="2" />
+  <path d="M524,167 l30.5,-53 h61 l30.5,53 l-30.5,53 h-61 Z" stroke="#475569" stroke-width="2" fill="#cbd5e1"/>
+  <circle cx="585" cy="167" r="25.619999999999997" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+  <rect x="524" y="113" width="122" height="108" fill="none" stroke="#047857" stroke-width="3" />
+  <text x="524" y="102" font-size="16" font-weight="700" fill="#047857" text-anchor="start">T1   c1</text>
+  <rect x="532" y="119" width="122" height="108" fill="none" stroke="#b45309" stroke-width="3" stroke-dasharray="7 4" />
+  <text x="532" y="249" font-size="16" font-weight="700" fill="#b45309" text-anchor="start">P1   c0</text>
+  <text x="753" y="133" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">Гайка</text>
+  <text x="753" y="173" font-size="16" font-weight="400" fill="#0f172a" text-anchor="middle">Классы разные</text>
+  <text x="753" y="211" font-size="20" font-weight="700" fill="#b45309" text-anchor="middle">FP + FN</text>
+  <text x="460" y="309" font-size="16" font-weight="400" fill="#475569" text-anchor="middle">T — разметка, P — предсказание. Класс c0 — головка, c1 — гайка.</text>
+</svg>

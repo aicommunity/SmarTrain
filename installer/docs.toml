@@ -34,7 +34,10 @@ user_guide_pages = [
 learn_pages = [
   "docs/ru/learn/first-run.md",
   "docs/ru/learn/curriculum.md",
+  "docs/ru/learn/annotation.md",
+  "docs/ru/learn/real-pilot.md",
   "docs/ru/learn/teachers.md",
+  "docs/ru/learn/pilot-sheet.md",
 ]
 
 [books]

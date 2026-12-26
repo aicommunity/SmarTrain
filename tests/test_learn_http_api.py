@@ -1,26 +1,42 @@
 import json
 import threading
 import time
+from contextlib import ExitStack
 from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-from smartrain.services.learn.http_service import LearningService
+from smartrain.services.learn.http_service import UI_STATIC_FILES, LearnHTTPServer, LearningService
 from smartrain.services.learn.job_metrics import collect_metric_summaries
 from smartrain.services.learn.workspace import LearningWorkspace
 
 pytestmark = pytest.mark.learn
 
 
+def test_parallel_imports_can_queue_before_the_server_accepts(tmp_path):
+    """Reproduce a busy accept loop without sleeps or simultaneous browser jobs."""
+    service = LearningService(LearningWorkspace(tmp_path))
+    with LearnHTTPServer(("127.0.0.1", 0), service.handler()) as server, ExitStack() as stack:
+        server.timeout = 3
+        clients = []
+        for module in sorted(name for name in UI_STATIC_FILES if name.endswith(".js")):
+            conn = HTTPConnection(*server.server_address, timeout=5)
+            stack.callback(conn.close)
+            conn.request("GET", "/" + module)
+            clients.append(conn)
+        for _ in clients:
+            server.handle_request()
+        for conn in clients:
+            with conn.getresponse() as response:
+                assert response.status == 200 and response.read()
+
+
 def test_http_catalog_and_auth(tmp_path) -> None:
     ws = LearningWorkspace(tmp_path / "learn")
     service = LearningService(ws)
-    from http.server import ThreadingHTTPServer
-
     handler = service.handler()
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    httpd = LearnHTTPServer(("127.0.0.1", 0), handler)
     httpd.expected_host = "127.0.0.1"
     httpd.origin = "http://127.0.0.1"
     port = httpd.server_address[1]
@@ -244,7 +260,7 @@ def test_http_yolo_info_demo_accepts_only_registered_demo_and_persists_result(tm
         "running": False, "outcome": "success", "exit_code": 0,
         "log": RESULT_MARKER + json.dumps(report), "log_truncated": False,
     }
-    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server = LearnHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"
     server.origin = "http://127.0.0.1"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -320,7 +336,7 @@ def test_http_cross_attempt_metric_comparison_is_explicit_and_checks_compatibili
     service.jobs._write(first)
     service.jobs._write(second)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server = LearnHTTPServer(("127.0.0.1", 0), service.handler())
     server.expected_host = "127.0.0.1"
     server.origin = "http://127.0.0.1"
     thread = threading.Thread(target=server.serve_forever, daemon=True)

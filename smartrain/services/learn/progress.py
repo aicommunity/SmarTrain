@@ -122,6 +122,8 @@ def default_progress(track: str = "operator") -> dict[str, Any]:
         track = "operator"
     data: dict[str, Any] = {
         "schema_version": 3,
+        "programme_revision": 2,
+        "programme_history": {},
         "track": track,
         "tracks": {name: default_track_progress() for name in TRACKS},
         "verified_files": {},
@@ -166,12 +168,12 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
     return normalized
 
 
-def load_progress(path: Path) -> dict[str, Any]:
+def load_progress(path: Path, *, persist_migration: bool = True) -> dict[str, Any]:
     with StateLock(path.with_name("progress.lock")):
-        return _load_progress(path)
+        return _load_progress(path, persist_migration=persist_migration)
 
 
-def _load_progress(path: Path) -> dict[str, Any]:
+def _load_progress(path: Path, *, persist_migration: bool = True) -> dict[str, Any]:
     migrated = False
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -187,7 +189,7 @@ def _load_progress(path: Path) -> dict[str, Any]:
         raise ProgressError("Progress file must contain a JSON object")
     migrated = data.get("schema_version") in {1, 2} or "requirements_schema" not in data
     normalized = _normalize(data)
-    if migrated:
+    if migrated and persist_migration:
         # Preserve the previous state in .bak before committing the new schema.
         save_progress(path, normalized, backup=True)
     return normalized

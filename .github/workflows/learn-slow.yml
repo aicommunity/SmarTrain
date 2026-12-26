@@ -32,15 +32,16 @@ jobs:
         run: |
           pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchvision==0.23.0
           pip install -c scripts/ci/constraints.txt -e ".[dev,ui-test,learn-export]"
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium firefox
 
       - name: Learn UI JavaScript tests
         run: node --test tests/js/*.test.mjs
 
       - name: Learn browser scenarios
-        run: python -m pytest -q -m learn_ui tests/test_learn_browser_smoke.py tests/test_learn_browser_scenarios.py
+        run: python -m pytest -q -m learn_ui tests/test_learn_browser_smoke.py tests/test_learn_browser_scenarios.py tests/test_learn_real_data_annotator.py
 
       - name: Learn slow checks (transfer matrix, CPU training)
         env:
           SMART_TRAIN_LEARN_DEVICE: cpu
-        run: python -m pytest -q -m learn_slow tests/test_learn_slow_ult02.py tests/test_learn_transfer_regression.py
+          SMART_TRAIN_LEARN_CPU_THREADS: "1"
+        run: python -m pytest -q -m learn_slow tests/test_learn_slow_ult02.py tests/test_learn_transfer_regression.py tests/test_learn_applied.py

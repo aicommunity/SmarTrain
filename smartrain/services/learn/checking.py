@@ -759,6 +759,15 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         return ok, "содержимое соответствует заданию" if ok else str(check.get("hint") or f"в {rel} нет нужного фрагмента")
     if kind == "yolo_label_row":
         return _yolo_label_row(check, project)
+    if kind == "anatomy_layout":
+        # Older attempts still contain an older fix.py. Grade with the bundled
+        # validator as well, without modifying the learner's project.
+        from smartrain.courses.starters.ult_01_dataset.fix import validate
+        try:
+            count = validate(project.resolve())
+        except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as exc:
+            return False, f"Проверьте состав учебного набора: {exc}"
+        return True, f"Проверено изображений: {count}"
     if kind == "files_count_gte":
         pattern = str(check.get("pattern") or "")
         minimum = int(check.get("minimum") or 1)
@@ -975,6 +984,10 @@ def check_task(
         result["diagnostics"] = diagnostics
         return result
 
+    if check["kind"] == "applied":
+        return _result(task_id, check, resolved, STATUS_FAIL, False,
+                       "Откройте практикум в Learn и выполните запуск в своей попытке.",
+                       {"exit_code": 1}, None)
     if task_id == "project_capstone_review":
         return _result(task_id, check, resolved, STATUS_FAIL, False,
                        "Для итоговой проверки откройте проект в Learn и выполните оба режима.",

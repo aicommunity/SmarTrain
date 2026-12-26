@@ -1,5 +1,19 @@
 # Third-party notices
 
+## NPU-BOLT photographs and annotations
+
+Learn includes a selection of 76 photographs and their annotations from
+[NPU-BOLT, version 3](https://www.kaggle.com/datasets/yartinz/npu-bolt/versions/3)
+by Yadian Zhao, Zhenglin Yang and Chao Xu (2022). The publisher lists the dataset
+under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
+Only the authors' own AUT series is used. Section 2.1 of the
+[authors' paper](https://arxiv.org/abs/2205.11191) explains the source identifiers.
+The teaching subset excludes web images and CAD renders. Photographs were resized,
+re-encoded without EXIF and grouped by capture date. One photograph was cropped to
+show background only. Annotations were converted from VOC to YOLO for two classes.
+See [the dataset notes](smartrain/courses/assets/learn_real/README.md) for the
+selection, original archive fingerprint and verification instructions.
+
 ## VirtualComputer
 
 SmartTrain Learn's local editor interactions, process session management, save/conflict flow, and browser smoke approach were adapted from corresponding implementation patterns in the VirtualComputer project, especially `src/vcomputer/learning.py`, `src/vcomputer/learn_ui/app.js`, and `tools/browser_matrix_smoke.py`.
