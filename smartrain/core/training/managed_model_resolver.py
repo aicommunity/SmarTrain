@@ -228,7 +228,8 @@ def configure_managed_runtime() -> None:
     # YOLO_CONFIG_DIR is the parent of the Ultralytics settings directory.
     # Keep this in sync with the pinned runtime and UserData.Ensure.
     settings_file = config_dir / "Ultralytics" / "settings.json"
-    if settings_file.exists() or (config_dir / "settings.json").exists():
+    # Ultralytics ignores a settings.json directly in config_dir, so that file is no reason to skip.
+    if settings_file.exists():
         return
     # Import the pinned runtime's SettingsManager to create a complete versioned settings file.
     # Only the first managed launch writes these defaults; later user settings are left intact.

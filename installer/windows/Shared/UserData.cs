@@ -19,10 +19,10 @@ namespace SmarTrain.Setup
             {
                 string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 string settingsDir = Path.Combine(local, "SmarTrain", "ultralytics");
-                // YOLO_CONFIG_DIR is a parent directory. Respect both the pinned
-                // runtime's layout and pre-existing flat settings.
+                // YOLO_CONFIG_DIR is a parent directory. The pinned runtime ignores
+                // a settings.json placed directly in it.
                 string settings = Path.Combine(settingsDir, "Ultralytics", "settings.json");
-                if (!File.Exists(settings) && !File.Exists(Path.Combine(settingsDir, "settings.json")))
+                if (!File.Exists(settings))
                 {
                     var environment = new System.Collections.Generic.Dictionary<string, string>
                     {

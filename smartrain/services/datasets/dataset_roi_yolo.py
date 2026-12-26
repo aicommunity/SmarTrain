@@ -44,7 +44,7 @@ from smartrain.services.datasets.roi_geometry import (
     select_roi_boxes as _select_roi_boxes,
 )
 
-sys.stdout.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 DATASETS_INFO_FILE = "datasets_info.json"
 

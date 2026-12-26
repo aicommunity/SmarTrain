@@ -184,22 +184,43 @@ def test_managed_ultralytics_config_is_created_in_user_directory(tmp_path: Path,
     assert __import__("os").environ["YOLO_AUTOINSTALL"] == "False"
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-def test_managed_runtime_leaves_other_settings_untouched(tmp_path: Path, monkeypatch, legacy: bool) -> None:
+def test_managed_runtime_leaves_other_settings_untouched(tmp_path: Path, monkeypatch) -> None:
     import ultralytics.utils
 
     _configure_runtime(monkeypatch, tmp_path / "runtime")
     config_dir = tmp_path / "managed"
     config_dir.mkdir()
     monkeypatch.setenv("YOLO_CONFIG_DIR", str(config_dir))
-    if legacy:
-        (config_dir / "settings.json").write_text("{}", encoding="utf-8")
 
     class Settings:
-        file = (config_dir if legacy else tmp_path / "outside") / "Ultralytics" / "settings.json"
+        file = tmp_path / "outside" / "Ultralytics" / "settings.json"
 
         def update(self, values):
-            pytest.fail("Existing settings and unrelated config roots must be left alone")
+            pytest.fail("Unrelated config roots must be left alone")
 
     monkeypatch.setattr(ultralytics.utils, "SETTINGS", Settings())
     configure_managed_runtime()
+
+
+def test_ignored_flat_settings_do_not_prevent_safe_defaults(tmp_path: Path, monkeypatch) -> None:
+    """Ultralytics never reads this file, so skipping the defaults would leave sync enabled."""
+    import ultralytics.utils
+
+    _configure_runtime(monkeypatch, tmp_path / "runtime")
+    config_dir = tmp_path / "managed"
+    config_dir.mkdir()
+    monkeypatch.setenv("YOLO_CONFIG_DIR", str(config_dir))
+    flat = config_dir / "settings.json"
+    flat.write_text('{"sync":false}', encoding="utf-8")
+    calls = []
+
+    class Settings:
+        file = config_dir / "Ultralytics" / "settings.json"
+
+        def update(self, values):
+            calls.append(values)
+
+    monkeypatch.setattr(ultralytics.utils, "SETTINGS", Settings())
+    configure_managed_runtime()
+    assert calls == [{"sync": False, "clearml": False}]
+    assert flat.read_text(encoding="utf-8") == '{"sync":false}'
