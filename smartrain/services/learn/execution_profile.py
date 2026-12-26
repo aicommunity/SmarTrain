@@ -43,6 +43,7 @@ _PROFILES: dict[str, dict[str, Any]] = {
         "val_images": 12,
         "test_images": 12,
         "epochs": 20,
+        "batch": 8,
     },
 }
 

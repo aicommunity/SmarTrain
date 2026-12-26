@@ -435,7 +435,8 @@ def test_prep_lab_requires_strategy_change_and_real_rare_class_growth(tmp_path) 
     assert "vest 2→" in transferred["detail"]
 
 
-def test_knob_runs_contract_checks_source_args_csv_and_report(tmp_path) -> None:
+@pytest.mark.parametrize(("device", "profile", "epochs", "batch"), [("cpu", "cpu", 1, 1), ("0", "cuda", 20, 8)])
+def test_knob_runs_contract_checks_source_args_csv_and_report(tmp_path, device, profile, epochs, batch) -> None:
     import csv
 
     from smartrain.services.learn.checking import _evaluate_static
@@ -447,14 +448,15 @@ def test_knob_runs_contract_checks_source_args_csv_and_report(tmp_path) -> None:
         run = project / "runs" / "detect" / name
         (run / "weights").mkdir(parents=True)
         (run / "weights" / "best.pt").write_bytes(b"checkpoint")
-        args = {"imgsz": imgsz, "epochs": 1, "batch": 1, "device": "cpu",
+        args = {"imgsz": imgsz, "epochs": epochs, "batch": batch, "device": device,
                 "model": "model.pt", "data": "dataset/data.yaml"}
         (run / "args.yaml").write_text(yaml.safe_dump(args), encoding="utf-8")
         with (run / "results.csv").open("w", encoding="utf-8", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=["epoch", "metrics/mAP50(B)"])
             writer.writeheader()
-            writer.writerow({"epoch": 0, "metrics/mAP50(B)": metric})
-        runs.append({"name": name, "imgsz": imgsz, "epochs": 1, "batch": 1, "device": "cpu",
+            for epoch in range(epochs):
+                writer.writerow({"epoch": epoch, "metrics/mAP50(B)": metric})
+        runs.append({"name": name, "imgsz": imgsz, "epochs": epochs, "batch": batch, "device": device,
                      "model": "model.pt", "data": "dataset/data.yaml", "time_s": 1.25,
                      "metrics": {"mAP50(B)": metric},
                      "metrics_source": f"runs/detect/{name}/results.csv:last",
@@ -465,14 +467,30 @@ def test_knob_runs_contract_checks_source_args_csv_and_report(tmp_path) -> None:
     condition = {"kind": "knob_runs_contract", "script": "compare_knobs.py", "expected_sizes": [64, 96],
                  "report": "runs/detect/knob_comparison.json",
                  "expected_epochs_by_profile": {"cpu": 1, "cuda": 20}, "expected_batch": 1}
-    ok, detail = _evaluate_static(condition, project, {})
+    context = {"learn_execution": {"id": profile, "device": device, "epochs": epochs}}
+    ok, detail = _evaluate_static(condition, project, context)
     assert ok and "args.yaml" in detail
 
     run_b_args = project / "runs" / "detect" / "knob_b" / "args.yaml"
     run_b_args.write_text(yaml.safe_dump({**yaml.safe_load(run_b_args.read_text()), "batch": 2}), encoding="utf-8")
-    ok, detail = _evaluate_static(condition, project, {})
+    ok, detail = _evaluate_static(condition, project, context)
     assert not ok and "batch" in detail
-    assert not _evaluate_static({**condition, "expected_sizes": [64, 128]}, project, {})[0]
+    assert not _evaluate_static({**condition, "expected_sizes": [64, 128]}, project, context)[0]
+
+
+@pytest.mark.parametrize("device", ["0", "cuda:0"])
+def test_cuda_training_avoids_the_extra_amp_download(monkeypatch, device):
+    from smartrain.services.learn.execution_profile import execution_profile
+    from smartrain.services.learn.training_cache import train_or_reuse
+
+    profile = execution_profile(profile="cuda", validate_device=False)
+    assert (profile["train_images"], profile["epochs"], profile["batch"]) == (240, 20, 8)
+    calls = []
+    train_or_reuse(lambda **kw: calls.append(kw), device=device, batch=profile["batch"])
+    assert calls == [{"device": device, "batch": 8, "amp": False, "workers": 0}]
+    monkeypatch.delenv("SMART_TRAIN_LEARN_ROOT", raising=False)
+    train_or_reuse(lambda **kw: calls.append(kw), device="cpu", batch=4)
+    assert calls[-1] == {"device": "cpu", "batch": 4}
 
 
 def test_learn_execution_profile_contract_checks_data_and_training_arguments(tmp_path, monkeypatch) -> None:

@@ -30,6 +30,8 @@ def main():
             raise ValueError("Отладка выполняется без обучения. Загрузите CHECKPOINT.")
         if "train" in events or Path(model.ckpt_path).resolve() != initial.resolve():
             raise ValueError("Обучите одну модель из START_WEIGHTS.")
+        if os.environ["LEARN_DEVICE"] != "cpu":
+            kwargs.update(amp=False, workers=0)
         result = train(model, *args, **kwargs)
         if not output.is_file() or output.is_symlink():
             raise ValueError("Сохраните веса в runs/detect/capstone/weights/best.pt")

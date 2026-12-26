@@ -68,6 +68,9 @@ def _verify(folder: Path, params: dict) -> dict[str, str]:
 def train_or_reuse(train, **options) -> float:
     """Return original training time, never substitute cache access time."""
     root = os.environ.get("SMART_TRAIN_LEARN_ROOT")
+    if options["device"] != "cpu":
+        # Ultralytics may fetch an extra probe model for its CUDA AMP check.
+        options.update(amp=False, workers=0)
     if not root or options["device"] != "cpu":
         start = time.perf_counter()
         train(**options)

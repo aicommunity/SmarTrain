@@ -411,6 +411,9 @@ def train_yolo(
             from ultralytics.utils import torch_utils
 
             torch_utils.NUM_THREADS = min(2, torch_utils.NUM_THREADS)
+        elif _env.environ.get("SMART_TRAIN_LEARN_PROFILE") == "cuda" and _env.environ.get("SMART_TRAIN_LEARN_SOURCE"):
+            # Keep the offline Learn CLI exercises independent of the AMP probe model.
+            train_kw["amp"] = False
         model.train(**train_kw)
         training_end_time = datetime.now()
     except Exception as e:

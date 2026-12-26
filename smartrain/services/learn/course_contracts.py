@@ -609,6 +609,8 @@ def _knob_runs_contract(check: dict[str, Any], project: Path, run_context: dict[
     active_profile = (run_context.get("learn_execution") or {}).get("id", "cpu")
     expected_epochs_by_profile = check.get("expected_epochs_by_profile") or {}
     expected_epochs = int(expected_epochs_by_profile.get(active_profile, check.get("expected_epochs", 1)))
+    profile = get_execution_profile(profile=active_profile, validate_device=False)
+    batch = int(profile.get("batch", check.get("expected_batch", 1)))
     controlled_fields = ("epochs", "batch", "device", "model", "data")
     actual_runs: list[dict[str, Any]] = []
     for name, expected_size in zip(("knob_a", "knob_b"), expected_sizes, strict=True):
@@ -629,7 +631,6 @@ def _knob_runs_contract(check: dict[str, Any], project: Path, run_context: dict[
             return False, f"{name}/args.yaml: imgsz={actual_size!r}; ожидается {expected_size}"
         if int(args_data.get("epochs") or 0) != expected_epochs:
             return False, f"{name}/args.yaml: epochs={args_data.get('epochs')!r}; для профиля {active_profile} ожидалось {expected_epochs}"
-        batch = 4 if active_profile == "cpu_train" else int(check.get("expected_batch", 1))
         if float(args_data.get("batch") or 0) != batch:
             return False, f"{name}/args.yaml: batch={args_data.get('batch')!r}; ожидалось {batch}"
         if not rows:
