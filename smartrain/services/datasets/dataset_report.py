@@ -4,20 +4,15 @@ Multilingual dataset sample report: diverse crops per class, Markdown + optional
 from __future__ import annotations
 
 import argparse
-import html
 import json
 import math
 import os
 import random
 import re
-import shutil
-import subprocess
 import sys
-import zipfile
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Iterable
 
 from PIL import Image, ImageDraw
@@ -39,17 +34,13 @@ from smartrain.services.datasets.dataset_stats import (
 from smartrain.services.datasets.image_label_pairs import collect_label_image_pairs as _collect_label_image_pairs
 from smartrain.services.datasets.yolo_labels import YoloBBox, YoloLabel, YoloSegment, read_yolo_labels
 from smartrain.services.reporting.document_export import (
-    UI,
     _export_odt_builtin_zip,
     _export_odt_odfpy,
     _export_pdf_fpdf2,
     _log,
-    _pandoc_executable,
-    _pandoc_resource_path,
     _t,
     _try_pandoc_odt,
     _try_pandoc_pdf,
-    _xml_attr,
 )
 
 DATASETS_REPORTS_SUBDIR = ("analytics", "datasets-reports")

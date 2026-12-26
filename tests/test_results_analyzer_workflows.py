@@ -1287,7 +1287,7 @@ def test_analyze_all_allows_single_run_without_compare_and_shows_relative_run_pa
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_a = _write_run(tmp_path, "ds_a", "run_a", model="yolo11n.pt", map5095=0.52, box_f1=0.61)
+    _write_run(tmp_path, "ds_a", "run_a", model="yolo11n.pt", map5095=0.52, box_f1=0.61)
     _write_run(tmp_path, "ds_a", "run_b", model="yolo11s.pt", map5095=0.56, box_f1=0.65)
 
     monkeypatch.setattr(workflow_dispatch, "cmd_inference_benchmark", lambda _args: None)

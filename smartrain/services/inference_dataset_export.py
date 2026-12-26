@@ -753,7 +753,10 @@ def export_yolo_dataset(
             exported_paths,
         )
 
-    flat_pending = [(s, i, l, y) for s, i, l, y, _c in pending_exports]
+    flat_pending = [
+        (source, image_name, label_name, yolo)
+        for source, image_name, label_name, yolo, _classes in pending_exports
+    ]
     flat_mapping = [
         {
             **_portable_source_mapping(layout.root, src),

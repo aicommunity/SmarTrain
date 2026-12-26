@@ -40,7 +40,6 @@ from smartrain.services.training.train_cli_paths_service import (
 from smartrain.services.training.train_config_kwargs_service import load_ultralytics_yaml
 from smartrain.services.training.train_config_merge_service import (
     _ULTRALYTICS_YAML_IGNORED_KEYS,
-    merge_sources_with_priority,
 )
 from smartrain.services.training.train_interactive_helpers_service import (
     apply_external_provider_defaults as _apply_external_provider_defaults,
@@ -50,9 +49,6 @@ from smartrain.services.training.train_interactive_helpers_service import (
 )
 from smartrain.services.training.train_interactive_helpers_service import (
     get_installed_external_provider_record as _svc_get_installed_external_provider_record,
-)
-from smartrain.services.training.train_interactive_helpers_service import (
-    installed_external_provider_ids as _installed_external_provider_ids_svc,
 )
 from smartrain.services.training.train_interactive_helpers_service import (
     installed_external_provider_ids as _svc_installed_external_provider_ids,

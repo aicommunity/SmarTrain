@@ -2,37 +2,31 @@
 
 from __future__ import annotations
 
-from smartrain.services.testing.backends import format_runners_support as _support
-from smartrain.services.testing.backends.format_runners_support import (
-    YOLO,
-    Any,
-    BackendRunResult,
-    _collect_gt,
-    _collect_test_system_profile,
-    _ensure_confidence_recommendations_for_explicit_artifact,
-    _finalize_ultralytics_pt_test_dir,
-    _load_names,
-    _Pred,
-    _release_cuda_memory_best_effort,
-    _save_metrics_csv_for_format,
-    _split_images_from_yaml,
-    _ultralytics_val_task_kw,
-    _write_deep_diagnostics_artifacts,
-    _write_perf_artifact,
-    best_effort_prune_runs_detect_near_run,
-    datetime,
+import sys
+from datetime import datetime
+from typing import Any
+
+import numpy as np
+from tqdm import tqdm
+
+from smartrain.core.runtime.run_artifacts import (
     ensure_run_layout,
-    normalize_eval_params,
     normalize_ultralytics_run_layout,
-    np,
-    persist_target_test_artifacts_state,
-    prune_empty_sidecar_dirs,
     run_tests_dir,
-    shutil,
-    sys,
-    tqdm,
+)
+from smartrain.core.runtime.ultralytics_ephemeral import (
+    best_effort_prune_runs_detect_near_run,
+    prune_empty_sidecar_dirs,
     ultralytics_sidecar_dir,
 )
+from smartrain.services.testing.backends import format_runners_support as _support
+from smartrain.services.testing.backends.native_eval import (
+    BackendRunResult,
+    _Pred,
+    _split_images_from_yaml,
+    _write_perf_artifact,
+)
+from smartrain.services.testing.unified_validator_core import normalize_eval_params
 
 
 def run_ultralytics_backend(
@@ -164,7 +158,7 @@ def run_ultralytics_backend(
     val_kwargs.update(_support._ultralytics_val_task_kw(task_type))
     try:
         ensure_run_layout(root_dir)
-        test_image_count = len(_support._split_images_from_yaml(dataset_yaml_path, "test", 0))
+        test_image_count = len(_split_images_from_yaml(dataset_yaml_path, "test", 0))
         result = model.val(**val_kwargs)
         _support._save_metrics_csv_for_format(result, root_dir, format_name)
         _support._finalize_ultralytics_pt_test_dir(
@@ -259,7 +253,7 @@ def run_ultralytics_backend(
                         del r0, boxes, xyxy, confs, clss
                         # Periodic GC to control peak RSS without destroying performance.
                         if (chunk_start_idx + idx) % 10 == 0:
-                            _release_cuda_memory_best_effort()
+                            _support._release_cuda_memory_best_effort()
 
                 def _is_cuda_oom_text(exc: Exception) -> bool:
                     msg = str(exc).lower()
@@ -289,7 +283,7 @@ def run_ultralytics_backend(
                                 "Retrying on CPU.",
                                 file=sys.stderr,
                             )
-                            _release_cuda_memory_best_effort()
+                            _support._release_cuda_memory_best_effort()
                             results_iter = model.predict(
                                 source=chunk_paths,
                                 imgsz=int(input_hw[0]),
@@ -304,7 +298,7 @@ def run_ultralytics_backend(
                             _append_preds_from_results(results_iter, chunk_paths=chunk_paths, chunk_start_idx=chunk_start)
                         else:
                             raise
-                    _release_cuda_memory_best_effort()
+                    _support._release_cuda_memory_best_effort()
 
                 _support._write_deep_diagnostics_artifacts(
                     root_dir=root_dir,
@@ -326,7 +320,7 @@ def run_ultralytics_backend(
                     nms_profile="ultralytics_validator_multilabel",
                 )
         test_end_time = datetime.now()
-        test_system_profile = _collect_test_system_profile(
+        test_system_profile = _support._collect_test_system_profile(
             root_dir=root_dir,
             format_name=format_name,
             backend_name="ultralytics",
@@ -342,8 +336,8 @@ def run_ultralytics_backend(
                 warmup_images=perf_warmup_images,
                 images_count=test_image_count,
             )
-            _support._write_perf_artifact(root_dir, format_name, weights_path, perf_payload)
-        persist_target_test_artifacts_state(
+            _write_perf_artifact(root_dir, format_name, weights_path, perf_payload)
+        _support.persist_target_test_artifacts_state(
             root_dir,
             format_name=format_name,
             target_path=weights_path,
@@ -373,13 +367,13 @@ def run_ultralytics_backend(
             target_path=weights_path,
         )
     except Exception as exc:
-        persist_target_test_artifacts_state(
+        _support.persist_target_test_artifacts_state(
             root_dir,
             format_name=format_name,
             target_path=weights_path,
             dataset_yaml=dataset_yaml_path,
             backend="ultralytics",
-            test_system_profile=_collect_test_system_profile(
+            test_system_profile=_support._collect_test_system_profile(
                 root_dir=root_dir,
                 format_name=format_name,
                 backend_name="ultralytics",

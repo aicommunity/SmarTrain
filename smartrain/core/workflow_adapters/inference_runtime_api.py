@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
-
 from smartrain.core.models.model_artifact_imgsz import (
     extract_batch_from_sidecar_payload,
     extract_onnx_input_batch,

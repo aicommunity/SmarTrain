@@ -18,7 +18,7 @@ from smartrain.services.datasets.data_yaml_normalize import (
     normalize_data_yaml_file,
     normalize_data_yaml_mapping,
 )
-from smartrain.services.models.release_model_naming import load_release_metadata, release_json_path_for_pt
+from smartrain.services.models.release_model_naming import load_release_metadata
 from smartrain.services.models.release_models_manifest import (
     entry_key_for_pt,
     load_manifest,

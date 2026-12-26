@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 import subprocess
@@ -23,7 +22,7 @@ from smartrain.cli_entrypoints.support.cli_prompts import (
     prompt_text,
     prompt_yes_no,
 )
-from smartrain.cli_entrypoints.support.cli_replay import build_non_interactive_command, print_replay_command
+from smartrain.cli_entrypoints.support.cli_replay import build_non_interactive_command
 from smartrain.core.models import tensorrt_checks as trt_checks
 from smartrain.core.models.model_context import infer_img_size_with_source
 from smartrain.core.runtime.interactive_contract import is_interactive_allowed

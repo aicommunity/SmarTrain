@@ -42,7 +42,7 @@ def main() -> int:
         print("[ERROR] Undefined names / syntax errors found (F821/E9 must be zero):")
         print(hard_out)
 
-    ruff_limit = 282
+    ruff_limit = 0
     ruff_code, ruff_out = _run([sys.executable, "-m", "ruff", "check", "smartrain", "tests"])
     ruff_count = _extract_count(ruff_out, tool="ruff")
     if ruff_count is None:
@@ -54,12 +54,12 @@ def main() -> int:
             print(ruff_out)
             return 1
     print(f"[INFO] Ruff errors: {ruff_count} (baseline <= {ruff_limit})")
-    if ruff_count > ruff_limit:
+    if ruff_code != 0 or ruff_count > ruff_limit:
         failed = True
-        print("[ERROR] Ruff errors exceeded baseline.")
+        print(f"[ERROR] Ruff check failed (exit {ruff_code}).")
+        print(ruff_out)
 
-    # Measured on CI Python 3.11 + current mypy from ``.[dev]`` (ratchet-down only).
-    mypy_limit = 340
+    mypy_limit = 0
     mypy_code, mypy_out = _run([sys.executable, "-m", "mypy", "smartrain"])
     mypy_count = _extract_count(mypy_out, tool="mypy")
     if mypy_count is None:
@@ -70,9 +70,10 @@ def main() -> int:
             print(mypy_out)
             return 1
     print(f"[INFO] Mypy errors: {mypy_count} (baseline <= {mypy_limit})")
-    if mypy_count > mypy_limit:
+    if mypy_code != 0 or mypy_count > mypy_limit:
         failed = True
-        print("[ERROR] Mypy errors exceeded baseline.")
+        print(f"[ERROR] Mypy check failed (exit {mypy_code}).")
+        print(mypy_out)
 
     if failed:
         return 1

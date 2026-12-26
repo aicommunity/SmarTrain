@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-from typing import Any
 
 BALANCE_PRESETS: dict[str, dict[str, object]] = {
     # Conservative weighted balancing for most datasets.

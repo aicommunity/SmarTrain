@@ -9,16 +9,22 @@ from typing import Any
 import pandas as pd
 import yaml
 
+# Keep the original metrics_reader API after moving discovery into core.
 from smartrain.core.analyze.run_metrics_discovery import (
-    METRIC_AGG_COLUMNS,
+    METRIC_AGG_COLUMNS as METRIC_AGG_COLUMNS,
+)
+from smartrain.core.analyze.run_metrics_discovery import (
     iter_test_formats,
     latest_test_metrics_path,
-    read_metrics_by_format_for_split,
-    read_metrics_by_format_for_split_artifacts,
     read_test_metrics_by_format,
 )
+from smartrain.core.analyze.run_metrics_discovery import (
+    read_metrics_by_format_for_split as read_metrics_by_format_for_split,
+)
+from smartrain.core.analyze.run_metrics_discovery import (
+    read_metrics_by_format_for_split_artifacts as read_metrics_by_format_for_split_artifacts,
+)
 from smartrain.core.testing.artifact_paths import (
-    format_metrics_path,
     format_test_dir,
     load_test_artifacts_manifest,
 )

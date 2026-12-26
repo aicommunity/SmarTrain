@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import os
 import re
-from datetime import datetime
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -950,11 +948,10 @@ def _numeric_spread_takeaways(df: pd.DataFrame, is_ru: bool, abbreviations: dict
         imin = s.idxmin()
         candidates.append((col, spread, imax, imin, float(s.loc[imax]), float(s.loc[imin])))
     candidates.sort(key=lambda x: -x[1])
-    label_fn = lambda c: _column_display_name(c, is_ru)
     for col, _sp, imax, imin, vmax, vmin in candidates[:MAX_SPREAD_METRICS]:
         rmax = _abbrev_value(_row_label_from_df(df, imax), abbreviations)
         rmin = _abbrev_value(_row_label_from_df(df, imin), abbreviations)
-        lab = label_fn(col)
+        lab = _column_display_name(col, is_ru)
         if is_ru:
             lines.append(f"{lab}: максимум у **{rmax}** ({vmax:.4g}), минимум у **{rmin}** ({vmin:.4g}).")
         else:

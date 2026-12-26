@@ -16,30 +16,23 @@ from smartrain.core.runtime.run_artifacts import (
     materialize_preferred_run_model,
     model_sidecar_metadata_path,
     preferred_run_model_path,
-    run_test_backend_dir,
-    run_test_format_dir,
-    run_tests_dir,
 )
 from smartrain.core.testing.artifact_paths import (
-    ALL_TEST_FORMATS,
-    INTERNAL_TEST_FORMATS,
-    PUBLIC_TEST_FORMATS,
     SUPPORTED_TEST_FORMATS,
-    TEST_ARTIFACTS_MANIFEST,
     artifacts_manifest_path_for_write,
     current_eval_slot_key,
     format_metrics_path,
     format_metrics_path_for_split,
-    format_metrics_path_for_split_write,
     format_metrics_path_for_write,
     format_recommendation_path,
     format_recommendation_path_for_write,
-    format_suffix,
     format_test_dir,
     format_test_dir_for_write,
     load_test_artifacts_manifest,
     normalize_format_name,
-    test_artifacts_manifest_path,
+)
+from smartrain.core.testing.artifact_paths import (
+    test_artifacts_manifest_path as test_artifacts_manifest_path,
 )
 from smartrain.core.testing.ultralytics_test_contract import rich_files_required_for_format
 from smartrain.core.training.confidence_recommendation import read_recommendation_file, recommendations_complete
@@ -99,14 +92,6 @@ def _write_json_atomic(path: str, payload: dict[str, Any]) -> None:
             pass
 
 
-def _existing_rich_files(root_dir: str, fmt: str) -> list[str]:
-    test_dir = format_test_dir(root_dir, fmt)
-    if not os.path.isdir(test_dir):
-        return []
-    required = rich_files_required_for_format(root_dir, fmt)
-    return [name for name in required if os.path.isfile(os.path.join(test_dir, name))]
-
-
 def get_test_artifacts_status(root_dir: str, format_name: str | None = "pt") -> TestArtifactsStatus:
     fmt = normalize_format_name(format_name)
     metrics_csv = format_metrics_path(root_dir, fmt)
@@ -120,7 +105,6 @@ def get_test_artifacts_status(root_dir: str, format_name: str | None = "pt") -> 
     test_dir_exists = os.path.isdir(test_dir)
     confidence_test_complete = recommendations_complete(read_recommendation_file(test_json))
     confidence_val_complete = recommendations_complete(read_recommendation_file(val_json))
-    existing_rich = _existing_rich_files(root_dir, fmt) if test_dir_exists else []
     required = rich_files_required_for_format(root_dir, fmt) if test_dir_exists else ()
     missing_rich = (
         [n for n in required if not os.path.isfile(os.path.join(test_dir, n))] if test_dir_exists else []

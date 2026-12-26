@@ -1,9 +1,11 @@
-"""Unit tests for CI lint baseline count parsing."""
+"""Test CI lint counts and enforcement of zero-error budgets."""
 
 from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+
+import pytest
 
 _SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "ci" / "check_lint_baseline.py"
 
@@ -30,6 +32,37 @@ def test_extract_mypy_counts() -> None:
     assert mod._extract_count("Found 1 error in 1 file (checked 1 source file)\n", tool="mypy") == 1
     assert mod._extract_count("Success: no issues found in 12 source files\n", tool="mypy") == 0
     assert mod._extract_count("Found 2 errors in 1 file (checked 1 source file)\n", tool="mypy") == 2
+
+
+@pytest.mark.parametrize(
+    ("ruff", "mypy", "expected"),
+    [
+        ((0, "All checks passed!"), (0, "Success: no issues found in 1 source file"), 0),
+        ((1, "Found 1 error."), (0, "Success: no issues found in 1 source file"), 1),
+        ((0, "All checks passed!"), (1, "Found 1 error in 1 file (checked 1 source file)"), 1),
+        ((0, "Found 1 error."), (0, "Success: no issues found in 1 source file"), 1),
+        ((0, "All checks passed!"), (0, "Found 1 error in 1 file (checked 1 source file)"), 1),
+        ((2, "All checks passed!"), (0, "Success: no issues found in 1 source file"), 1),
+        ((0, "All checks passed!"), (2, "Success: no issues found in 1 source file"), 1),
+    ],
+)
+def test_zero_error_budgets(monkeypatch, ruff, mypy, expected) -> None:
+    mod = _load_module()
+    calls = []
+
+    def run(cmd):
+        calls.append(cmd[2:])
+        if "--select" in cmd:
+            return 0, "All checks passed!"
+        return ruff if cmd[2] == "ruff" else mypy
+
+    monkeypatch.setattr(mod, "_run", run)
+    assert mod.main() == expected
+    assert calls == [
+        ["ruff", "check", "smartrain", "tests", "--select", "F821,E9"],
+        ["ruff", "check", "smartrain", "tests"],
+        ["mypy", "smartrain"],
+    ]
 
 
 def test_cpu_ci_constraints_are_valid_exact_requirements():

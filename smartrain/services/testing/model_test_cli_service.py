@@ -13,7 +13,7 @@ from typing import Any
 import yaml
 
 from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
-from smartrain.cli_entrypoints.support.cli_contracts import emit_replay, make_command_request
+from smartrain.cli_entrypoints.support.cli_contracts import make_command_request
 from smartrain.cli_entrypoints.support.cli_prompts import prompt_prefilled_text
 from smartrain.core.models import tensorrt_checks as trt_checks
 from smartrain.core.runtime.device_selector import (
@@ -42,9 +42,11 @@ from smartrain.services.testing import model_test_cli_surface as surf
 from smartrain.services.testing.model_test_runner import run_model_test_after_setup
 from smartrain.services.testing.model_test_service import (
     SUPPORTED_TEST_FORMATS,
-    complete_missing_test_artifacts,
     format_test_dir,
     resolve_root_dir_for_target,
+)
+from smartrain.services.testing.model_test_service import (
+    complete_missing_test_artifacts as complete_missing_test_artifacts,
 )
 
 logger = get_logger(__name__)

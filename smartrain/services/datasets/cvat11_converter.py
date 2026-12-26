@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import html
-import os
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
@@ -12,7 +11,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from PIL import Image
 
-from smartrain.services.datasets.yolo_labels import YoloBBox, YoloSegment, read_yolo_labels, serialize_yolo_labels
+from smartrain.services.datasets.yolo_labels import YoloBBox, YoloSegment, read_yolo_labels
 
 YOLO_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 

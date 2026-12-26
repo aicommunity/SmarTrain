@@ -9,21 +9,13 @@ import gc
 import json
 import os
 import re
-import shutil
 import sys
-import time
-from datetime import datetime
-from io import StringIO
 from typing import Any
 
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
 import yaml
-from tqdm import tqdm
 
 from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
 from smartrain.core.inference.ultralytics_metrics_pr import (
@@ -37,9 +29,13 @@ from smartrain.core.runtime.run_artifacts import (
 )
 from smartrain.core.runtime.run_discovery import (
     discover_analysis_targets,
-    find_run_directories,
     is_run_directory,
     resolve_models_scan_root,
+)
+
+# model_release_cli imports find_run_directories and load_metadata via the results_analyzer facade.
+from smartrain.core.runtime.run_discovery import (
+    find_run_directories as find_run_directories,
 )
 from smartrain.core.runtime.ultralytics_ephemeral import (
     best_effort_prune_workspace_runs_detect,
@@ -117,12 +113,13 @@ from smartrain.services.analyze.data_yaml_splits import (
 from smartrain.services.analyze.metrics_reader import (
     DEFAULT_MAP_COL,
     latest_test_metrics_path,
-    load_metadata,
     pick_map_column,
-    read_test_metrics_by_format,
     read_test_performance_by_format_artifacts,
     read_test_system_profile_by_format_artifacts,
     results_csv_path,
+)
+from smartrain.services.analyze.metrics_reader import (
+    load_metadata as load_metadata,
 )
 from smartrain.services.analyze.models import RunRecord
 from smartrain.services.analyze.pr_curves import (
@@ -131,7 +128,11 @@ from smartrain.services.analyze.pr_curves import (
 from smartrain.services.analyze.pr_curves import (
     run_pr_curves as _svc_run_pr_curves,
 )
-from smartrain.services.analyze.prompts import prompt_choice, prompt_int, prompt_text
+
+# workflow_dispatch resolves interactive prompts by name through this module.
+from smartrain.services.analyze.prompts import prompt_choice as prompt_choice
+from smartrain.services.analyze.prompts import prompt_int as prompt_int
+from smartrain.services.analyze.prompts import prompt_text
 from smartrain.services.analyze.report_writer import write_analysis_report, write_manifest
 from smartrain.services.analyze.test_metrics_plot import (
     resolve_test_metrics_plot_png as _svc_resolve_test_metrics_plot_png,

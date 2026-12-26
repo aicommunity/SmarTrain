@@ -11,7 +11,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import yaml
@@ -647,7 +647,6 @@ def main(argv=None) -> None:
     workspace_root: Optional[str] = None
     layout: Optional[WorkspaceLayout] = None
 
-    need_default_roi_output = False
     if legacy_source:
         if len(selected_dataset_names) > 1:
             sys.exit("[ERROR] Legacy mode does not support processing multiple datasets in one run.")
@@ -679,8 +678,6 @@ def main(argv=None) -> None:
         else:
             temp_root = os.path.join(workspace_root, "tmp")
         os.makedirs(temp_root, exist_ok=True)
-        if not (args.output_path or "").strip():
-            need_default_roi_output = True
 
     if direct_legacy_single:
         datasets_info = {

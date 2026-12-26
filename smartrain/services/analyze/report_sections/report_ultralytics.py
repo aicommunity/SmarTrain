@@ -3,16 +3,12 @@
 from __future__ import annotations
 
 import os
-import re
-from datetime import datetime
-from typing import Any, Callable
+from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from smartrain.core.runtime.logging_config import get_logger
 from smartrain.services.analyze.report_markdown_formatting import (
-    _center_close,
     _center_open,
     _md_table_from_df,
 )
@@ -23,8 +19,6 @@ from smartrain.services.analyze.report_sections.report_common import (
 )
 
 logger = get_logger(__name__)
-
-from smartrain.services.analyze.report_sections.report_tables import _csv_source_label
 
 
 def _ultralytics_completeness_lines(item: dict[str, Any], is_ru: bool) -> list[str]:

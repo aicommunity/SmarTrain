@@ -9,7 +9,6 @@ from PIL import Image
 from smartrain.core.runtime.workspace_paths import DATASETS_INFO_FILE, WORKSPACE_ENV_VAR, deploy_workspace
 from smartrain.services.datasets.bbox_edge_filter import (
     BboxEdgeFilterConfig,
-    ContentBounds,
     bbox_geom_from_label,
     collect_baseline_stats,
     collect_empirical_bounds,

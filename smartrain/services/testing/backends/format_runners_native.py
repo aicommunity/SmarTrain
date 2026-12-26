@@ -2,22 +2,23 @@
 
 from __future__ import annotations
 
+import os
+import sys
+import time
+from datetime import datetime
 from typing import Any
 
+from tqdm import tqdm
+
+from smartrain.core.testing.artifact_paths import format_test_dir_for_write
 from smartrain.services.testing.backends import format_runners_support as _support
-from smartrain.services.testing.backends.format_runners_support import (
+from smartrain.services.testing.backends.native_eval import (
     BackendRunResult,
-    EvalProvenance,
     PerfCollector,
-    datetime,
-    format_test_dir_for_write,
-    normalize_eval_params,
-    os,
-    persist_target_test_artifacts_state,
-    sys,
-    time,
-    tqdm,
+    _resolve_input_hw_from_native_artifact,
+    _write_perf_artifact,
 )
+from smartrain.services.testing.unified_validator_core import EvalProvenance, normalize_eval_params
 
 
 def run_native_format_backend(
@@ -80,7 +81,7 @@ def run_native_format_backend(
                     gt_source="ultralytics_validator",
                     nms_profile="ultralytics_validator_multilabel",
                 )
-                persist_target_test_artifacts_state(
+                _support.persist_target_test_artifacts_state(
                     root_dir,
                     format_name="pt_uni",
                     target_path=weights_path,
@@ -95,7 +96,7 @@ def run_native_format_backend(
                     status="ok",
                 )
             else:
-                persist_target_test_artifacts_state(
+                _support.persist_target_test_artifacts_state(
                     root_dir,
                     format_name="pt_uni",
                     target_path=weights_path,
@@ -217,7 +218,7 @@ def run_native_format_backend(
                     )
                 )
             if perf_payload:
-                _support._write_perf_artifact(root_dir, format_name, weights_path, perf_payload)
+                _write_perf_artifact(root_dir, format_name, weights_path, perf_payload)
             inference = _support._write_native_eval_artifacts(
                 root_dir=root_dir,
                 format_name=format_name,
@@ -326,7 +327,7 @@ def run_native_format_backend(
                 split_status["val"] = {"status": "failed", "error": str(val_exc)}
             overall_status = "ok" if split_status["val"]["status"] == "ok" else "partial_ok"
             overall_error = None if overall_status == "ok" else f"val split failed: {split_status['val']['error']}"
-            persist_target_test_artifacts_state(
+            _support.persist_target_test_artifacts_state(
                 root_dir,
                 format_name=format_name,
                 target_path=weights_path,
@@ -372,7 +373,7 @@ def run_native_format_backend(
             eval_params = normalize_eval_params(imgsz=imgsz, conf=val_conf, iou=val_iou)
             conf_thr = float(eval_params["conf"])
             iou_thr = float(eval_params["iou"])
-            input_hw = _support._resolve_input_hw_from_native_artifact(weights_path, int(eval_params["imgsz"]))
+            input_hw = _resolve_input_hw_from_native_artifact(weights_path, int(eval_params["imgsz"]))
             perf_collector = PerfCollector(warmup_images=perf_warmup_images) if collect_performance else None
             trt_runtime = _support._prepare_trt_runtime(weights_path)
             preds = []
@@ -403,7 +404,7 @@ def run_native_format_backend(
                     int(trt_runtime.get("init_ns", 0)) / 1_000_000.0
                 )
             if perf_payload:
-                _support._write_perf_artifact(root_dir, format_name, weights_path, perf_payload)
+                _write_perf_artifact(root_dir, format_name, weights_path, perf_payload)
             inference = _support._write_native_eval_artifacts(
                 root_dir=root_dir,
                 format_name=format_name,
@@ -469,7 +470,7 @@ def run_native_format_backend(
                 split_status["val"] = {"status": "failed", "error": str(val_exc)}
             overall_status = "ok" if split_status["val"]["status"] == "ok" else "partial_ok"
             overall_error = None if overall_status == "ok" else f"val split failed: {split_status['val']['error']}"
-            persist_target_test_artifacts_state(
+            _support.persist_target_test_artifacts_state(
                 root_dir,
                 format_name=format_name,
                 target_path=weights_path,
@@ -511,7 +512,7 @@ def run_native_format_backend(
         err_text = str(exc)
         if format_name == "onnx" and not err_text.strip().startswith("["):
             err_text = _support._format_onnx_error(_support._classify_onnx_error_text(err_text), err_text)
-        persist_target_test_artifacts_state(
+        _support.persist_target_test_artifacts_state(
             root_dir,
             format_name=format_name,
             target_path=weights_path,

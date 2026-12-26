@@ -8,13 +8,11 @@ import random
 import shutil
 import sys
 import tempfile
-from pathlib import Path
 from typing import Any
 
 from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
 from smartrain.cli_entrypoints.support.cli_prompts import prompt_prefilled_text, prompt_text
 from smartrain.cli_entrypoints.support.cli_replay import build_non_interactive_command, print_replay_command
-from smartrain.core.runtime.interactive_contract import is_interactive_allowed
 from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout, resolve_workspace_root
 from smartrain.services.datasets.dataset_access import iter_image_label_buckets, resolve_dataset_root_for_entry
 from smartrain.services.datasets.dataset_cli_catalog import (
@@ -70,7 +68,6 @@ def _write_data_yaml(out_dir: str, class_map: dict[str, Any]) -> None:
 def _interactive_fill(args: argparse.Namespace, dataset_names: list[str]) -> None:
     print("[INFO] Interactive split mode")
     from smartrain.cli_entrypoints.support.cli_interactive import ensure_dataset_arg
-    from smartrain.cli_entrypoints.support.cli_prompts import prompt_choice
 
     ensure_dataset_arg(args, dataset_names)
     output_default = str(args.output_name or "").strip()
@@ -111,7 +108,6 @@ def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     parser = build_split_arg_parser()
     args = parser.parse_args(argv)
-    interactive_allowed = is_interactive_allowed(argv)
 
     root = resolve_workspace_root(args.workspace)
     layout = WorkspaceLayout(root)

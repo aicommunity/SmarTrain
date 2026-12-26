@@ -5,14 +5,11 @@ from __future__ import annotations
 import gc
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 import matplotlib
@@ -21,13 +18,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import torch
 import yaml
-from PIL import Image
 from tqdm import tqdm
-from ultralytics import YOLO
-from ultralytics.utils import nms as ultralytics_nms
-from ultralytics.utils.metrics import ap_per_class
+from ultralytics import YOLO as YOLO
 
 from smartrain.core.inference.ultralytics_metrics_pr import (
     extract_pr_curve_from_ultralytics_metrics,
@@ -38,22 +31,13 @@ from smartrain.core.models import tensorrt_checks as trt_checks
 from smartrain.core.runtime.run_artifacts import (
     ensure_run_layout,
     normalize_ultralytics_run_layout,
-    read_model_sidecar_metadata,
     run_tests_dir,
 )
-from smartrain.core.runtime.ultralytics_ephemeral import (
-    best_effort_prune_runs_detect_near_run,
-    prune_empty_sidecar_dirs,
-    ultralytics_sidecar_dir,
-)
+from smartrain.core.runtime.ultralytics_ephemeral import ultralytics_sidecar_dir
 from smartrain.core.testing.artifact_paths import (
-    format_metrics_path,
     format_metrics_path_for_split,
     format_metrics_path_for_split_write,
-    format_metrics_path_for_write,
-    format_recommendation_path,
     format_recommendation_path_for_write,
-    format_test_dir,
     format_test_dir_for_write,
 )
 from smartrain.core.training.confidence_recommendation import (
@@ -61,43 +45,30 @@ from smartrain.core.training.confidence_recommendation import (
     write_not_available_recommendations,
     write_recommendation_file,
 )
-from smartrain.core.workflow_adapters.testing_runtime_api import persist_target_test_artifacts_state
+from smartrain.core.workflow_adapters import testing_runtime_api as _testing_runtime
+from smartrain.services.testing.backends import native_eval as _native_eval
 from smartrain.services.testing.backends.native_eval import (
-    BackendRunResult,
     PerfCollector,
     _Box,
-    _box_iou_np,
-    _build_pr_payload,
-    _build_ultralytics_style_stats,
-    _collect_gt,
-    _collect_test_system_profile,
-    _compute_ap,
-    _compute_global_stats,
-    _compute_map5095,
-    _compute_threshold_curves,
     _compute_ultralytics_style_deep_payload,
     _compute_ultralytics_style_payload,
     _decode_onnx_predictions,
     _Gt,
     _iou,
-    _letterbox,
-    _load_data_cfg,
     _load_image_rgb,
     _load_names,
-    _match_class_predictions,
     _Pred,
     _preprocess_array,
-    _read_gt_boxes,
-    _resolve_imgsz_from_onnx,
-    _resolve_input_hw_from_native_artifact,
-    _save_metrics_csv_for_format,
     _select_output_tensor,
-    _split_images_from_yaml,
-    _write_perf_artifact,
-    _xywhn_to_xyxy,
 )
-from smartrain.services.testing.unified_metrics_adapter import collect_ultralytics_style_gt
-from smartrain.services.testing.unified_validator_core import EvalProvenance, normalize_eval_params
+from smartrain.services.testing.unified_validator_core import normalize_eval_params
+
+# Shared, replaceable bindings used by both runners and the format_runners facade.
+persist_target_test_artifacts_state = _testing_runtime.persist_target_test_artifacts_state
+_collect_gt = _native_eval._collect_gt
+_collect_test_system_profile = _native_eval._collect_test_system_profile
+_resolve_imgsz_from_onnx = _native_eval._resolve_imgsz_from_onnx
+_save_metrics_csv_for_format = _native_eval._save_metrics_csv_for_format
 
 
 def _save_curve_plot(x: np.ndarray, y: np.ndarray, out_path: str, title: str, x_label: str, y_label: str) -> None:
@@ -244,7 +215,6 @@ def _write_native_eval_artifacts(
     if split == "test":
         os.makedirs(test_dir, exist_ok=True)
     metrics_payload = _compute_ultralytics_style_payload(preds, gt_rows, names)
-    pr_df = metrics_payload["pr_df"]
     pr_per_class_df = metrics_payload["pr_per_class_df"]
     map50 = float(metrics_payload["map50"])
     map5095 = float(metrics_payload["map5095"])

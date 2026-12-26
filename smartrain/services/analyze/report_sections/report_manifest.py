@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import os
-import re
-from datetime import datetime
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -21,7 +19,6 @@ from smartrain.services.analyze.json_values import json_list, json_mapping
 from smartrain.services.analyze.report_markdown_formatting import (
     MAX_NARRATIVE_BULLETS,
     _abbrev_df,
-    _build_test_metrics_summary,
     _center_close,
     _center_open,
     _column_display_name,
@@ -29,17 +26,8 @@ from smartrain.services.analyze.report_markdown_formatting import (
     _filter_runs_summary_for_selection,
     _justify_block,
     _md_table_from_df,
-    _os_display_train_profile_row,
     _pick_test_metric_columns,
-    _pr_summary_takeaways,
-    _read_template,
-    _row_label_from_df,
     _select_table_columns,
-    _should_hide_system_profile_table,
-    _speed_quality_takeaways,
-    _subsection_intro_lines,
-    _table_preamble_lines,
-    _table_takeaway_lines,
 )
 
 logger = get_logger(__name__)

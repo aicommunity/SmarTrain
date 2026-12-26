@@ -219,7 +219,6 @@ def remap_yolo_labels(
     id_to_name: dict[int, str],
     class_names_map: dict[str, str] | None,
 ) -> tuple[int, int]:
-    cn_map = class_names_map or {}
     remapped_files = 0
     unknown = 0
     for label_path in _iter_label_files(dataset_root, structure):

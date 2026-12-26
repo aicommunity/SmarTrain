@@ -13,7 +13,6 @@ from smartrain.core.runtime.run_artifacts import preferred_run_model_path
 from smartrain.core.runtime.workspace_paths import DATASETS_INFO_FILE, WorkspaceLayout, deploy_workspace
 from smartrain.services.training import train_cli_callbacks
 from smartrain.services.training.train_base_runs_service import (
-    collect_available_base_runs,
     print_available_base_runs,
 )
 from smartrain.services.training.train_cli_parsers import BATCH, EPOCHS, IMG_SIZE, MODEL_VERSION

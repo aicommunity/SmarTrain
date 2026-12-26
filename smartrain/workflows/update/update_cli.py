@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,7 +13,7 @@ from smartrain.cli_entrypoints.support.cli_prompts import prompt_yes_no
 from smartrain.core.runtime.interactive_contract import is_interactive_allowed
 from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout, resolve_workspace_root
 from smartrain.services.update.appliers import apply_plan
-from smartrain.services.update.plan import UpdateRisk, UpdateStatus, parse_categories
+from smartrain.services.update.plan import UpdateStatus, parse_categories
 from smartrain.services.update.scanner import residual_after, scan_workspace
 
 

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-
 import pytest
 
 from smartrain.cli_entrypoints.support.typer_non_interactive import (

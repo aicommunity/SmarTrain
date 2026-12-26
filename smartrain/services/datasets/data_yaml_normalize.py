@@ -7,7 +7,9 @@ import os
 import sys
 
 from smartrain.core.runtime.data_yaml_normalize import (
-    _rewrite_split_string,
+    _rewrite_split_string as _rewrite_split_string,
+)
+from smartrain.core.runtime.data_yaml_normalize import (
     iter_dataset_roots_with_data_yaml,
     normalize_data_yaml_file,
     normalize_data_yaml_mapping,

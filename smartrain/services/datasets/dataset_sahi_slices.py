@@ -7,7 +7,6 @@ Does not require the ``sahi`` package — pure crop + label transform.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 from typing import Any, Iterator
 
 from PIL import Image

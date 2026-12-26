@@ -6,7 +6,6 @@ import math
 import os
 import sys
 
-from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
 from smartrain.cli_entrypoints.support.cli_contracts import emit_replay, make_command_request
 from smartrain.cli_entrypoints.support.cli_prompts import (
     print_numbered_options,
@@ -29,7 +28,7 @@ from smartrain.core.runtime.device_selector import (
 from smartrain.core.runtime.interactive_contract import is_interactive_allowed
 from smartrain.core.runtime.run_discovery import find_run_directories
 from smartrain.core.runtime.ultralytics_ephemeral import best_effort_prune_workspace_runs_detect
-from smartrain.core.runtime.workspace_paths import WORKSPACE_ENV_VAR, WorkspaceLayout, resolve_workspace_root
+from smartrain.core.runtime.workspace_paths import WorkspaceLayout, resolve_workspace_root
 from smartrain.services.inference_arg_parser import build_inference_arg_parser
 from smartrain.services.inference_dataset_export import resolve_export_options, validate_export_options
 from smartrain.services.inference_runtime_helpers import (

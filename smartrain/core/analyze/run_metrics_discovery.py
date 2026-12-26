@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from typing import Any
 
 from smartrain.core.testing.artifact_paths import (
     INTERNAL_TEST_FORMATS,

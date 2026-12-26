@@ -55,8 +55,6 @@ def _run(request: dict[str, Any]) -> dict[str, Any]:
             "error": f"[provider_unavailable] CUDAExecutionProvider is unavailable. available={available}",
             "provider": None,
         }
-    if not selected:
-        selected = None  # type: ignore[assignment]
 
     names = _load_names(dataset_yaml_path)
     last_error: Exception | None = None
@@ -70,7 +68,7 @@ def _run(request: dict[str, Any]) -> dict[str, Any]:
             if attempt > 1:
                 print(f"[WARN] onnx-worker: retrying {split_name} ({attempt}/{max_retries}).", file=sys.stderr)
             t_sess0 = time.perf_counter_ns()
-            session = ort.InferenceSession(weights_path, providers=selected)
+            session = ort.InferenceSession(weights_path, providers=selected or None)
             session_init_total_ns += int(time.perf_counter_ns() - t_sess0)
             input_hw = _resolve_imgsz_from_onnx(session, int(imgsz) if imgsz is not None else None)
             preds: list[_Pred] = []
@@ -111,13 +109,13 @@ def _run(request: dict[str, Any]) -> dict[str, Any]:
                 "provider": selected[0] if selected else None,
                 "performance": perf_payload,
             }
-        except Exception as exc:  # noqa: PERF203
+        except Exception as exc:
             last_error = exc
             if _is_onnx_cuda_oom_error(exc) and attempt < max_retries:
                 retries_count += 1
                 # If CUDA initialization fails (OOM / CUBLAS alloc_failed), keep retrying can be pointless.
                 # Switch to CPUExecutionProvider for remaining attempts (if available).
-                if isinstance(selected, list) and "CUDAExecutionProvider" in selected and "CPUExecutionProvider" in available:
+                if "CUDAExecutionProvider" in selected and "CPUExecutionProvider" in available:
                     if provider_policy == "gpu_strict":
                         break
                     selected = ["CPUExecutionProvider"]

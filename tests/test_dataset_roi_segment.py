@@ -1,9 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-
-import pytest
-
 from smartrain.services.datasets.dataset_roi_yolo import _transform_segment_line
 
 

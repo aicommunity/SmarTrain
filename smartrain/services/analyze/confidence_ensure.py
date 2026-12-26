@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
 
 from smartrain.core.runtime.run_artifacts import (
     materialize_preferred_run_model,

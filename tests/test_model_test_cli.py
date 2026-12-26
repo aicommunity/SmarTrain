@@ -281,8 +281,7 @@ def test_model_test_cli_interactive_pt_not_queued_for_native_backend(monkeypatch
     _install_fake_onnxruntime(monkeypatch)
 
     smartrain_test_main(["--workspace", str(tmp_path)])
-    out = capsys.readouterr().out
-    assert "pt" not in native_formats
+    assert "pt" not in native_formats, capsys.readouterr().out
 
 
 def test_model_test_cli_classification_runs_internal_pt_uni_compare(monkeypatch, tmp_path: Path, capsys) -> None:

@@ -1,16 +1,9 @@
 import argparse
 import copy
-import hashlib
 import json
 import os
-import shutil
 import sys
-import xml.etree.ElementTree as ET
-import zipfile
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
-
-import yaml
+from typing import Any, List, Optional, Set, Tuple
 
 from smartrain.cli_entrypoints.support.cli_argparse import CliArgumentParser
 from smartrain.core.runtime.logging_config import get_logger
@@ -24,15 +17,7 @@ from smartrain.core.runtime.workspace_paths import (
     resolve_workspace_root,
 )
 from smartrain.services.datasets.cvat11_converter import generate_temp_yolo_labels_from_cvat11_extracted
-from smartrain.services.datasets.dataset_hash import calculate_dataset_hash
 from smartrain.services.datasets.dataset_passport import write_dataset_passport
-from smartrain.services.datasets.dataset_scan import (
-    find_obj_data_file,
-    find_obj_names_file,
-    find_yaml_file,
-    load_obj_data,
-    load_obj_names,
-)
 
 _LOG = get_logger("smartrain.datasets.scan")
 
@@ -53,7 +38,6 @@ from smartrain.services.datasets.datasets_json_convert_purge_service import (
 from smartrain.services.datasets.datasets_json_cvat11_normalize_service import (
     _ensure_training_ready_after_copy as _svc_ensure_training_ready_after_copy,
 )
-from smartrain.services.datasets.datasets_json_normalize_service import _normalize_path_for_data_path
 from smartrain.services.datasets.datasets_json_report_io import (
     _merge_preserved_dataset_fields,
     _print_scan_report,

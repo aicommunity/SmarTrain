@@ -9,7 +9,7 @@ import shutil
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from smartrain.backends.external_provider_adapter import ExternalProviderAdapter
 from smartrain.cli_entrypoints.support.cli_contracts import emit_replay
@@ -25,15 +25,11 @@ from smartrain.providers.core.global_index import (
     reconcile_stale_provider_paths,
 )
 from smartrain.services.train_runtime_helpers import (
-    build_run_name,
     ensure_external_best_checkpoint_layout,
     finalize_run_dir_naming,
-    json_safe_train_summary,
-    load_batch_from_training_metadata,
     maybe_free_cuda_memory,
     normalize_external_run_layout,
     recover_builtin_run_dir_after_train_error,
-    resolve_external_eval_source,
     run_dir_has_train_artifacts,
     run_mfel_external_eval_substitute,
     write_external_fallback_metrics,

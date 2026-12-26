@@ -230,7 +230,6 @@ def _update_training_info_from_stem(payload: dict[str, Any], new_stem: str) -> b
 
 
 def _patch_release_json(payload: dict[str, Any], plan: RenamePlan) -> None:
-    old_pt = plan.old_pt_path
     new_pt = plan.new_pt_path
     new_json = plan.new_json_path
     new_release_dir = plan.new_release_dir

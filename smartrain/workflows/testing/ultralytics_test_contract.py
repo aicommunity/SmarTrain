@@ -1,3 +1,10 @@
 """Backward-compatible re-exports; contract lives under core.testing."""
 
-from smartrain.core.testing.ultralytics_test_contract import *  # noqa: F403
+from smartrain.core.testing import ultralytics_test_contract as _contract
+
+ULTRALYTICS_PT_MASK_PLOTS_OPTIONAL = _contract.ULTRALYTICS_PT_MASK_PLOTS_OPTIONAL
+ULTRALYTICS_TEST_COLLECT_IMAGE_NAMES = _contract.ULTRALYTICS_TEST_COLLECT_IMAGE_NAMES
+native_format_rich_files_required = _contract.native_format_rich_files_required
+rich_files_required_for_format = _contract.rich_files_required_for_format
+ultralytics_pt_mask_plots_optional = _contract.ultralytics_pt_mask_plots_optional
+ultralytics_pt_rich_files_required = _contract.ultralytics_pt_rich_files_required

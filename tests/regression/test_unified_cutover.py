@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from smartrain.core.runtime.workspace_paths import WorkspaceLayout, deploy_workspace
+from smartrain.core.runtime.workspace_paths import deploy_workspace
 from smartrain.workflows.analyze.results_analyzer import _unified_read_enabled
-from smartrain.workflows.inference.inference_cli import _resolve_model
 from smartrain.workflows.testing.model_test_cli import _infer_task_from_training_metadata
 
 

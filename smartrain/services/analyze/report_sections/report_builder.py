@@ -4,38 +4,31 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from datetime import datetime
-from typing import Any, Callable, SupportsFloat
+from typing import Any, SupportsFloat
 
-import numpy as np
 import pandas as pd
 
 from smartrain.core.runtime.logging_config import get_logger
 from smartrain.core.runtime.path_portable import to_posix
 from smartrain.services.analyze.json_values import json_list, json_mapping
 from smartrain.services.analyze.report_markdown_formatting import (
-    MAX_NARRATIVE_BULLETS,
     _abbrev_df,
     _abbrev_value,
     _build_pr_per_class_summary,
     _build_test_metrics_summary,
     _center_close,
     _center_open,
-    _column_display_name,
     _drop_all_nan_columns,
     _filter_generic_table_for_selection,
     _filter_runs_summary_for_selection,
     _justify_block,
     _md_table_from_df,
     _os_display_train_profile_row,
-    _pr_summary_takeaways,
     _read_template,
-    _row_label_from_df,
     _select_table_columns,
     _should_drop_split_column,
     _should_hide_system_profile_table,
-    _speed_quality_takeaways,
     _subsection_intro_lines,
     _table_preamble_lines,
     _table_takeaway_lines,
@@ -76,12 +69,12 @@ from smartrain.services.analyze.report_sections.report_manifest import (
 )
 from smartrain.services.analyze.report_sections.report_tables import (
     _append_speed_quality_table,
+    _csv_source_label,
     _infer_table_kind,
     _load_filtered_table_df,
     _table_title,
 )
 from smartrain.services.analyze.report_sections.report_ultralytics import (
-    _csv_source_label,
     _ultralytics_completeness_lines,
     _ultralytics_per_class_ap_table_lines,
 )

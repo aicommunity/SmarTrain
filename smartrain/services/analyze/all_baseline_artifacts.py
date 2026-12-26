@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
-from typing import Any, Callable
+from typing import Callable
 
 from smartrain.core.runtime.path_portable import posix_relpath
 

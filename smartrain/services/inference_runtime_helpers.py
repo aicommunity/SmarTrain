@@ -17,7 +17,6 @@ from PIL import Image
 from smartrain.core.runtime.logging_config import get_logger
 from smartrain.core.runtime.path_portable import relativize_if_under
 from smartrain.core.runtime.run_artifacts import is_internal_conversion_artifact
-from smartrain.core.runtime.run_discovery import find_run_directories
 from smartrain.core.runtime.ultralytics_ephemeral import ultralytics_sidecar_dir
 from smartrain.core.runtime.workspace_paths import (
     WorkspaceLayout,
@@ -41,7 +40,8 @@ from smartrain.core.workflow_adapters.inference_runtime_api import (
 )
 from smartrain.run_model_contract.refs import unified_target_from_model_dir
 from smartrain.run_model_contract.schema import wrap_inference_report_v2
-from smartrain.services.datasets.dataset_roi_yolo import ON_EMPTY_MODES, ROI_POLICIES
+from smartrain.services.datasets.dataset_roi_yolo import ON_EMPTY_MODES as ON_EMPTY_MODES
+from smartrain.services.datasets.dataset_roi_yolo import ROI_POLICIES as ROI_POLICIES
 
 _LOG = get_logger("smartrain.inference.runtime")
 

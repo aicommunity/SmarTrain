@@ -22,7 +22,6 @@ from smartrain.services.analyze.report_markdown_formatting import (
 
 logger = get_logger(__name__)
 
-from smartrain.services.analyze.report_sections.report_common import _append_takeaway_bullets
 
 _ULTRALYTICS_DIAG_BASENAMES = frozenset(
     {

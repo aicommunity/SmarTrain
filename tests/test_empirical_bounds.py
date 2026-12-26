@@ -3,7 +3,6 @@ from __future__ import annotations
 from smartrain.services.datasets.bbox_edge_filter import (
     BboxEdgeFilterConfig,
     BboxGeom,
-    ClassBboxStats,
     bbox_geom_from_label,
     collect_baseline_stats,
     collect_empirical_bounds,
