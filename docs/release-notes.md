@@ -1,5 +1,13 @@
 # Release Notes
 
+## 0.0.16
+
+Maintenance release for the 24-lesson Learn programme. Temporary copies of the
+learner's photographs are removed after training, unused weights can be deleted
+from the storage panel, and a draft that failed to save is sent again. Lessons,
+checks and progress records are unchanged. See the
+[upgrade instructions and release details](releases/0.0.16.md).
+
 ## 0.0.15
 
 Learn now includes 24 lessons and 57 checks. Six new lessons cover real
