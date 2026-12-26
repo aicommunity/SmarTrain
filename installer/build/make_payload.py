@@ -10,8 +10,9 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-from common import CACHE, INSTALLER, ROOT, artifacts as common_artifacts, fail, load_manifest, safe_relative, sha256, say
 import version as version_mod
+from common import CACHE, INSTALLER, fail, load_manifest, safe_relative, say, sha256
+from common import artifacts as common_artifacts
 
 LOCKS = INSTALLER / "locks"
 WHEELHOUSE = CACHE / "wheelhouse"

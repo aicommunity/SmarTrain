@@ -214,8 +214,9 @@ def validate(profile: str, lock_path: Path, manifest_path: Path, course_root: Pa
 
     def model_predict() -> str:
         import numpy as np
-        from smartrain.core.training.managed_model_resolver import configure_managed_runtime, resolve_managed_model
         from ultralytics import YOLO
+
+        from smartrain.core.training.managed_model_resolver import configure_managed_runtime, resolve_managed_model
 
         os.environ["YOLO_AUTOINSTALL"] = "False"
         configure_managed_runtime()

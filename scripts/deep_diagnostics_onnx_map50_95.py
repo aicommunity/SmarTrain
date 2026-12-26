@@ -14,7 +14,7 @@ import numpy as np
 import yaml
 from ultralytics.utils.metrics import ap_per_class
 
-from smartrain.workflows.testing.model_test_backends import _Gt, _Pred, _build_ultralytics_style_stats
+from smartrain.workflows.testing.model_test_backends import _build_ultralytics_style_stats, _Gt, _Pred
 from smartrain.workflows.testing.model_test_service import format_test_dir
 
 
@@ -343,7 +343,6 @@ def main() -> int:
     topk = min(15, len(deltas))
     top = deltas[:topk]
     top_labels = [names[cid] if cid < len(names) else str(cid) for cid, _, _, _ in top]
-    top_delta = [d for _cid, _pt, _onnx, d in top]
     top_ap_pt = [_pt for _cid, _pt, _onnx, _d in top]
     top_ap_onnx = [_onnx for _cid, _pt, _onnx, _d in top]
 

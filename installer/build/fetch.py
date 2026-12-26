@@ -38,8 +38,10 @@ def fetch(item: dict, *, allow_network: bool = True) -> Path:
             return path
         except Exception as exc:  # noqa: BLE001
             last_error = exc
-            try: tmp.unlink(missing_ok=True)
-            except OSError: pass
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
             if attempt < 3:
                 time.sleep(attempt)
     raise RuntimeError(f"Не удалось получить {item['file']}: {last_error}") from last_error

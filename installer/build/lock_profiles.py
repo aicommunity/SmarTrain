@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -90,12 +90,18 @@ def _official_wheel_url(path: Path, profile: str) -> str:
         index = PROFILES[profile][1].rstrip("/") + "/" + name + "/"
         with urlopen(Request(index, headers={"User-Agent": "SmarTrain-lock-refresh"}), timeout=45) as response:
             page = response.read().decode("utf-8", errors="replace")
+
         class Anchors(HTMLParser):
-            def __init__(self): super().__init__(); self.hrefs: list[str] = []
+            def __init__(self):
+                super().__init__()
+                self.hrefs: list[str] = []
+
             def handle_starttag(self, tag, attrs):
                 if tag.casefold() == "a":
                     self.hrefs.extend(value for key, value in attrs if key.casefold() == "href" and value)
-        anchors = Anchors(); anchors.feed(page)
+
+        anchors = Anchors()
+        anchors.feed(page)
         for href in anchors.hrefs:
             filename = unquote(urlsplit(href).path.rsplit("/", 1)[-1])
             if filename == path.name:
@@ -137,6 +143,7 @@ def _read_pure_source_specs() -> dict:
 def _build_pure_python_wheel(name: str, spec: dict, directory: Path) -> Path:
     """Build a pinned pure-Python sdist into a wheel on the build host only."""
     import hashlib
+
     from packaging.tags import sys_tags
     from packaging.utils import parse_wheel_filename
 
