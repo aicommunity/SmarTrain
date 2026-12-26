@@ -1,4 +1,4 @@
-"""Explicit, previewable cleanup of owned result copies; learner projects are never targets."""
+"""Explicit, previewable cleanup of owned result copies and unused weights; learner projects are never targets."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import shutil
 import time
 from pathlib import Path
 
+from smartrain.services.learn.applied_storage import unused_runs
 from smartrain.services.learn.jobs import WorkspaceJobLease
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction
 from smartrain.services.learn.workspace import LearningError
@@ -57,6 +58,26 @@ def _unreadable(error):
     raise _conflict() from error
 
 
+def _inventory(root):
+    """Size, number of files and a digest that changes with any file in the folder."""
+    size = 0
+    count = 0
+    digest = hashlib.sha256()
+    for current, dirs, names in os.walk(root, followlinks=False, onerror=_unreadable):
+        files = set(names)
+        for name in sorted(dirs + names):
+            path = Path(current) / name
+            if is_link_or_junction(path):
+                raise _conflict("В папке обнаружена ссылка. Очистка отменена.")
+            stat = path.stat()
+            digest.update(repr((str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)).encode())
+            if name in files:
+                size += stat.st_size
+                count += int(name.casefold() != "job.json")
+        dirs.sort()
+    return size, count, digest.hexdigest()
+
+
 def _describe(workspace, job, protected):
     result = job.get("result") or {}
     value = result.get("result_path")
@@ -77,27 +98,20 @@ def _describe(workspace, job, protected):
     if not any(owner in (i, i[:8], i[:12], i[:16]) for i in ids):
         return None
     reason = next((protected[i] for i in ids if i in protected), "")
-    size = 0
-    count = 0
-    digest = hashlib.sha256()
-    for current, dirs, names in os.walk(root, followlinks=False, onerror=_unreadable):
-        files = set(names)
-        for name in sorted(dirs + names):
-            path = Path(current) / name
-            if is_link_or_junction(path):
-                raise _conflict("В папке обнаружена ссылка. Очистка отменена.")
-            stat = path.stat()
-            digest.update(repr((str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)).encode())
-            if name in files:
-                size += stat.st_size
-                count += int(name.casefold() != "job.json")
-        dirs.sort()
+    size, count, manifest = _inventory(root)
     if not count:
         return None
-    return {"job_id": jid, "path": str(root), "bytes": size, "manifest": digest.hexdigest(),
+    return {"job_id": jid, "path": str(root), "bytes": size, "manifest": manifest,
             "title": unit.get("title", uid or jid), "attempt_id": job.get("attempt_id"),
             "kind": job.get("kind"), "state": job.get("state"), "created_at": job.get("created_at"),
             "protected_reason": reason}
+
+
+def _unused_bytes(workspace) -> int:
+    try:
+        return sum(tree_size(run) for run in unused_runs(workspace))
+    except (OSError, ValueError):
+        return 0
 
 
 def storage_status(workspace, jobs, offset=0) -> dict:
@@ -119,6 +133,8 @@ def storage_status(workspace, jobs, offset=0) -> dict:
     return {"automatic_cleanup": False, "total": len(files), "offset": offset,
             "results_bytes": tree_size(workspace.state_dir / "results"),
             "models_bytes": tree_size(workspace.state_dir / "assets" / "models"),
+            "experiments_bytes": tree_size(workspace.state_dir / "exp"),
+            "unused_experiments_bytes": _unused_bytes(workspace),
             "available_bytes": sum(item["bytes"] for item in files if not item["protected_reason"]),
             "jobs": files[offset:offset + 50]}
 
@@ -159,6 +175,33 @@ def cleanup_results(workspace, jobs, job_ids, *, dry_run: bool = True, fingerpri
                 jobs._write(job)
                 deleted.append(item)
             except (OSError, LearningError) as exc:
+                remaining.append({**item, "error": str(exc)})
+        return {"dry_run": False, "files": deleted, "remaining": remaining,
+                "bytes": sum(item["bytes"] for item in deleted)}
+
+
+def cleanup_experiments(workspace, jobs, *, dry_run: bool = True, fingerprint=None) -> dict:
+    """Remove trained weights that no saved report of any attempt uses."""
+    with WorkspaceJobLease(workspace, "cleanup"), jobs._lock, workspace.lock:
+        try:
+            plans = []
+            for run in unused_runs(workspace):
+                size, _, manifest = _inventory(run)
+                plans.append({"path": str(run), "bytes": size, "manifest": manifest})
+        except (OSError, ValueError) as exc:
+            raise _conflict("Не удалось проверить, какие веса нужны отчётам. Ничего не удалено.") from exc
+        stamp = hashlib.sha256(json.dumps(plans, sort_keys=True).encode()).hexdigest()
+        if dry_run:
+            return {"dry_run": True, "files": plans, "bytes": sum(item["bytes"] for item in plans),
+                    "fingerprint": stamp}
+        if fingerprint != stamp:
+            raise _conflict()
+        deleted, remaining = [], []
+        for item in plans:
+            try:
+                shutil.rmtree(item["path"])
+                deleted.append(item)
+            except OSError as exc:
                 remaining.append({**item, "error": str(exc)})
         return {"dry_run": False, "files": deleted, "remaining": remaining,
                 "bytes": sum(item["bytes"] for item in deleted)}

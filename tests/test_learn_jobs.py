@@ -245,3 +245,30 @@ def test_yolo_info_demo_cancel_stops_worker_process_tree(tmp_path, monkeypatch) 
     assert stopped.is_set()
     assert cancelled["job_id"] == started["job_id"]
     assert result["state"] == "cancelled"
+
+
+def test_first_quiz_check_does_not_load_pytorch(tmp_path):
+    """Loading PyTorch takes many seconds on a slow computer, and comparing answers does not need it."""
+    import subprocess
+    import sys
+
+    code = """
+import sys, time
+from smartrain.services.learn.jobs import JobManager
+from smartrain.services.learn.run_session import RunSession
+from smartrain.services.learn.workspace import LearningWorkspace
+ws = LearningWorkspace(sys.argv[1])
+unit = ws.unit_view("ml_01_neural_networks", "operator")
+manager = JobManager(ws, RunSession())
+answers = {q["id"]: q["options"][0]["id"] for q in unit["quiz_questions"]}
+job = manager.start("check", unit["id"], "operator", answers=answers)
+while job["state"] in ("queued", "running"):
+    time.sleep(.02)
+    job = manager.get(job["job_id"])
+assert job["result"]["kind"] == "quiz", job
+assert "torch" not in sys.modules
+"""
+    env = {k: v for k, v in __import__("os").environ.items() if k != "SMART_TRAIN_LEARN_DEVICE"}
+    done = subprocess.run([sys.executable, "-c", code, str(tmp_path / "learn")], env=env,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert done.returncode == 0, done.stderr

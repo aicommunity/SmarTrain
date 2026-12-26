@@ -73,15 +73,15 @@ def _parse_cuda_index_token(token: str) -> int | None:
 
 
 def resolve_device_request(request: str | None, options: list[DeviceOption] | None = None) -> str:
+    request_token = _normalize_token(request)
+    if request_token == "cpu":
+        return "cpu"  # Always available. Do not load PyTorch to look for GPUs.
     device_options = list(options or discover_device_options())
     if not device_options:
         return "cpu"
     by_value = {o.value: o for o in device_options}
-    request_token = _normalize_token(request)
     if not request_token:
         return default_device_value()
-    if request_token == "cpu":
-        return "cpu"
     parsed_idx = _parse_cuda_index_token(request_token)
     if parsed_idx is not None:
         parsed_value = str(parsed_idx)

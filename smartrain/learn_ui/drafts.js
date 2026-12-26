@@ -14,7 +14,7 @@ export function createDraftController(api, status) {
     status.hidden = true;
     if (!meta?.editable || !meta.editor_token) return;
     session = {
-      meta, id, track, timer: null, request: null, next: null, error: null,
+      meta, id, track, timer: null, request: null, next: null, failed: null, error: null,
       stored: Boolean(meta.draft),
     };
     if (meta.draft) {
@@ -37,10 +37,12 @@ export function createDraftController(api, status) {
     }).then(result => {
       s.meta.editor_token = result.editor_token;
       s.error = null;
+      s.failed = null;
       s.stored = !change.discard;
       if (!s.next) message(s, s.stored ? "Черновик сохранён в рабочей папке. Файл задания пока не изменён." : "");
     }).catch(error => {
       s.error = error;
+      s.failed = change;
       message(s, "Не удалось сохранить черновик. " + error.message);
     }).finally(() => {
       s.request = null;
@@ -49,12 +51,18 @@ export function createDraftController(api, status) {
     return s.request;
   }
 
+  // A failed change is sent again by the next action, unless a newer edit replaced it.
+  function requeue(s) {
+    if (!s.request && !s.next) s.next = s.failed;
+  }
+
   function edit(content, dirty) {
     const s = session;
     if (!s) return;
     clearTimeout(s.timer);
     s.next = dirty ? { content } : s.stored || s.request ? { discard: true } : null;
     s.error = null;
+    s.failed = null;
     message(s, s.next ? "Обновляем черновик…" : "");
     if (s.next) s.timer = setTimeout(() => send(s), 300);
   }
@@ -63,6 +71,8 @@ export function createDraftController(api, status) {
     const s = session;
     if (!s) return;
     clearTimeout(s.timer);
+    if (s.request) await s.request;
+    requeue(s);
     while (s.request || s.next) await send(s);
     if (s.error) throw s.error;
   }
@@ -74,7 +84,11 @@ export function createDraftController(api, status) {
   }
 
   function pending() { return Boolean(session && (session.request || session.next || session.error)); }
-  const storeNow = () => { if (session?.next) send(session); };
+  const storeNow = () => {
+    if (!session) return;
+    requeue(session);
+    if (session.next) send(session);
+  };
   window.addEventListener("pagehide", storeNow);
   document.addEventListener("visibilitychange", () => { if (document.hidden) storeNow(); });
   return { bind, edit, flush, discard, pending, storeNow };

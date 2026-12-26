@@ -579,7 +579,12 @@ class LearningService:
                             self._json(200, service.workspace.reset_progress())
                         return
                     if path == "/api/storage/cleanup":
-                        from smartrain.services.learn.storage import cleanup_results
+                        from smartrain.services.learn.storage import cleanup_experiments, cleanup_results
+                        if body.get("experiments") is True:
+                            self._json(200, cleanup_experiments(service.workspace, service.jobs,
+                                                                dry_run=body.get("dry_run") is not False,
+                                                                fingerprint=body.get("fingerprint")))
+                            return
                         self._json(200, cleanup_results(service.workspace, service.jobs, body.get("job_ids"),
                                                         dry_run=body.get("dry_run") is not False,
                                                         fingerprint=body.get("fingerprint")))

@@ -113,7 +113,7 @@ def configure_cpu_threads(default: int | None = None) -> None:
     import torch
     from ultralytics.utils import torch_utils
 
-    n = int(setting or default)
+    n = int(setting) if setting else int(default or 0)
     if not 1 <= n <= max(os.cpu_count() or 1, 1):
         raise ValueError("SMART_TRAIN_LEARN_CPU_THREADS должен быть от 1 до числа доступных процессоров.")
     torch_utils.NUM_THREADS = n

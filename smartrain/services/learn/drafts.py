@@ -85,8 +85,12 @@ def open_file(ws: LearningWorkspace, ident: str, track: str, rel: str | None) ->
 
 def change(ws: LearningWorkspace, body: dict[str, Any], action: str) -> dict[str, Any]:
     """Compare-and-swap a draft or explicitly commit it. The caller leases branch creation."""
-    ident, track, rel = body.get("id"), body.get("track"), body.get("path")
-    base, content = body.get("expected_sha256"), body.get("content")
+    # The request is untyped JSON. The checks below validate these values before use.
+    ident: Any = body.get("id")
+    track: Any = body.get("track")
+    rel: Any = body.get("path")
+    base: Any = body.get("expected_sha256")
+    content: Any = body.get("content")
     if not all(isinstance(s, str) and s for s in (ident, track, rel, base)) or not re.fullmatch("[a-f0-9]{64}", base):
         raise LearningError("Не указаны файл, попытка или версия исходного файла.")
     if action != "discard" and not isinstance(content, str):

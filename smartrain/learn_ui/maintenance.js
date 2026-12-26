@@ -34,14 +34,39 @@ export function bindStoragePanel({ api, onRemoved }) {
   }
   const clean = (ids, fingerprint) => api("/api/storage/cleanup", {method:"POST",
     body: JSON.stringify({job_ids:ids, dry_run:!fingerprint, fingerprint})});
+  const cleanWeights = fingerprint => api("/api/storage/cleanup", {method:"POST",
+    body: JSON.stringify({experiments:true, dry_run:!fingerprint, fingerprint})});
+  async function reviewWeights(offset, ticket) {
+    const plan = await cleanWeights();
+    if (ticket !== epoch) return;
+    const review = make("div", "storage-list"), buttons = make("div", "file-tools");
+    review.append(make("h3", "", "Будет освобождено " + formatSize(plan.bytes)), make("p", "",
+      "Эти веса не нужны ни одному сохранённому отчёту. Чтобы повторить такой опыт, модель придётся обучить снова."));
+    for (const item of plan.files) review.append(make("p", "", formatSize(item.bytes) + " · " + item.path));
+    const apply = action("Удалить неиспользуемые веса", async seq => {
+      const result = await cleanWeights(plan.fingerprint);
+      if (seq !== epoch) return;
+      notice.textContent = "Освобождено " + formatSize(result.bytes) + ".";
+      for (const item of result.remaining) notice.append(make("div", "error", "Осталось · " + item.path + " · " + item.error));
+      await load(offset, seq);
+    }, "danger");
+    buttons.append(action("Назад", seq => load(offset, seq)), apply);
+    target.replaceChildren(review, buttons);
+    dialog.scrollTop = 0;
+  }
   async function load(offset, ticket) {
     const info = await api("/api/storage?offset=" + offset);
     if (ticket !== epoch) return;
     const list = make("div", "storage-list");
     target.replaceChildren(list);
     list.append(make("p", "", "Результаты · " + formatSize(info.results_bytes) +
-      "　 Кэш моделей · " + formatSize(info.models_bytes) + "　 Доступно для очистки · " + formatSize(info.available_bytes)),
+      "　 Кэш моделей · " + formatSize(info.models_bytes) + "　 Веса опытов · " + formatSize(info.experiments_bytes) +
+      "　 Доступно для очистки · " + formatSize(info.available_bytes)),
       make("p", "muted", preserved));
+    if (info.unused_experiments_bytes) {
+      list.append(action("Неиспользуемые веса опытов · " + formatSize(info.unused_experiments_bytes),
+        seq => reviewWeights(offset, seq)));
+    }
     if (!info.total) {
       list.append(make("p", "", "Сохранённых результатов с файлами пока нет."));
       return;

@@ -10,6 +10,7 @@ from unittest.mock import patch
 from smartrain.core.training.managed_model_resolver import PINNED_MODELS, managed_runtime_model, verified_cached_model
 
 from .applied_data import atomic, digest, fingerprint, pairs, read, require, safe, save, tray
+from .applied_storage import discard_copies
 
 
 def config(params):
@@ -46,8 +47,7 @@ def check_copy_space(root, frames):
 
 
 def train(ws, attempt, passport, frames, params, device):
-    import yaml
-    from ultralytics import YOLO, __version__
+    from ultralytics import __version__
 
     start = "yolo11n.pt"
     base = verified_cached_model(start, ws.root) or managed_runtime_model(start)
@@ -70,10 +70,26 @@ def train(ws, attempt, passport, frames, params, device):
                 print("Повторная оценка сохранённых весов", record["weights"])
                 return record
 
-    # Private working copy: YOLO may create caches and repair JPEGs. Never pass it test or originals.
+    discard_copies(ws)
     check_copy_space(ws.state_dir, frames)
     run = safe(ws.state_dir, f"exp/{uuid.uuid4().hex[:12]}")
     run.mkdir(parents=True, exist_ok=False)
+    try:
+        record = _fit(ws, run, base, passport, frames, arguments, spec)
+    except BaseException:
+        shutil.rmtree(run, ignore_errors=True)
+        raise
+    # Training is over, so the photo copies are no longer needed.
+    shutil.rmtree(run / "data", ignore_errors=True)
+    save(index, record)
+    return record
+
+
+def _fit(ws, run, base, passport, frames, arguments, spec):
+    import yaml
+    from ultralytics import YOLO
+
+    # Private working copy: YOLO may create caches and repair JPEGs. Never pass it test or originals.
     data = run / "data"
     for i, frame in enumerate(frames):
         part = frame["split"]
@@ -93,10 +109,8 @@ def train(ws, attempt, passport, frames, params, device):
         model.train(data=str(yaml_path), project=str(run), name="fit", exist_ok=True, **arguments)
     best = safe(run, "fit/weights/best.pt")
     require(best.is_file(), "Обучение не сохранило best.pt.")
-    record = dict(spec=spec, weights=best.relative_to(ws.state_dir).as_posix(), sha256=digest(best),
-                  data=yaml_path.relative_to(ws.state_dir).as_posix())
+    record = dict(spec=spec, weights=best.relative_to(ws.state_dir).as_posix(), sha256=digest(best))
     save(run / "source.json", record)
-    save(index, record)
     return record
 
 

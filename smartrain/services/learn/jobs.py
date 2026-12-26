@@ -215,8 +215,10 @@ class JobManager:
                 raise LearningError(available.get(demo_id, {}).get(
                     "message", "Сначала подготовьте закреплённую модель командой learn doctor --prefetch"
                 ))
+        # A quiz only compares answers. Do not make the learner wait while PyTorch loads.
+        quiz = kind == "check" and unit["project"]["interaction"] == "quiz"
         try:
-            device = resolve_learn_device("cpu" if kind in {"demo", "prepare", "experiment"} else device)
+            device = resolve_learn_device("cpu" if quiz or kind in {"demo", "prepare", "experiment"} else device)
             profile = execution_profile(device=device, profile="cpu_experiment" if kind == "experiment" else profile_id_for_device(device, unit_id))
             if unit.get("category") in {"real", "independent"}:
                 profile = {"id": profile["id"], "dataset_profile": unit["category"], "device": device,
@@ -394,6 +396,7 @@ class JobManager:
                         current["exit_code"] = status.get("exit_code")
                         self._write(current)
                     if not status["running"]:
+                        self._discard_training_copies(job)
                         state = "cancelled" if self._cancel[job_id].is_set() else (
                             "passed" if status["outcome"] == "success" else
                             "timeout" if status["outcome"] == "timeout" else
@@ -492,6 +495,16 @@ class JobManager:
                     lease.release()
                 finished = dict(self._jobs.get(job_id) or {})
             self._record_finished(finished)
+
+    def _discard_training_copies(self, job: dict[str, Any]) -> None:
+        """A stopped worker cannot remove its photo copies itself. The job still holds the lease here."""
+        if self.workspace.get_unit(job["unit_id"])["category"] not in {"real", "independent"}:
+            return
+        from .applied_storage import discard_copies
+        try:
+            discard_copies(self.workspace)
+        except (OSError, ValueError):
+            pass  # The next training tries again. The job result is already known.
 
     def _record_finished(self, job: dict[str, Any]) -> None:
         """Pilot journal: how long the learner waited for this job (only if the teacher enabled it)."""

@@ -566,6 +566,19 @@ def test_file_preview_and_confirmed_cleanup(tmp_path):
         target.get_by_text("Удалить 1 результат").click()
         expect(page.locator("#storage-notice")).to_contain_text("Удалено 1 результат")
         assert roots[0].exists() and roots[2].exists() and not roots[1].exists()
+        page.keyboard.press("Escape")
+        weights = workspace.state_dir / "exp" / ("a" * 12) / "fit/weights/best.pt"
+        weights.parent.mkdir(parents=True)
+        weights.write_bytes(b"x" * 2048)
+        page.locator("#btn-storage").click()
+        target.get_by_text("Неиспользуемые веса опытов").click()
+        expect(target).to_contain_text("модель придётся обучить снова")
+        _capture(page, "cleanup-weights")
+        assert weights.is_file()
+        target.get_by_role("button", name="Удалить неиспользуемые веса").click()
+        expect(page.locator("#storage-notice")).to_contain_text("Освобождено")
+        expect(target.get_by_text("Неиспользуемые веса опытов")).to_have_count(0)
+        assert not weights.exists() and roots[0].exists() and roots[2].exists()
         assert workspace.load_progress()["verified_files"] == progress["verified_files"]
         assert sources and all(path.read_bytes() == data for path, data in sources.items())
         assert not errors

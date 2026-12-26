@@ -1371,9 +1371,9 @@ class LearningWorkspace:
             result = grade(self, folder, ident, track, attempt_id, result_dir / RESULT_PROJECT_DIRNAME)
             result.update(task_id=task_id, check_version=self.checks[task_id]["version"])
         elif ident == credits.PROJECT:
-            from .capstone import grade
+            from .capstone import grade as grade_capstone
             try:
-                result = grade(self, folder, attempt_id, result_dir, self.checks[task_id], cancel_event, output_callback)
+                result = grade_capstone(self, folder, attempt_id, result_dir, self.checks[task_id], cancel_event, output_callback)
             except (KeyError, TypeError, ValueError, OSError) as exc:
                 result = dict(ok=False, status=1, exit_code=1, kind="project", detail=str(exc))
             result.update(task_id=task_id, check_version=self.checks[task_id]["version"])
