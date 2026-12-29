@@ -198,13 +198,13 @@ source = "smartrain/st_01_workspace.md"
 starter = "starters/st_01_workspace"
 task = "st_01_workspace_practice"
 transfer_task = "st_01_workspace_transfer"
-transfer_prompt = "Заполните в README.md три поля блока workspace_check для исходных данных, рабочих наборов и результатов. Проверьте соответствующие каталоги."
+transfer_prompt = "В редакторе проекта откройте README.md и замените только значения source, working_data и results в блоке workspace_check. Укажите каталоги исходных данных, рабочих наборов и запусков обучения. Сохраните файл и проверьте задание."
 skills = ["st_workspace"]
-operator_intro = "Выполните smartrain deploy в папке урока."
-engineer_intro = "Изучите, за что отвечает каждый каталог рабочего пространства."
+operator_intro = "В редакторе откройте папку урока. После проверки найдите пять каталогов в отдельной папке результата. Путь D:/vision/fasteners вымышленный."
+engineer_intro = "Сопоставьте папку урока из редактора и отдельную копию после deploy в карточке результата. Путь D:/vision/fasteners приведён для примера."
 self_check = "st_01_workspace_self"
 version = 2
-project = { interaction = "code", support_files = [], default_file = "README.md", editable_files = ["README.md"], run = { kind = "cli", args = ["deploy", "."] }, artifact_patterns = ["raw_data", "datasets", "runs"], first_step = "Нажмите «Проверить задание», чтобы создать рабочее пространство в проверочной копии.", result_location = "На вкладке «Файлы» нажмите «Открыть папку результата», чтобы увидеть и пустые каталоги.", input_patterns = [], check_clean_paths = ["raw_data", "datasets", "runs"] }
+project = { interaction = "code", support_files = [], default_file = "README.md", editable_files = ["README.md"], run = { kind = "cli", args = ["deploy", "."] }, artifact_patterns = ["raw_data", "datasets", "runs"], first_step = "Оставьте README.md без изменений и нажмите «Проверить задание». Команда deploy . выполнится в отдельной копии проекта из редактора. Искать D:/vision/fasteners не нужно.", result_location = "В карточке результата на вкладке «Файлы» нажмите «Открыть папку результата». Найдите raw_data/, datasets/, runs/, analytics/ и models/.", input_patterns = [], check_clean_paths = ["raw_data", "datasets", "runs"] }
 
 [[units]]
 id = "st_02_scan"
@@ -284,7 +284,7 @@ self_check = "st_05_analyze_self"
 version = 7
 programming = { version = 1, functions = ["select_run"], file = "solution.py" }
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "setup_and_analyze.py" }, editable_files = ["solution.py", "setup_and_analyze.py"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/runs_summary.csv", "analytics/comparison_runs.json", "analysis_answer.json", "runs/learn_demo/*/train-ultralytics/results.csv", "runs/learn_demo/*/train-ultralytics/args.yaml", "runs/learn_demo/*/training_metadata.json"], first_step = "Откройте solution.py. Выберите имя лучшего сопоставимого запуска по указанному столбцу.", result_location = "Таблица в analytics/runs_summary.csv, выбор программы в analysis_answer.json.", input_patterns = ["raw_data/learn_demo/**", "runs/**", "analytics/comparison_runs.json"], check_clean_paths = ["datasets", "analytics"] }
+project = { interaction = "code", support_files = [], default_file = "solution.py", default_by_phase = { transfer = "setup_and_analyze.py" }, editable_files = ["solution.py", "setup_and_analyze.py"], run = { kind = "python", target = "setup_and_analyze.py" }, artifact_patterns = ["analytics/runs_summary.csv", "analytics/comparison_runs.json", "analysis_answer.json", "runs/learn_demo/*/train-ultralytics/results.csv", "runs/learn_demo/*/train-ultralytics/args.yaml", "runs/learn_demo/*/training_metadata.json"], first_step = "Откройте solution.py. Выберите имя лучшего сопоставимого запуска по указанному столбцу.", result_location = "Таблица в analytics/runs_summary.csv, выбор программы в analysis_answer.json.", input_patterns = ["inputs/replay_runs.json", "raw_data/learn_demo/**", "runs/**", "analytics/comparison_runs.json"], check_clean_paths = ["datasets", "analytics"] }
 
 [[units]]
 id = "st_06_test_registry"
@@ -304,4 +304,4 @@ engineer_intro = "Отделите test backend от train."
 self_check = "st_06_test_registry_self"
 version = 6
 requires_models = ["yolo11n.pt"]
-project = { interaction = "code", support_files = [], default_file = "setup_and_test.py", editable_files = ["setup_and_test.py"], run = { kind = "python", target = "setup_and_test.py" }, artifact_patterns = ["runs/**/tests/test_metrics*.csv", "runs/**/tests/**/test_metrics*.csv", "runs/**/tests/**/confidence_recommendations*.json", "runs/**/test_artifacts_manifest.json", "runs/**/training_metadata.json", "models/**/model_manifest.json", "registry_selection.json", "tested_run.json"], first_step = "Скрипт подготовит или найдёт успешный run и выполнит test для его checkpoint.", result_location = "Тестовые метрики появятся внутри run; перенос дополнительно создаст models/ и model_manifest.json.", input_patterns = ["raw_data/learn_demo/**", "runs/learn_demo/*/training_metadata.json", "runs/learn_demo/*/learn-input.json", "runs/learn_demo/*/**/*.pt", "runs/learn_demo/*/**/args.yaml", "runs/learn_demo/*/**/results.csv"], check_clean_paths = ["datasets", "models", "registry_selection.json", "tested_run.json"] }
+project = { interaction = "code", support_files = [], default_file = "setup_and_test.py", editable_files = ["setup_and_test.py"], run = { kind = "python", target = "setup_and_test.py" }, artifact_patterns = ["runs/**/tests/test_metrics*.csv", "runs/**/tests/**/test_metrics*.csv", "runs/**/tests/**/confidence_recommendations*.json", "runs/**/test_artifacts_manifest.json", "runs/**/training_metadata.json", "models/**/model_manifest.json", "registry_selection.json", "tested_run.json"], first_step = "Скрипт подготовит или найдёт успешный run и выполнит test для его checkpoint.", result_location = "Тестовые метрики появятся внутри run; перенос дополнительно создаст models/ и model_manifest.json.", input_patterns = ["inputs/replay_runs.json", "raw_data/learn_demo/**", "runs/learn_demo/*/training_metadata.json", "runs/learn_demo/*/learn-input.json", "runs/learn_demo/*/**/*.pt", "runs/learn_demo/*/**/args.yaml", "runs/learn_demo/*/**/results.csv"], check_clean_paths = ["datasets", "models", "registry_selection.json", "tested_run.json"] }

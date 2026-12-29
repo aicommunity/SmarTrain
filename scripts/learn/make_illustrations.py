@@ -964,33 +964,57 @@ def export_parity() -> None:
 
 # ------------------------------------------------------------------ SmarTrain block
 
+def neural_input_shapes() -> None:
+    svg = Svg(544, 448, "От RGB-кадра к пакету для PyTorch",
+              "У одного кадра меняют порядок осей с HWC на CHW. Четыре таких кадра дают пакет BCHW.")
+    rows = [
+        ("Один кадр", "HWC", "высота, ширина, каналы", "128 × 128 × 3", "blue"),
+        ("Тот же кадр", "CHW", "каналы, высота, ширина", "3 × 128 × 128", "violet"),
+        ("Четыре кадра", "BCHW", "кадры, каналы, высота, ширина", "4 × 3 × 128 × 128", "green"),
+    ]
+    for i, (name, axes, labels, shape, color) in enumerate(rows):
+        y = 8 + 154 * i
+        ink = svg.panel(8, y, 528, 124, color)
+        svg.text(272, y + 32, f"{name} · {axes}", size=23, weight=700, fill=ink)
+        svg.text(272, y + 72, shape, size=32, weight=700, family=MONO)
+        svg.text(272, y + 105, labels, size=21, fill=ink)
+        if i < 2:
+            svg.arrow(272, y + 126, 272, y + 148, sw=2)
+    save("neural_input_shapes.svg", svg)
+
+
 def workspace_writers() -> None:
-    svg = Svg(980, 400, "Какая команда куда пишет",
-              "Команды SmarTrain читают и пишут фиксированные каталоги рабочего пространства.")
-    dirs = [("raw_data/", "исходники", "slate"), ("datasets/", "индекс и сборки", "blue"),
-            ("runs/", "обучения и тесты", "indigo"), ("analytics/", "отчёты", "violet"), ("models/", "отобранные", "green")]
-    commands = [("deploy", [0, 1, 2, 3, 4]), ("scan", [1]), ("merge", [1]), ("train", [2]), ("analyze", [3]),
-                ("test", [2])]
-    reads = {"scan": [0], "merge": [1], "train": [1], "analyze": [2], "test": [2]}
-    for index, (name, note, color) in enumerate(dirs):
-        x = 40 + index * 186
-        ink = svg.panel(x, 270, 166, 80, color)
-        svg.text(x + 83, 305, name, size=17, weight=700, fill=ink, family=MONO)
-        svg.text(x + 83, 330, note, size=13, fill=MUTED)
-    for index, (name, targets) in enumerate(commands):
-        x = 70 + index * 150
-        svg.rect(x, 60, 120, 44, fill="#0f172a", rx=10)
-        svg.text(x + 60, 88, name, size=16, weight=700, fill="#f8fafc", family=MONO)
-        for target in targets:
-            tx = 40 + target * 186 + 83
-            svg.arrow(x + 60, 106, tx, 264, stroke="#16a34a" if name != "deploy" else "#94a3b8", sw=2.5)
-        for source in reads.get(name, []):
-            sx = 40 + source * 186 + 83
-            svg.line(sx, 264, x + 40, 108, stroke="#2563eb", sw=1.5, dash="5 4")
-    legend(svg, 300, 378, [("#16a34a", "пишет", False)])
-    legend(svg, 430, 378, [("#2563eb", "читает", True)])
-    legend(svg, 560, 378, [("#94a3b8", "создаёт каталог", False)])
-    svg.text(490, 36, "Входы и производные результаты разведены по разным каталогам", size=17, weight=700)
+    svg = Svg(544, 578, "Как команды используют рабочее пространство",
+              "deploy создаёт пустой каталог models/. model release переносит туда выбранный запуск "
+              "из runs/. Для учёта моделей есть отдельные команды реестра.")
+    ink = svg.panel(8, 8, 528, 74, "slate")
+    svg.text(272, 35, "smartrain deploy .", family=MONO, size=24, weight=700)
+    svg.text(272, 68, "Создаёт каталоги. В models/ пока пусто.", size=21, fill=ink)
+    for x, label in zip((86, 264, 452), ("Команда", "Читает", "Пишет"), strict=True):
+        svg.text(x, 117, label, size=22, weight=700)
+    steps = [
+        ("scan", "raw_data/", "datasets/"),
+        ("merge", "datasets/", "datasets/"),
+        ("train", "datasets/", "runs/"),
+        ("test", "runs/", "runs/"),
+        ("analyze", "runs/", "analytics/"),
+    ]
+    for i, row in enumerate(steps):
+        y = 127 + 38 * i
+        if i % 2 == 0:
+            svg.rect(8, y, 528, 38, fill="#e2e8f0", rx=8)
+        for x, label, color in zip((86, 264, 452), row, (INK, "#1e3a8a", "#166534"), strict=True):
+            svg.text(x, y + 26, label, size=22, family=MONO, fill=color, weight=600)
+    ink = svg.panel(8, 330, 528, 123, "green")
+    svg.text(272, 361, "smartrain model release --run …", family=MONO, size=22, weight=700, fill=ink)
+    svg.text(272, 394, "Переносит весь каталог запуска", size=21)
+    svg.text(147, 431, "runs/", size=27, weight=700, family=MONO, fill=ink)
+    svg.arrow(207, 424, 337, 424)
+    svg.text(414, 431, "models/", size=27, weight=700, family=MONO, fill=ink)
+    ink = svg.panel(8, 467, 528, 103, "blue")
+    svg.text(272, 495, "Реестр моделей в models/", size=23, weight=700, fill=ink)
+    svg.text(272, 527, "registry models-add записывает модель", size=21)
+    svg.text(272, 558, "registry models-list читает список", size=21)
     save("workspace_writers.svg", svg)
 
 
@@ -1317,7 +1341,7 @@ def report_checklist() -> None:
 
 
 FIGURES = [
-    pixels_matrix, convolution_filter, image_axes, feature_hierarchy, helmet_resolution, training_loop, learning_rate_steps, train_val_curves,
+    pixels_matrix, neural_input_shapes, convolution_filter, image_axes, feature_hierarchy, helmet_resolution, training_loop, learning_rate_steps, train_val_curves,
     data_splits, scene_three_tasks, semantic_vs_instance, yolo_grid_nms, yolo_model_sizes, bbox_normalization,
     label_file_anatomy, transfer_learning, training_log_anatomy, loss_curves, iou_examples, tp_fp_fn, pr_curve,
     nms_before_after, conf_thresholds, export_pipeline, export_parity, workspace_writers, scan_index, merge_remap,

@@ -108,6 +108,10 @@ dataset_hash = calculate_dataset_hash(root / "datasets" / "learn_demo")
 device = execution["device"]
 expected_epochs = int(execution["epochs"])
 runs_by_imgsz = successful_runs_by_imgsz(root, dataset_hash, expected_epochs, device, dataset_id)
+if (root / "inputs/replay_runs.json").is_file():
+    from smartrain.services.learn.replay_inputs import require_selected_runs
+
+    require_selected_runs(root, runs_by_imgsz)
 # Повторно используем валидные запуски; недостающие варианты реально обучаем через CLI.
 for image_size in IMAGE_SIZES:
     if image_size in runs_by_imgsz and os.environ.get("SMART_TRAIN_FORCE_RETRAIN") != "1":

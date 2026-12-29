@@ -92,6 +92,10 @@ previous = {p.parent for p in (root / "runs").rglob("training_metadata.json")}
 runs = [run for run in runs if matches_run(run, dataset_id)]
 if os.environ.get("SMART_TRAIN_FORCE_RETRAIN") == "1":
     runs = []
+if (root / "inputs/replay_runs.json").is_file():
+    from smartrain.services.learn.replay_inputs import require_selected_runs
+
+    require_selected_runs(root, {64: runs[-1]} if runs else {})
 if runs:
     print("LEARN_REUSE_RUN=" + runs[-1].relative_to(root).as_posix(), flush=True)
 if not runs:
