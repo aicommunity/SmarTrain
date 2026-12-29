@@ -233,30 +233,36 @@ def check_files(backup: Path, root: Path, out: Path, *, migration=False) -> None
 
 
 def check_training_copies(w, tag: str, out: Path) -> None:
-    """Run a real applied check on the candidate and distinguish temporary photos from originals."""
+    """Run the applied worker and distinguish temporary training photos from originals."""
     from smartrain.services.learn.jobs import JobManager, RunSession
 
+    earned = evidence(w)["credits"]
     before = snapshot(w.root)
     copies = {p for p in before if p.startswith(".smartrain-learn/exp/") and p.split("/")[3:4] == ["data"]}
     assert bool(copies) == (tag == "0.0.15"), "Unexpected source training-copy inventory"
     manager = JobManager(w, RunSession())
-    job = manager.start("check", "real_01_audit", "operator", device="cpu")
+    # A check grades the existing report in-process. Cleanup runs when the worker exits.
+    job = manager.start("run", "real_01_audit", "operator", device="cpu")
     start = time.monotonic()
     while job["state"] in {"running", "queued"}:
         if time.monotonic() - start > 180:
             manager.cancel(job["job_id"])
-            raise TimeoutError("Timed out checking the applied lesson")
+            raise TimeoutError("Timed out running the applied lesson")
         time.sleep(0.2)
         job = manager.get(job["job_id"])
     assert job["state"] == "passed", job["state"]
+    assert job["kind"] == "run" and job["exit_code"] == 0
+    assert "smartrain.services.learn.applied_worker" in job["command"]
     after = snapshot(w.root)
     removed = before.keys() - after.keys()
-    write(out / "training-copies.json", dict(job=job["job_id"], removed=sorted(removed), expected=sorted(copies)))
+    write(out / "training-copies.json", dict(job=job["job_id"], command=job["command"], exit_code=job["exit_code"],
+                                            removed=sorted(removed), expected=sorted(copies)))
     assert removed == copies, "Unexpected files removed or stale photo copies retained"
     for name in before.keys() - copies:
         if name.endswith((".pt", ".jpg", ".jpeg", ".png", "learn-result.json")):
             assert before[name] == after[name], name
     assert w.status()["mastered"] == 24
+    assert evidence(w)["credits"] == earned
 
 
 def clone(source: Path, target: Path) -> None:

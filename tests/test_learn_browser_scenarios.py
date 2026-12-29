@@ -648,7 +648,16 @@ def test_multi_error_links_and_reset(tmp_path):
         page.locator("#btn-check-quiz").click()
         links = page.locator(".quiz-outcome button")
         expect(links).to_have_count(4, timeout=30000)
-        assert links.all_text_contents() == ["1", "3", "5", "6"]
+        rows = page.locator(".quiz-outcome .quiz-link-row")
+        expect(rows).to_have_count(4)
+        assert links.all_text_contents() == ["Вопрос 1", "Вопрос 3", "Вопрос 5", "Вопрос 6"]
+        for index, number in enumerate((1, 3, 5, 6)):
+            row = rows.nth(index)
+            expect(row.locator("button")).to_have_accessible_name(f"Перейти к вопросу {number}")
+            feedback = page.locator("#quiz fieldset").nth(number - 1).locator(".quiz-feedback.incorrect")
+            hint = feedback.evaluate("e => e.firstChild.textContent.trim()")
+            assert hint
+            expect(row.locator("span")).to_have_text(hint)
         links.nth(1).click()
         expect(page.locator("#quiz fieldset").nth(2).locator(":checked")).to_be_focused()
         page.once("dialog", lambda dialog: dialog.dismiss())
