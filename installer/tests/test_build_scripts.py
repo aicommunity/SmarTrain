@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import json
 import re
 import sys
@@ -18,7 +19,9 @@ import make_notices  # noqa: E402
 import make_payload  # noqa: E402
 import version  # noqa: E402
 
-import build as installer_build  # noqa: E402
+# Resolve the installer script from BUILD whether or not a wheel build has
+# created a top-level build/ directory in this checkout.
+installer_build = importlib.import_module("build")
 
 
 def test_installer_version_matches_smartrain_package_metadata() -> None:
