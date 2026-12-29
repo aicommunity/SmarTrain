@@ -6,6 +6,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import uuid
 from collections import Counter, defaultdict
@@ -13,6 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .credits import digest
+from .diagnostics import Issues, issue
 from .resources import course_resource_path
 from .safe_paths import has_link_component, is_link_or_junction
 
@@ -162,18 +164,45 @@ def prepare(folder, ident):
 def audit(folder):
     task = read(folder, "task.json")
     cases, groups, split = exercises()
-    require(task.get("groups") == groups, "Верните исходные даты съёмки в groups.")
-    require(task.get("split") == split, "Сверьте split: оставьте всю дату в части, где большинство её кадров.")
+    findings = []
+    if task.get("groups") != groups:
+        findings.append(issue("groups", "Серии съёмки", "Изменились даты съёмки в groups.",
+                              "Верните исходные даты. Распределение кадров меняется только в split.",
+                              file="task.json", field="groups"))
+    if task.get("split") != split:
+        findings.append(issue("split", "Серии съёмки", "Проверьте split в task.json по дате съёмки.",
+                              "Сгруппируйте кадры по дате из groups. В split оставьте всю дату в той части, "
+                              "где уже находится большинство её кадров.", file="task.json", field="split"))
+    hints = {
+        "missing": "Откройте samples/missing.jpg в разметчике. Перенесите рамку пропущенного объекта в TXT.",
+        "duplicate": "Сопоставьте строки с объектами на фото и удалите повторяющуюся рамку.",
+        "format": "Разделите номер класса и четыре координаты пробелами. Десятичный разделитель — точка.",
+        "empty": "Если на фото нет целевых объектов, сохраните пустой TXT без строки с нулями.",
+    }
     frames = []
     for name in EXERCISES:
         ref = cases[name]
         img = safe(folder, f"samples/{name}.jpg")
-        require(digest(img) == ref["image_sha256"], f"Исходное изображение {name} изменено.")
+        if not img.is_file() or digest(img) != ref["image_sha256"]:
+            findings.append(issue("image", "Разметка", f"Отсутствует или изменено samples/{name}.jpg.",
+                                  "Восстановите исходный снимок из новой попытки этого урока."))
+            continue
         expected = labels(safe(REAL, ref["label"]), 2)
-        actual = labels(safe(folder, name + ".txt"), 2)
-        require(len(actual) == len(expected) == len(pairs(expected, [r+[1] for r in actual], 0.7)),
-                f"{name}.txt: сверьте число, класс и границы объектов на фото (IoU от 0,70).")
+        filename = name + ".txt"
+        try:
+            actual = labels(safe(folder, filename), 2)
+            require(len(actual) == len(expected) == len(pairs(expected, [r+[1] for r in actual], 0.7)),
+                    f"{filename}: сверьте число, класс и границы объектов на фото (IoU от 0,70).")
+        except (ValueError, OSError) as exc:
+            message = str(exc) if isinstance(exc, ValueError) and not isinstance(exc, UnicodeError) else (
+                f"Не удалось прочитать {filename} в UTF-8.")
+            match = re.search(r"строка (\d+)", message)
+            findings.append(issue("annotation", "Разметка", message, hints[name], file=filename,
+                                  **({"line": int(match[1])} if match else {})))
+            continue
         frames.append(dict(frame=name, image=img, truth=actual))
+    if findings:
+        raise Issues(findings)
     return frames
 
 
@@ -254,6 +283,33 @@ def tray(rows, names):
     return Counter(names[r[0]] for r in rows) == {"bolt": 4, "nut": 4}
 
 
+def _validate_task(task):
+    findings = []
+
+    def problem(field, message):
+        findings.append(issue("task", "Описание задачи", message, f"Исправьте поле {field} в task.json.",
+                              file="task.json", field=field))
+
+    try:
+        validate_names(task.get("names"))
+    except ValueError as exc:
+        problem("names", str(exc))
+    else:
+        if task.get("topic") == "tray" and set(task["names"]) not in ({"bolt", "nut"}, {"bolt", "nut", "washer"}):
+            problem("names", "Для tray укажите bolt, nut и при необходимости washer.")
+    if task.get("topic") not in ("tray", "sort", "home", "custom"):
+        problem("topic", "Выберите topic: tray, sort, home, custom.")
+    for field in ("user", "rule", "miss_cost", "false_alarm_cost"):
+        try:
+            prose(task, field)
+        except ValueError as exc:
+            problem(field, str(exc))
+    if task.get("own_photos") is not True:
+        problem("own_photos", "Подтвердите own_photos только для своих снимков.")
+    if findings:
+        raise Issues(findings)
+
+
 def capture(folder=None):
     """Return a versioned inventory and per-image objects. Never substitute one split for another."""
     import yaml
@@ -261,8 +317,8 @@ def capture(folder=None):
     root = folder / "source" if folder else REAL
     task = read(folder, "task.json") if folder else {"names": manifest["names"], "topic": "course"}
     names = task.get("names")
-    validate_names(names)
     if folder:
+        _validate_task(task)
         require(not is_link_or_junction(root), "Рабочая папка source не должна быть ссылкой.")
         yaml_path = safe(root, "data.yaml")
         if yaml_path.exists():
@@ -274,13 +330,8 @@ def capture(folder=None):
                     and definition.get("nc", len(names)) == len(names)
                     and all(definition.get(k) in (k + "/images", "./" + k + "/images") for k in SPLITS),
                     "Сверьте классы и отдельные train, val, test в source/data.yaml с task.json.")
-        require(task.get("topic") in ("tray", "sort", "home", "custom"), "Выберите topic: tray, sort, home, custom.")
-        if task["topic"] == "tray":
-            require(set(names) in ({"bolt", "nut"}, {"bolt", "nut", "washer"}),
-                    "Для tray укажите bolt, nut и при необходимости washer.")
-        prose(task, "user", "rule", "miss_cost", "false_alarm_cost")
-        require(task.get("own_photos") is True, "Подтвердите own_photos только для своих снимков.")
     else:
+        validate_names(names)
         require(yaml.safe_load(safe(REAL, "data.yaml").read_text(encoding="utf-8"))["names"] == names,
                 "Имена в паспорте и data.yaml различаются.")
     expected = {f["image"]: f for f in manifest["frames"]}

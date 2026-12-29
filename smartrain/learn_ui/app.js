@@ -1,3 +1,4 @@
+import { createStages, replayUrl, scopedRequest } from "./replays.js";
 import { bindProfile } from "./profile.js";
 import { renderApplied } from "./applied.js";
 import "./lesson.js";
@@ -35,7 +36,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   let skillNames = {}, lastProgress = null, lastLogText = null;
 
   // ------------------------------------------------------------------ service link (U22)
-  const { api, service, heartbeat } = createServiceLink({ token, onReset: () => {
+  let replayId = null, returnPoint = null;
+  const api = (path, options) => scopedRequest(mainApi, replayId, path, options);
+  const { api: mainApi, service, heartbeat } = createServiceLink({ token, onReset: () => {
     if (!isDirty()) window.location.reload();
     else {
       const status = $("reset-status");
@@ -45,9 +48,11 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }});
   const onOpen = (id) => navigateToUnit(id).catch(showError);
   const navigation = bindLessonNavigation(onOpen);
-  const resultFiles = createResultFiles({ token, api });
+  const resultFiles = createResultFiles({ token, api, scopeUrl:path => replayUrl(path, replayId) });
+  const renderStages = createStages({api:mainApi, change:switchReplay, flush:rememberEditor,
+    busy:() => unitLoading || isJobBusy(), current:() => currentUnit, onError:showError});
   const selfCheck = createSelfCheck({
-    api, onError: showError,
+    api, onError: showError, onScore:refreshCatalog,
     getState: () => ({ unit: currentUnit, id: currentId, track: activeTrack, loading: unitLoading }),
   });
   const metricsRenderer = createMetricsRenderer({
@@ -102,6 +107,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   function updateActionAvailability() {
     const busy = isJobBusy() || unitLoading;
+    $("practice-stages").inert = busy;
     $("btn-save").disabled = busy || !codeMeta.editable || !isDirty();
     ["btn-probe", "btn-upgrade", "btn-analyze", "btn-run", "btn-retrain", "btn-check", "btn-check-quiz"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden; });
     ["btn-new-attempt", "btn-open-folder", "btn-open-editor"].forEach((id) => { const control = $(id); control.disabled = busy || control.hidden || !currentUnit || currentUnit.interaction === "quiz"; });
@@ -238,7 +244,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     drafts.bind(codeMeta, currentId, activeTrack);
     updateDirty();
   }
-  async function loadCode(path = null, unitSequence = loadSequence) {
+  async function loadCode(path = null, unitSequence = loadSequence, expectedSource = null) {
     const request = ++codeLoadSequence;
     const requestedId = currentId, requestedTrack = activeTrack;
     const query = new URLSearchParams({ id: requestedId, track: requestedTrack }); if (path) query.set("path", path);
@@ -249,6 +255,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       throw error;
     }
     if (request !== codeLoadSequence || unitSequence !== loadSequence || requestedId !== currentId || requestedTrack !== activeTrack) return;
+    if (expectedSource && (code.sha256 !== expectedSource || code.draft || isDirty())) return false;
     displayCode(code);
     renderProjectPath(currentUnit.project_dir || code.path || "");
     const select = $("file-select"); select.replaceChildren();
@@ -257,6 +264,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       option.selected = item.path === currentPath; select.append(option);
     });
     $("file-select").disabled = select.options.length < 2; updateDirty(); updateActionAvailability();
+    return true;
   }
 
   // ------------------------------------------------------------------ unit view
@@ -267,11 +275,44 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     await startJob("prepare", null, name);
   }
 
+  function rememberEditor() {
+    // Capture the selection before opening the modal or yielding to a network request.
+    returnPoint = { file:currentPath, a:editor.selectionStart, b:editor.selectionEnd,
+      top:editor.scrollTop, left:editor.scrollLeft, id:currentId, track:activeTrack };
+    return drafts.flush();
+  }
+  async function switchReplay(next) {
+    if (unitLoading || isJobBusy()) return;
+    const seq = loadSequence;
+    await drafts.flush();
+    if (seq !== loadSequence || isJobBusy()) return;
+    const previous = replayId;
+    try {
+      await openUnit(currentId, activeTrack, { history:"none", focus:false, part:"practice",
+        replay:next, file:!next && returnPoint?.id === currentId && returnPoint.track === activeTrack ? returnPoint.file : null });
+    } catch (error) {
+      if (seq + 1 === loadSequence && previous !== next)
+        await openUnit(currentId, activeTrack, { history:"none", part:"practice", replay:previous });
+      throw error;
+    }
+    if (seq + 1 !== loadSequence) return;
+    if (!next && returnPoint?.file === currentPath) {
+      editor.focus({preventScroll:true});
+      editor.setSelectionRange(returnPoint.a, returnPoint.b);
+      editor.scrollTop = returnPoint.top; editor.scrollLeft = returnPoint.left;
+      returnPoint = null;
+    }
+    $("practice-stages").scrollIntoView({block:"center"});
+  }
   function renderAssignment(unit) {
+    renderStages(unit);
+    $("btn-new-attempt").hidden = Boolean(unit.replay);
+    $("btn-branch-draft").hidden = Boolean(unit.replay);
+    $("lesson").classList.toggle("in-replay", Boolean(unit.replay));
     const text = unit.phase === "transfer" ? (unit.transfer_prompt || unit.assignment) : unit.assignment;
     window.LearnLesson.renderMarkdown(assignmentEl, text || "", { glossary: unit.glossary || {} });
     if (["real", "independent"].includes(unit.category)) renderApplied(assignmentEl, unit, api);
-    if (unit.id === "ult_02_train") {
+    if (!unit.replay && unit.id === "ult_02_train") {
       const button = make("button", "secondary", "Расширенный CPU-эксперимент: 120 кадров, 10 эпох, 128 px");
       const source = unit.experiment_baseline;
       button.type = "button"; button.dataset.experimentAction = source ? "ready" : "missing";
@@ -282,7 +323,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
         : "Выполните короткое обучение на CPU в этой попытке. Для сравнения нужны сохранённые веса best.pt.";
       assignmentEl.append(make("p", "muted", "Эксперимент сравнит модели на одинаковых 64 тестовых кадрах в отдельной попытке. Текущая работа и её зачёт сохранятся."), make("p", "muted", summary), button);
     }
-    for (const demo of unit.available_demos || []) {
+    for (const demo of unit.replay ? [] : unit.available_demos || []) {
       const card = make("section", "demo-card");
       card.append(make("strong", "", demo.title));
       card.append(make("p", "muted", demo.message));
@@ -324,7 +365,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     notice.append(button); assignmentEl.append(notice);
   }
   async function renderCheckpointChoices(unit, sequence) {
-    if (!["ult_03_val", "ult_04_predict", "ult_05_export"].includes(unit.id)) return;
+    if (unit.replay || !["ult_03_val", "ult_04_predict", "ult_05_export"].includes(unit.id)) return;
     const response = await api(`/api/checkpoints?id=${encodeURIComponent(unit.id)}&track=${encodeURIComponent(activeTrack)}`);
     if (sequence !== loadSequence || currentId !== unit.id) return;
     const section = make("section", "checkpoint-choice");
@@ -356,8 +397,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     if (expectedUnitSequence !== null && expectedUnitSequence !== loadSequence) return;
     resultFiles.releaseImages();
     activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
-    if (isRunning(job.state)) localStorage.setItem("smartrain-learn-active-job", job.job_id);
-    else localStorage.removeItem("smartrain-learn-active-job");
+    if (!replayId) {
+      if (isRunning(job.state)) localStorage.setItem("smartrain-learn-active-job", job.job_id);
+      else localStorage.removeItem("smartrain-learn-active-job");
+    }
     renderJob(job, true); showResultTab("output");
     if (isRunning(job.state)) pollJob(job.job_id);
     else if (!((job.result || {}).kind === "quiz")) await refreshResultFiles(job.job_id, job);
@@ -379,7 +422,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   function clearJobResult() {
     activeJob = null; activeJobKind = null; activeJobState = null; lastLogText = null;
-    localStorage.removeItem("smartrain-learn-active-job");
+    if (!replayId) localStorage.removeItem("smartrain-learn-active-job");
     resultFiles.releaseImages(); clearResultPanels();
     setJobSummary("Результаты появятся после запуска или проверки.");
   }
@@ -402,7 +445,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
   async function loadUnit(id, track, sequence, {
     start = navigation.start(), focusTask = false, history = "push", focus = true, feedback = "",
-    part = id === currentId ? navigation.part : "theory",
+    part = id === currentId ? navigation.part : "theory", replay = null, file = null,
   } = {}) {
     // Поздний ответ с кодом предыдущего урока не должен перерисовать новый редактор.
     ++codeLoadSequence;
@@ -412,8 +455,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("file-select").replaceChildren(); renderProjectPath(""); $("conflict-panel").hidden = true;
     // Opening the workspace already returns this unit, including its validated
     // attempts. Re-reading it here would scan the same dataset a second time.
-    const { unit } = await api("/api/workspace", { method: "POST", body: JSON.stringify({ id, track }) });
+    const { unit } = await scopedRequest(mainApi, replay, "/api/workspace", { method: "POST", body: JSON.stringify({ id, track }) });
     if (sequence !== loadSequence) return;
+    replayId = replay;
     // Settle at the incoming lesson's start before the old content is replaced.
     if (focus && !focusTask && $("welcome").hidden) navigation.top(start);
     currentUnit = unit;
@@ -425,8 +469,13 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("phase-badge").textContent = phaseLabel(unit);
     $("task-title").textContent = unit.interaction === "quiz" ? "Проверьте понимание" : unit.phase === "transfer" ? "Новый вариант" : "Практическое задание";
     // The catalog title already heads both parts. Keep the guided steps and links in the reading view.
-    const reading = unit.markdown.replace(/^# [^\n]+\n/, "").replace(/^## Практика$/m,
-      unit.interaction === "quiz" ? "## Как пройти тест" : "## Как выполнить задание");
+    const body = unit.markdown.replace(/^# [^\n]+\n/, "");
+    const reading = unit.interaction === "quiz" ? body.replace(/^## Практика$/m, "## Как пройти тест")
+      : body.replace(/^## (?:Практика|Задание)[^\S\r\n]*\r?\n([\s\S]*?)(?=^##\s|(?![\s\S]))/m, (_, instructions) => {
+        // Keep links to tools, but show the full task only on its practice tab.
+        const actions = instructions.match(/^> \[!ACTION\].*(?:\r?\n>.*)*/gm) || [];
+        return actions.length ? "## Как выполнить задание\n\n" + actions.join("\n\n") + "\n\n" : "";
+      });
     const rendered = window.LearnLesson.renderMarkdown(mdEl, reading, {
       glossary: unit.glossary || {},
       predictAttempt: id === "ult_04_predict" ? unit.attempts?.find(a => a.active)?.id : null,
@@ -444,7 +493,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("workbench").hidden = quiz;
     $("quiz-actions").hidden = !quiz;
     $("btn-run").hidden = quiz || unit.project.run.kind === "none";
-    $("btn-retrain").hidden = !unit.models?.length || quiz || unit.id === "st_04_train_cli" || Boolean(unit.selected_checkpoint);
+    $("btn-retrain").hidden = Boolean(unit.replay) || !unit.models?.length || quiz || unit.id === "st_04_train_cli" || Boolean(unit.selected_checkpoint);
     $("btn-check").textContent = "Проверить задание";
     $("btn-hint").hidden = quiz && !unit.hints_total;
     $("first-step").textContent = unit.requirements?.upgrade ? "Предыдущая попытка" : unit.first_step || "";
@@ -452,7 +501,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     $("result-location").textContent = unit.result_location || "";
     $("more-actions").open = false;
     if (quiz) { editorController.setContent("", { editable: false }); codeMeta = { editable: false, sha256: "", path: "" }; }
-    else await loadCode(null, sequence);
+    else await loadCode(file, sequence);
     if (sequence !== loadSequence) return;
     await refreshCatalog();
     if (sequence !== loadSequence) return;
@@ -487,9 +536,13 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       drafts.bind(codeMeta, currentId, activeTrack);
       $("conflict-panel").hidden = true; currentConflict = null; updateDirty();
       try {
-        currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
+        const seq = loadSequence, savedMeta = codeMeta;
+        const updated = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
+        if (seq !== loadSequence || codeMeta !== savedMeta) return false;
+        currentUnit = updated;
         $("phase-badge").textContent = phaseLabel(currentUnit);
         if (["real", "independent"].includes(currentUnit.category)) renderAssignment(currentUnit);
+        else renderStages(currentUnit);
         renderAttempts(currentUnit); renderRequirements(currentUnit, id => showSavedJob(id, loadSequence).catch(showError));
         await refreshCatalog();
       } catch (_) { /* The save is committed; status refresh can happen on the next action. */ }
@@ -526,7 +579,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     const start = $("welcome").hidden ? navigation.start() : 0;
     navigation.contents.close();
     if (!$("welcome").hidden) hideWelcome();
-    if (id === currentId) {
+    if (id === currentId && !replayId) {
       if (options.history !== "none" && unitFromHash() !== id) window.history.pushState({ unit: id }, "", unitHash(id));
       navigation.top(start);
       return;
@@ -536,7 +589,10 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     setUnitLoading(true); updateActionAvailability();
     let opened = false;
     try {
-      if (!await prepareAction()) return;
+      if (replayId) {
+        if (isJobBusy()) return;
+        await drafts.flush();
+      } else if (!await prepareAction()) return;
       opened = true;
       await openUnit(id, activeTrack, { ...options, start });
     } finally {
@@ -580,7 +636,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       if (forecast) window.LearnLesson.recordForecast(job.job_id, forecast);
       resultFiles.releaseImages();
       activeJob = job.job_id; activeJobKind = job.kind; activeJobState = job.state; lastLogText = null;
-      localStorage.setItem("smartrain-learn-active-job", activeJob);
+      if (!replayId) localStorage.setItem("smartrain-learn-active-job", activeJob);
       $("job-diagnosis").hidden = true; $("metric-summary").replaceChildren();
       renderJob(job);
       if (kind === "demo" || currentUnit.interaction !== "quiz") {
@@ -602,6 +658,26 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       lastLogText = result.lastText;
       delete importantFilter.dataset.changed;
     }
+  }
+
+  function openDiagnosticSource(item, showSaved) {
+    const sequence = loadSequence;
+    let selected = false;
+    withActionLock(async () => {
+      if (isDirty() || !currentUnit.project?.editable_files?.includes(item.file)) return showSaved();
+      const loaded = await loadCode(item.file, sequence, item.sha256);
+      if (sequence !== loadSequence) return;
+      if (!loaded || currentPath !== item.file || codeMeta.sha256 !== item.sha256) return showSaved();
+      const rows = editor.value.split("\n");
+      const line = item.line || 1;
+      if (!Number.isInteger(line) || line < 1 || line > rows.length) return showSaved();
+      const start = rows.slice(0, line-1).reduce((n, row) => n + row.length + 1, 0);
+      editor.setSelectionRange(start, start + rows[line-1].length);
+      selected = true;
+      editor.scrollTop = Math.max(0, (line - 3) * parseFloat(getComputedStyle(editor).lineHeight));
+      editor.scrollIntoView({block: "center"});
+    }).then(() => { if (selected && sequence === loadSequence) editor.focus(); })
+      .catch(showSaved);
   }
 
   function renderJob(job, restoring = false) {
@@ -630,28 +706,8 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
     setJobSummary(summary.text, summary.state);
     if (sameAttempt && !isRunning(job.state) && (job.kind === "probe" || job.kind === "check") &&
         currentUnit.project?.editable_files?.includes("solution.py")) {
-      const match = /solution\.py:(\d+)/.exec(job.detail || "");
-      const isCode = job.kind === "probe" || match || /solution\.py/.test(job.detail || "");
+      const isCode = job.kind === "probe" || result.diagnostics?.some(item => item.file === "solution.py") || /solution\.py/.test(job.detail || "");
       if (isCode) $("job-summary").dataset.source = "solution.py";
-      if (match && !result.stale) {
-        const line = Number(match[1]);
-        const button = make("button", "secondary", "К строке " + line);
-        button.type = "button";
-        button.onclick = () => withActionLock(async () => {
-          const sequence = loadSequence;
-          if (!await prepareAction() || sequence !== loadSequence) return;
-          if (currentPath !== "solution.py") await loadCode("solution.py", sequence);
-          if (sequence !== loadSequence || currentPath !== "solution.py") return;
-          const rows = editor.value.split("\n");
-          if (line < 1 || line > rows.length) return;
-          const start = rows.slice(0, line-1).reduce((n, row) => n + row.length + 1, 0);
-          editor.focus();
-          editor.setSelectionRange(start, start + rows[line-1].length);
-          editor.scrollTop = Math.max(0, (line - 3) * parseFloat(getComputedStyle(editor).lineHeight));
-          editor.scrollIntoView({block: "center"});
-        }).catch(showError);
-        $("job-summary").append(" ", button);
-      }
     }
     $("job-state").hidden = !isQuiz && (isRunning(job.state) || ["passed", "cancelled"].includes(job.state));
     if (sameAttempt && job.project_mode !== "full" && job.kind === "run" && job.state === "passed" && !job.artifacts_removed_at &&
@@ -661,7 +717,9 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       check.onclick = () => $("btn-check").click();
       $("job-summary").append(" ", check);
     }
-    renderDiagnosis(job, { isQuiz: quizUnit, commonErrorsLink: hasLessonHeading("Типичные ошибки") ? () => scrollToLessonHeading("Типичные ошибки") : null });
+    renderDiagnosis(job, { isQuiz: quizUnit,
+      openSource: sameAttempt && !result.stale && (job.replay_id || null) === replayId ? openDiagnosticSource : null,
+      commonErrorsLink: hasLessonHeading("Типичные ошибки") ? () => scrollToLessonHeading("Типичные ошибки") : null });
     if (result.kind === "demo" && result.report) renderDemoReport(result.report);
     if (isQuiz && sameAttempt && !restoring) {
       if (isRunning(job.state) && !quizEl.querySelector(".quiz-outcome.running")) {
@@ -705,13 +763,17 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
         if (jobId !== activeJob) return;
         renderJob(job);
         if (isRunning(job.state)) { pollTimer = setTimeout(poll, 400); return; }
-        pollTimer = null; localStorage.removeItem("smartrain-learn-active-job");
+        pollTimer = null; if (!replayId) localStorage.removeItem("smartrain-learn-active-job");
         const result = job.result || {};
         const isQuiz = job.kind === "check" && result.kind === "quiz"
           && job.unit_id === currentId && job.track === activeTrack;
         if (!isQuiz) setFeedback("");
         if (job.kind === "prepare" && job.unit_id === currentId) {
-          currentUnit = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
+          const seq = loadSequence;
+          const updated = await api(`/api/unit?id=${encodeURIComponent(currentId)}&track=${encodeURIComponent(activeTrack)}`);
+          if (seq !== loadSequence || activeJob !== jobId) return;
+          currentUnit = updated;
+          renderStages(currentUnit);
           renderModelStatus(currentUnit);
         }
         if ((job.project_mode || (job.kind === "run" && ["real", "independent"].includes(currentUnit?.category))
@@ -931,7 +993,7 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
       const unit = await api(`/api/unit?id=${encodeURIComponent(id)}&track=${encodeURIComponent(track)}`);
       // The learner may have opened another lesson meanwhile: never draw its hints over the new one.
       if (sequence !== loadSequence || id !== currentId) return;
-      currentUnit = unit; renderHints(currentUnit);
+      currentUnit = unit; renderHints(currentUnit); renderStages(currentUnit);
     } catch (error) { showError(error); }
   }));
   $("btn-open-folder").addEventListener("click", () => withActionLock(async () => {

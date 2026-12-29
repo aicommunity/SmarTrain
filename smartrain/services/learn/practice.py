@@ -7,6 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from .diagnostics import failure, feedback, issue, locate
 from .runner import run_command
 from .safe_paths import is_link_or_junction
 
@@ -117,45 +118,103 @@ def matches(actual, expected):
     return type(actual) is type(expected) and actual == expected
 
 
-def probe(unit, project, *, extra=(), cancel_event=None, timeout=12):
+def _exception(record, name):
+    reason = record.get("error")
+    syntax = reason in ("SyntaxError", "IndentationError", "TabError")
+    known = ("TypeError", "IndexError", "KeyError", "ValueError", "NameError", "AttributeError",
+             "NotImplementedError", "ZeroDivisionError", "FileNotFoundError", "ModuleNotFoundError")
+    description = "Ошибка синтаксиса" if syntax else reason if reason in known else "Ошибка выполнения"
+    line = record.get("line")
+    location = {"line": line} if type(line) is int and line > 0 else {}
+    hint = ("Проверьте отступы, скобки и двоеточия." if syntax else
+            f"Проверьте определение {name}, аргументы и тип возвращаемого значения." if name else
+            "Проверьте импорты и код вне функций.")
+    return issue("syntax" if syntax else "exception", name or "Загрузка кода",
+                 f"solution.py{':' + str(line) if location else ''} — {description}"
+                 + (f" в {name}." if name else "."), hint, file="solution.py", **location)
+
+
+def _compare(name, expected, events, record):
+    if "error" in record:
+        return _exception(record, name)
+    value = record["value"]
+    if not matches(record["events"], events):
+        return issue("calls", name, f"{name} — нарушен порядок вызовов или переданы другие параметры.",
+                     "Сверьте имена аргументов с заданием и передайте настройки из входных данных.", file="solution.py")
+    if name == "class_metrics":
+        if not isinstance(value, list) or not all(isinstance(row, dict) and type(row.get("class_id")) is int
+                                                  for row in value):
+            return issue("format", name, "class_metrics — проверьте формат результата.",
+                         "Верните список словарей с целочисленным class_id.", file="solution.py")
+        value = sorted(value, key=lambda x: x["class_id"])
+        expected = sorted(expected, key=lambda x: x["class_id"])
+    if (value in expected if name == "select_run" else matches(value, expected)):
+        return None
+    if name == "summarize" and isinstance(value, dict) and not matches(value.get("empty"), expected["empty"]):
+        return issue("empty", name, "Кадры без рамок посчитаны неверно в summarize.",
+                     "Проследите, когда увеличивается счётчик empty и как обрабатывается пустой список.", file="solution.py")
+    return issue("value", name, f"{name} — результат не соответствует заданию.",
+                 "Проверьте структуру ответа, типы данных и обработку граничных случаев.", file="solution.py")
+
+
+def _valid_record(record, index):
+    if not isinstance(record, dict) or type(record.get("index")) is not int or record["index"] != index:
+        return False
+    if "error" in record:
+        return set(record) == {"index", "error", "line"} and isinstance(record["error"], str)
+    return set(record) == {"index", "value", "events"} and isinstance(record["events"], list)
+
+
+def probe_result(unit, project, *, extra=(), cancel_event=None, timeout=12):
     source = project / "solution.py"
+    unchecked = tuple(FUNCTIONS[unit])
     if not source.is_file() or is_link_or_junction(source):
-        return False, "Для этой попытки нужен solution.py. Откройте обновлённое задание."
+        return failure([issue("missing", "Загрузка кода", "Для этой попытки нужен solution.py.",
+                              "Откройте обновлённое задание.")], unchecked=unchecked)
     tests = [*cases(unit), *extra]
+    raw = source.read_bytes()
     with tempfile.TemporaryDirectory(prefix="learn-code-") as tmp:
         folder = Path(tmp)
-        (folder / "solution.py").write_bytes(source.read_bytes())
+        (folder / "solution.py").write_bytes(raw)
         payload = [{"function": name, "args": args} for name, args, _, _ in tests]
         (folder / "cases.json").write_text(json.dumps(payload), encoding="utf-8")
         result = run_command([sys.executable, "-I", "-u", "-X", "utf8", str(Path(__file__).with_name("practice_worker.py"))],
                              cwd=folder, timeout_sec=timeout, cancel_event=cancel_event)
-        if not result.get("ok"):
-            reason = "Проверка отменена" if result.get("cancelled") else "Истекло время проверки функции"
-            return False, reason if result.get("cancelled") or result.get("timeout") else str(
-                result.get("stderr") or result.get("error") or "Ошибка функции")[-600:]
+        if result.get("cancelled") or (cancel_event and cancel_event.is_set()):
+            return failure([issue("cancelled", "Функции", "Проверка отменена.", "Повторите её, когда будете готовы.")],
+                           unchecked=unchecked, cancelled=True)
+        if result.get("timeout"):
+            return failure([issue("timeout", "Функции", "Истекло время проверки функции.",
+                                  "Проверьте условие выхода из цикла в solution.py.")], unchecked=unchecked, timeout=True)
         response = folder / "response.json"
-        if not response.is_file() or is_link_or_junction(response) or response.stat().st_size > 1024 * 1024:
-            return False, "Нет допустимого результата solution.py."
         try:
-            values = json.loads(response.read_text(encoding="utf-8"))
-            if not isinstance(values, list) or len(values) != len(tests):
+            if not response.is_file() or is_link_or_junction(response) or response.stat().st_size > 1024 * 1024:
                 raise ValueError
-            for (name, args, expected, events), record in zip(tests, values):
-                value = record["value"]
-                if not matches(record["events"], events):
-                    return False, f"{name}: проверьте вызовы и параметры. Ожидалось {events}, получено {record['events']!s:.250}"
-                if name == "class_metrics":
-                    value = sorted(value, key=lambda x: x["class_id"])
-                    expected = sorted(expected, key=lambda x: x["class_id"])
-                if name == "select_run":
-                    if value in expected:
-                        continue
-                elif matches(value, expected):
-                    continue
-                if name == "summarize" and isinstance(value, dict) and value.get("empty") != expected["empty"]:
-                    return False, (f"Кадры без рамок для {args[0]!s:.180}: ожидалось {expected['empty']}, "
-                                   f"получено {value.get('empty')}. Проверьте, что считает цикл.")
-                return False, f"{name}({args!s:.160}): ожидалось {expected!s:.220}, получено {value!s:.220}. Проверьте вход и формат ответа."
-        except (TypeError, KeyError, ValueError, OverflowError):
-            return False, "Проверьте тип и структуру результата solution.py."
-    return True, f"Функции проверены на {len(tests)} примерах."
+            values = json.loads(response.read_text(encoding="utf-8"))
+            if not result.get("ok") and isinstance(values, dict) and "error" in values:
+                failures = [_exception(values, None)]
+                locate(failures, "solution.py", raw)
+                return failure(failures, unchecked=unchecked)
+            if (not result.get("ok") or not isinstance(values, list) or not tests or len(values) != len(tests)
+                    or not all(_valid_record(record, index) for index, record in enumerate(values))):
+                raise ValueError
+            failures = []
+            for (name, _, expected, events), record in zip(tests, values):
+                item = _compare(name, expected, events, record)
+                if item:
+                    failures.append(item)
+        except (OSError, TypeError, KeyError, ValueError, OverflowError, RecursionError):
+            return failure([issue("protocol", "Функции", "Нет полного допустимого результата solution.py.",
+                                  "Проверьте, что каждая функция возвращает результат и не завершает программу.")],
+                           unchecked=unchecked)
+    if failures:
+        locate(failures, "solution.py", raw)
+        return failure(failures)
+    detail = f"Функции проверены на {len(tests)} примерах."
+    return dict(ok=True, detail=detail, message=detail, status=0, exit_code=0, **feedback([]))
+
+
+def probe(unit, project, **options):
+    """Keep the original two-value API used by existing course tools."""
+    result = probe_result(unit, project, **options)
+    return result["ok"], result["detail"]

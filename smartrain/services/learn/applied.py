@@ -5,7 +5,21 @@ import base64
 import shutil
 from functools import lru_cache
 
-from .applied_data import REAL, SYSTEM_FILES, atomic, digest, fingerprint, pairs, prose, read, require, safe, save
+from .applied_data import (
+    REAL,
+    SYSTEM_FILES,
+    atomic,
+    audit,
+    digest,
+    fingerprint,
+    pairs,
+    prose,
+    read,
+    require,
+    safe,
+    save,
+)
+from .diagnostics import SUPPORT, Issues, failure, feedback, issue, locate
 from .safe_paths import is_link_or_junction
 
 AUDIT, TRAIN, DIAGNOSE = "real_01_audit", "real_02_train", "real_03_diagnose"
@@ -141,50 +155,70 @@ def validated(ws, folder, ident, track, attempt):
     return report
 
 
-def _answer(answer, name, expected, help_text):
-    actual = answer.get(name)
-    require(type(actual) is type(expected) and actual == expected, f"Проверьте {name}. {help_text}")
-
-
 def verify(ident, report, answer, *, facts_only=False):
+    findings = []
+
+    def problem(field, hint):
+        findings.append(issue("answer", "Ответ", f"Проверьте поле {field} в answer.json.",
+                              hint, file="answer.json", field=field))
+
+    def check(field, expected, hint):
+        actual = answer.get(field)
+        if type(actual) is not type(expected) or actual != expected:
+            problem(field, hint)
+
+    def text(*fields):
+        for field in fields:
+            try:
+                prose(answer, field)
+            except ValueError as exc:
+                problem(field, str(exc))
+
+    def finish():
+        if findings:
+            raise Issues(findings)
+
     if ident == AUDIT:
-        prose(answer, "occlusion")
-        return
+        text("occlusion")
+        return finish()
     if ident == DATA:
         for part, info in report["splits"].items():
-            _answer(answer, part + "_images", info["images"], f"Сосчитайте кадры {part} с учётом пустых.")
+            check(part + "_images", info["images"], f"Сосчитайте кадры {part} с учётом пустых.")
         if report["similar_count"]:
-            _answer(answer, "reviewed_pairs", True, "Разберите похожие пары в passport.json.")
-        prose(answer, "limitation")
-        return
+            check("reviewed_pairs", True, "Разберите похожие пары в passport.json.")
+        text("limitation")
+        return finish()
     if ident in (COMPARE, DIAGNOSE, DEFEND):
         require("B" in report, "Заполните trial.json и запустите второй опыт.")
         for metric in ("fp", "fn"):
-            _answer(answer, "delta_"+metric, report["B"]["totals"][metric] - report["A"]["totals"][metric],
+            check("delta_"+metric, report["B"]["totals"][metric] - report["A"]["totals"][metric],
                     "Из общего числа ошибок B на val вычтите число таких же ошибок A. Сохраните знак.")
         if ident != DEFEND:
-            require(answer.get("choice") in ("A", "B"), "Укажите choice A или B по валидации.")
-            prose(answer, "reason")
+            if answer.get("choice") not in ("A", "B"):
+                problem("choice", "Укажите A или B по результатам валидации.")
+            text("reason")
         if ident == COMPARE:
-            return
+            return finish()
         if ident == DIAGNOSE:
-            require(report.get("selected") == answer["choice"] and "control" in report,
-                    "После фиксации choice запустите оценку на отдельной съёмке.")
+            if report.get("selected") != answer.get("choice") or "control" not in report:
+                if not any(item["field"] == "choice" for item in findings):
+                    problem("choice", "После фиксации выбора запустите оценку на отдельной съёмке.")
+                return finish()
         else:
-            _answer(answer, "selected", report["selected"], "Сверьте с выбором в уроке 23.")
+            check("selected", report["selected"], "Сверьте с выбором в уроке 23.")
             effect = "threshold" if report["trial"]["factor"] == "conf" else "training"
-            _answer(answer, "effect", effect, "Различайте настройку порога (threshold) и обучение (training).")
+            check("effect", effect, "Различайте настройку порога (threshold) и обучение (training).")
     result = report["A"] if ident == TRAIN else report["control"]
     example = result["example"]
-    _answer(answer, "frame", example["frame"], "Используйте идентификатор example.frame выбранной части.")
+    check("frame", example["frame"], "Используйте идентификатор example.frame выбранной части.")
     for metric, tip in (("tp", "Сосчитайте пары одного класса с IoU ≥ 0,50."),
                         ("fp", "Сколько предсказаний осталось без пары?"),
                         ("fn", "Сколько эталонных объектов осталось без пары?")):
-        _answer(answer, metric, example["counts"][metric], f"Для одного кадра {example['frame']}. {tip}")
+        check(metric, example["counts"][metric], f"Для одного кадра example. {tip}")
     if ident == TRAIN:
         name = report["names"][0]
-        _answer(answer, "class_name", name, "Какой класс имеет индекс 0?")
-        _answer(answer, "class_objects", result["classes"][name]["objects"],
+        check("class_name", name, "Какой класс имеет индекс 0?")
+        check("class_objects", result["classes"][name]["objects"],
                 "Сложите TP и FN этого класса по всем кадрам val.")
     if ident == DEFEND:
         case = report["practice_case"]
@@ -192,15 +226,16 @@ def verify(ident, report, answer, *, facts_only=False):
         for column, field, rows in ((0, "spare_prediction", "predictions"), (1, "missed_truth", "truth")):
             taken = {pair[column] for pair in matched}
             missing, = set(range(len(case[rows]))) - taken
-            _answer(answer, field, missing, "В учебном примере начните с самого уверенного прогноза. Нумерация с нуля.")
+            check(field, missing, "В учебном примере начните с самого уверенного прогноза. Нумерация с нуля.")
         if report["topic"] == "tray":
-            _answer(answer, "tray_4_4", "accept", "Сопоставьте четыре болта и четыре гайки со спецификацией.")
-            _answer(answer, "tray_5_3", "reject", "Проверьте оба класса, даже если суммарно деталей восемь.")
+            check("tray_4_4", "accept", "Сопоставьте четыре болта и четыре гайки со спецификацией.")
+            check("tray_5_3", "reject", "Проверьте оба класса, даже если суммарно деталей восемь.")
         decision = ("accept" if example["accepted"] else "reject") if "accepted" in example else (
             "review" if example["counts"]["fp"] or example["counts"]["fn"] else "match")
-        _answer(answer, "action", decision, "Для tray считайте предсказанные детали каждого класса. "
+        check("action", decision, "Для tray считайте предсказанные детали каждого класса. "
                 "Для остальных тем сверьте пары и обе ошибки.")
-    prose(answer, "observation", "cause", "limit", "next_step")
+    text("observation", "cause", "limit", "next_step")
+    finish()
     if ident == DEFEND and not facts_only:
         review = answer.get("self_review")
         require(isinstance(review, dict) and all(review.get(k) is True for k in RUBRIC),
@@ -223,9 +258,40 @@ def release_review(ws, folder, report, answer):
                          "и снова нажмите «Проверить».")
 
 
+def explain(folder, exc, stage):
+    if isinstance(exc, Issues):
+        items = exc.items
+    elif isinstance(exc, ValueError) and str(exc) and not isinstance(exc, UnicodeError):
+        message = str(exc)
+        name = next((p for p in ("task.json", "trial.json", "answer.json") if p in message), None)
+        hint = ("Откройте файл и проверьте его формат и заполнение." if name else
+                "Сверьте материалы активной попытки с заданием и порядком шагов урока.")
+        items = [issue("input", stage, message, hint, **({"file": name} if name else {}))]
+    else:
+        items = [issue("applied_error", stage, f"Сбой на этапе «{stage}».", SUPPORT)]
+    for file in {item["file"] for item in items if "file" in item}:
+        try:
+            path = safe(folder, file)
+            if path.is_file() and path.stat().st_size <= 1024 * 1024:
+                locate(items, file, path.read_bytes())
+        except (OSError, ValueError):
+            continue
+    return items
+
+
 def grade(ws, folder, ident, track, attempt, target):
+    stage = "Проверка запуска"
     try:
-        report = validated(ws, folder, ident, track, attempt)
+        try:
+            report = validated(ws, folder, ident, track, attempt)
+        except ValueError:
+            # A failed first run has no seal. Recheck only the local lesson 19 inputs
+            # for feedback. No report, training, control evaluation or credit here.
+            if (ident == AUDIT and ws.project_dir(ident, track) == folder
+                    and ws.load_progress()["active_attempts"].get(f"{track}:{ident}") == attempt):
+                audit(folder)
+            raise
+        stage = "Проверка ответа"
         answer = read(folder, "answer.json")
         if ident == DEFEND:
             release_review(ws, folder, report, answer)
@@ -236,10 +302,11 @@ def grade(ws, folder, ident, track, attempt, target):
         if ident == DEFEND:
             save(target / "defense.json", dict(attempt=attempt, version=report["version"], choice=report["selected"],
                                                facts_verified=True, review="self", criteria=RUBRIC, answers=answer))
-        return dict(ok=True, status=0, exit_code=0, kind="applied", workdir=str(target),
+        return dict(ok=True, status=0, exit_code=0, kind="applied", workdir=str(target), **feedback([]),
                     detail="Файлы и расчёты подтверждены. Авторство снимков и смысл текста оцениваете вы.")
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
-        return dict(ok=False, status=1, exit_code=1, kind="applied", detail=str(exc))
+        unchecked = ("Ответ по результатам запуска",) if stage == "Проверка запуска" else ()
+        return dict(kind="applied", **failure(explain(folder, exc, stage), unchecked=unchecked))
 
 
 def view(ws, query):

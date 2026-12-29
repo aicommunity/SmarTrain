@@ -208,6 +208,8 @@ _LEGACY_STARTERS = {
 
 class LearningWorkspace:
     def __init__(self, root: str | Path) -> None:
+        self.replay: dict[str, Any] | None = None
+        self.replay_parent: LearningWorkspace | None = None
         self.root = Path(root).expanduser().resolve()
         self.state_dir = self.root / ".smartrain-learn"
         self.progress_path = self.state_dir / "progress.json"
@@ -418,12 +420,19 @@ class LearningWorkspace:
             (folder / "lesson.md").write_text(lesson, encoding="utf-8")
         with self.lock:
             data = self.load_progress()
+            key = f"{track}:{ident}"
+            # Opening an already selected file (including a draft on return from
+            # a replay) is a read. Do not rotate backups or change updated_at.
+            if (data["track"] == track and data["tracks"][track]["current_unit"] == ident
+                    and ident in data["tracks"][track]["viewed"]
+                    and data.get("projects", {}).get(key, {}).get("path") == str(folder)
+                    and credits.active(data, key)):
+                return folder
             data["track"] = track
             state = data["tracks"][track]
             state["current_unit"] = ident
             if ident not in state["viewed"]:
                 state["viewed"].append(ident)
-            key = f"{track}:{ident}"
             data.setdefault("projects", {})[key] = {"path": str(folder)}
             attempts = data.setdefault("attempts", {}).setdefault(key, [])
             if not attempts:
@@ -656,6 +665,7 @@ class LearningWorkspace:
                     "title": unit["title"],
                     "category": unit["category"],
                     "duration_minutes": unit.get("duration_minutes"),
+                    "theory": self._theory_score(unit, f"{track}:{unit['id']}", data),
                     **self._assessment(unit, data, track),
                     "intro": unit.get("objective") or unit.get("operator_intro") or unit.get("engineer_intro") or "",
                     "skills": list(unit.get("skills") or []),
@@ -687,6 +697,10 @@ class LearningWorkspace:
         assessment = self._assessment(unit, data, track)
         req = assessment["requirements"]
         in_transfer = bool(unit.get("transfer_task")) and "practice" in req.get("earned", {})
+        if self.replay:
+            if (ident, track) != (self.replay["id"], self.replay["track"]):
+                raise LearningError("Учебная копия относится к другому заданию.", status=409)
+            in_transfer = self.replay["phase"] == "transfer"
         if req:
             if req["upgrade"] and ident in credits.LEGACY:
                 manifest = dict(manifest, default_file=manifest["run"]["target"], default_by_phase={})
@@ -773,7 +787,7 @@ class LearningWorkspace:
                 for item in (data.get("attempts") or {}).get(key, [])
             ],
             "glossary": self._lesson_glossary(lesson_markdown),
-            "self_check": self._self_check_view(unit, key),
+            "self_check": None if self.replay else self._self_check_view(unit, key, data),
             "available_demos": self.available_demos(unit),
             "models": self.model_status(unit),
             "skills": [
@@ -896,7 +910,7 @@ class LearningWorkspace:
     def review_self_check(self, ident: str, track: str, question_id: str, submission_id: str) -> dict:
         unit = self.get_unit(ident)
         with self.lock:
-            view = self._self_check_view(unit, f"{track}:{ident}")
+            view = self._self_check_view(unit, f"{track}:{ident}", self.load_progress())
             last = (view or {}).get("last") or {}
             if not submission_id or submission_id != last.get("submission_id"):
                 raise LearningError("Обновите самопроверку.", status=409, code="review_stale")
@@ -909,16 +923,31 @@ class LearningWorkspace:
             return {"answer": options[question["correct"]]["text"], "explanation": question["explanation"],
                     "reason": options[answer["selected"]]["why"]}
 
-    def _self_check_view(self, unit: dict[str, Any], key: str) -> dict[str, Any] | None:
+    def _last_self_check(self, unit: dict, key: str, data: dict) -> dict | None:
         check = self.checks.get(str(unit.get("self_check") or ""))
         if not check or check.get("kind") != "quiz":
             return None
-        last = ((self.load_progress().get("self_checks") or {}).get(key) or {})
+        last = (data.get("self_checks") or {}).get(key) or {}
         if (last.get("unit_version") != unit.get("version", 1)
                 or last.get("editorial_version", 1) != check.get("editorial_version", 1)
                 or last.get("check_version", 1) != check.get("version", 1)
-                or last.get("attempt_id") != self.load_progress().get("active_attempts", {}).get(key)):
-            last = {}
+                or last.get("attempt_id") != data.get("active_attempts", {}).get(key)):
+            return None
+        return last
+
+    def _theory_score(self, unit: dict, key: str, data: dict) -> dict | None:
+        if not unit.get("self_check"):
+            return None
+        last = self._last_self_check(unit, key, data)
+        if not last:
+            return {"submitted": False}
+        return {"submitted": True, **{k: last.get(k) for k in ("correct", "total", "checked_at")}}
+
+    def _self_check_view(self, unit: dict[str, Any], key: str, data: dict) -> dict[str, Any] | None:
+        check = self.checks.get(str(unit.get("self_check") or ""))
+        if not check or check.get("kind") != "quiz":
+            return None
+        last = self._last_self_check(unit, key, data)
         return {"editorial_version": check.get("editorial_version", 1),
                 "questions": self._public_questions(check),
                 "stimuli": self._public_stimuli(check), "last": last or None}
@@ -1298,8 +1327,14 @@ class LearningWorkspace:
                 "exit_code": result.get("exit_code"),
                 "message": result.get("message") or result.get("detail"),
                 "diagnostics": result.get("diagnostics") or [],
+                "diagnostics_total": len(result.get("diagnostics") or []),
+                "diagnostics_truncated": bool(result.get("diagnostics_truncated")),
+                "not_checked": result.get("not_checked") or [],
             },
         }
+        if unit.get("transfer_task") and result.get("ok") and not result.get("stale") and not result.get("skipped"):
+            from .replay_inputs import snapshot_manifest
+            report["inputs"]["replay_files"] = snapshot_manifest(root, unit)
         if result.get("project_sources"):
             report["inputs"]["project_sources"] = result["project_sources"]
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -1378,9 +1413,8 @@ class LearningWorkspace:
                 result = dict(ok=False, status=1, exit_code=1, kind="project", detail=str(exc))
             result.update(task_id=task_id, check_version=self.checks[task_id]["version"])
         elif code_only:
-            ok, detail = credits.check_code_only(self, unit, folder, track, req, cancel_event)
-            result = dict(status=STATUS_OK if ok else 1, ok=ok, detail=detail, task_id=task_id,
-                          kind="code", exit_code=0 if ok else 1, check_version=self.checks[task_id]["version"])
+            result = credits.check_code_only(self, unit, folder, track, req, cancel_event)
+            result.update(task_id=task_id, kind="code", check_version=self.checks[task_id]["version"])
         else:
             result = check_task(task_id, folder, device=device, answers=answers,
                                 workdir=result_dir, record_workdir=True,
@@ -1405,6 +1439,7 @@ class LearningWorkspace:
             result["ok"] = False
             result["success"] = None
             result["detail"] = "Исходники или попытка изменились во время проверки. Результат сохранён для старой версии; повторите проверку."
+            result["message"] = result["detail"]
         try:
             result_dir.mkdir(parents=True, exist_ok=True)
             self._write_exercise_report(
@@ -1424,6 +1459,16 @@ class LearningWorkspace:
         except OSError:
             result["exercise_report_error"] = "Не удалось сохранить структурированный отчёт задания."
         level = "transfer" if phase == "transfer" or unit.get("check_level") == "transfer" else "practice"
+        if self.replay:
+            result.update(replay_id=self.replay["replay_id"], level="replay")
+            if (result.get("ok") and result.get("status") == STATUS_OK and not stale
+                    and not result.get("skipped") and not (cancel_event and cancel_event.is_set())):
+                # Only a replay of the first phase can supply fresh inputs to the second.
+                if phase == "practice":
+                    receipt = dict(job_id=job_id, source_attempt=attempt_id, fingerprint=before,
+                                   unit_version=unit.get("version", 1), version=result["check_version"])
+                    write_atomic(self.state_dir / "passed.json", json.dumps(receipt))
+            return result
         with self.lock:
             data = self.load_progress()
             state = data["tracks"][track]

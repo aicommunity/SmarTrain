@@ -61,6 +61,7 @@ export function bindStoragePanel({ api, onRemoved }) {
     target.replaceChildren(list);
     list.append(make("p", "", "Результаты · " + formatSize(info.results_bytes) +
       "　 Кэш моделей · " + formatSize(info.models_bytes) + "　 Веса опытов · " + formatSize(info.experiments_bytes) +
+      "　 Учебные копии · " + formatSize(info.replays_bytes || 0) +
       "　 Доступно для очистки · " + formatSize(info.available_bytes)),
       make("p", "muted", preserved));
     if (info.unused_experiments_bytes) {

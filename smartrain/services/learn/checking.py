@@ -69,6 +69,7 @@ from smartrain.services.learn.course_contracts import (
     _yolo_label_row as _yolo_label_row,
 )
 from smartrain.services.learn.device_policy import resolve_learn_device, should_skip_cuda_check
+from smartrain.services.learn.diagnostics import SUPPORT, Diagnostic, feedback, issue
 from smartrain.services.learn.execution_profile import (
     PROFILE_ENV,
     profile_id_for_device,
@@ -131,7 +132,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         actual = data.get(key) if isinstance(data, dict) else None
         # names may be list
         ok = actual == expected
-        return ok, f"{key}={actual!r}" if ok else f"В {rel} укажите {key}={expected!r}. Сейчас {actual!r}"
+        return ok, f"{key}={actual!r}" if ok else f"Проверьте значение {key} в {rel}."
     if kind == "json_path_exists":
         rel = str(check.get("path") or "")
         dotted = str(check.get("json_path") or "")
@@ -747,7 +748,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
             return False, f"в {rel} нет ключа {dotted}"
         expected = check.get("expected")
         ok = actual == expected
-        return ok, f"{dotted}={actual!r}" if ok else f"{dotted}={actual!r}, ожидается {expected!r}"
+        return ok, f"{dotted}={actual!r}" if ok else f"Проверьте значение {dotted} в {rel}."
     if kind == "text_file_matches":
         rel = str(check.get("path") or "")
         path = _safe_project_file(project, rel)
@@ -792,7 +793,7 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
         expected = str(check.get("expected") or "")
         text = report.get("stdout") or ""
         ok = expected in text
-        return ok, "stdout matched" if ok else f"stdout missing {expected!r}"
+        return ok, "stdout matched" if ok else "В выводе программы нет требуемой строки."
     if kind == "stdout_equals":
         expected = str(check.get("expected") or "")
         text = (report.get("stdout") or "").strip()
@@ -844,47 +845,46 @@ def _evaluate_static(check: dict[str, Any], project: Path, report: dict[str, Any
 def _run_function_returns(
     check: dict[str, Any], project: Path, *, timeout_sec: float,
     env_extra: dict[str, str], cancel_event: Event | None,
-    output_callback: Callable[[str, str], None] | None = None,
 ) -> tuple[bool, str, dict[str, Any]]:
     rel = Path(str(check.get("script") or "main.py"))
     if rel.is_absolute() or ".." in rel.parts:
-        return False, "unsafe script path", {"diagnostics": [{"message": "Путь скрипта проверки недопустим."}]}
+        return False, "Путь скрипта проверки недопустим.", {}
     script = project / rel
     func_name = str(check.get("function") or "")
     calls = check.get("calls")
     if calls is None:
         calls = [{"args": list(check.get("args") or []), "expected": check.get("expected")}]
-    request = json.dumps(calls, ensure_ascii=False)
-    try:
-        run = run_command(
-            [sys.executable, "-m", "smartrain.services.learn.check_worker", str(script), func_name, request],
-            cwd=project, timeout_sec=timeout_sec, env_extra=env_extra, cancel_event=cancel_event,
-            output_callback=output_callback,
-        )
-    except Exception as exc:  # noqa: BLE001 - malformed learner code becomes a diagnostic
-        return False, f"function worker error: {exc}", {"diagnostics": [{"message": str(exc)}]}
-    if run.get("timeout") or run.get("cancelled") or not run.get("ok"):
-        return False, str(run.get("error") or run.get("stderr") or "function worker failed"), run
+    # Keep expected values and the raw worker response out of stdout callbacks and receipts.
+    request = json.dumps([{k: call[k] for k in ("args", "kwargs") if k in call} for call in calls], ensure_ascii=False)
+    run = run_command(
+        [sys.executable, "-m", "smartrain.services.learn.check_worker", str(script), func_name, request],
+        cwd=project, timeout_sec=timeout_sec, env_extra=env_extra, cancel_event=cancel_event,
+    )
+    if run.get("timeout") or run.get("cancelled"):
+        detail = "Проверка отменена." if run.get("cancelled") else "Истекло время проверки функции."
+        return False, detail, {"cancelled": run.get("cancelled"), "timeout": run.get("timeout"),
+                               "not_checked": [func_name]}
     try:
         payload = json.loads(run.get("stdout") or "{}")
-    except json.JSONDecodeError:
-        return False, "invalid function worker report", {"stdout": run.get("stdout", "")[-2000:]}
-    results = payload.get("results") or []
+        results = payload.get("results") if isinstance(payload, dict) else None
+        if (not run.get("ok") or not calls or not isinstance(results, list) or len(results) != len(calls)
+                or set(payload) != {"results"} or any(
+                    not isinstance(row, dict) or type(row.get("index")) is not int or row["index"] != i
+                    or set(row) not in ({"index", "value"}, {"index", "error"}) for i, row in enumerate(results))):
+            raise ValueError
+    except (ValueError, RecursionError):
+        return False, "Не удалось получить полный результат проверки функции.", {"not_checked": [func_name]}
+    from .practice import matches
+
     diagnostics = []
-    if payload.get("error"):
-        diagnostics.append({"message": payload["error"], "traceback": payload.get("traceback", "")[-2000:]})
-    if len(results) != len(calls):
-        diagnostics.append({"message": "Проверочная функция не вернула результат для каждого вызова."})
-    for index, (call, result) in enumerate(zip(calls, results), start=1):
-        expected = call.get("expected")
-        actual = result.get("value")
-        if result.get("error") or actual != expected:
-            diagnostics.append({"call": index, "expected": expected, "actual": actual,
-                                "message": result.get("error") or f"Ожидалось {expected!r}, получено {actual!r}."})
-    return not diagnostics, f"{len(results)} вызов(а/ов) проверено", {
-        "diagnostics": diagnostics, "function_results": results,
-        "student_output": payload.get("output", "")[-4000:],
-    }
+    for call, result in zip(calls, results):
+        if "error" in result or not matches(result.get("value"), call.get("expected")):
+            diagnostics.append(issue("function", func_name,
+                                     f"Ошибка вызова {func_name}." if "error" in result else
+                                     f"Проверьте результат {func_name}.",
+                                     "Сверьте тип ответа и обработку граничных случаев с условием."))
+    detail = diagnostics[0]["message"] if diagnostics else f"{len(results)} вызов(а/ов) проверено"
+    return not diagnostics, detail, {"diagnostics": diagnostics, "exit_code": run.get("exit_code")}
 
 
 def _evaluate_quiz(check: dict[str, Any], answers: dict[str, Any] | None) -> tuple[bool, list[dict[str, Any]]]:
@@ -912,6 +912,38 @@ def _evaluate_quiz(check: dict[str, Any], answers: dict[str, Any] | None) -> tup
             diagnostic["hint"] = hints.get(valid_selected) or "Вернитесь к примеру в уроке."
         diagnostics.append(diagnostic)
     return all(item["correct"] for item in diagnostics), diagnostics
+
+
+def _check_conditions(check: dict[str, Any], work: Path, report: dict[str, Any]) -> str:
+    """Run independent postconditions once, without re-running the learner's script."""
+    findings: list[Diagnostic] = []
+    report["diagnostics"] = findings
+    detail = "artifacts ok"
+    conditions = check.get("conditions") or []
+    cancel = report.get("cancel_event")
+    for index, condition in enumerate(conditions):
+        if cancel and cancel.is_set():
+            report["validation_status"] = STATUS_SKIPPED
+            detail = "Проверка отменена."
+        else:
+            try:
+                passed, detail = _evaluate_static(condition, work, report)
+            except (OSError, KeyError, ValueError, TypeError, IndexError, yaml.YAMLError):
+                passed = False
+                detail = f"Проверьте наличие и формат данных для условия {index + 1}."
+            if passed and report.get("validation_status") not in {STATUS_TIMEOUT, STATUS_SKIPPED}:
+                continue
+        if report.get("validation_status") in {STATUS_TIMEOUT, STATUS_SKIPPED}:
+            report["not_checked"] = [f"Условие {i + 1}" for i in range(index, len(conditions))] + ["Файлы результата"]
+            findings.append(issue("interrupted", "Проверка", detail, "Повторите проверку, когда будете готовы."))
+            return detail
+        findings.append(issue(str(condition.get("kind") or "condition"), f"Условие {index + 1}", detail,
+                              str(condition.get("hint") or "Сверьте этот пункт с заданием и результатом запуска.")))
+    for pattern in check.get("expect_files") or []:
+        if not _glob_exists(work, str(pattern)):
+            findings.append(issue("missing", "Файлы результата", f"Не найден файл по шаблону {pattern}.",
+                                  "Проверьте имя файла и папку, в которой программа сохраняет результат."))
+    return findings[0]["message"] if findings else detail
 
 
 def _expect_files_ok(project: Path, patterns: list[Any]) -> tuple[bool, str]:
@@ -1017,10 +1049,12 @@ def check_task(
         _rebase_project_paths(project, work)
         programming = check.get("programming_unit")
         if programming:
-            from smartrain.services.learn.practice import probe
-            ok, reason = probe(programming, work, cancel_event=cancel_event)
-            if not ok:
-                return _result(task_id, check, resolved, STATUS_FAIL, False, reason, report, work)
+            from smartrain.services.learn.practice import probe_result
+            program = probe_result(programming, work, cancel_event=cancel_event, timeout=min(12, timeout))
+            if not program["ok"]:
+                report.update(program)
+                report["not_checked"].append("Запуск программы и проверка её результатов")
+                return _result(task_id, check, resolved, program["status"], False, program["detail"], report, work)
         if task_id.startswith("st_05_analyze_"):
             from smartrain.services.learn.training_inputs import analysis_pair
 
@@ -1066,7 +1100,7 @@ def check_task(
         if kind == "function_returns":
             ok, detail, extra = _run_function_returns(
                 check, work, timeout_sec=timeout, env_extra=env_extra,
-                cancel_event=cancel_event, output_callback=output_callback,
+                cancel_event=cancel_event,
             )
             report.update(extra)
             if extra.get("cancelled"):
@@ -1078,10 +1112,8 @@ def check_task(
             status = STATUS_OK if ok else (
                 STATUS_ERROR if "ModuleNotFoundError" in detail or "No module named" in detail else STATUS_FAIL
             )
-            result = _result(task_id, check, resolved, status, ok, detail, report,
-                             work if record_workdir else None)
-            result["diagnostics"] = extra.get("diagnostics", [])
-            return result
+            return _result(task_id, check, resolved, status, ok, detail, report,
+                           work if record_workdir else None)
 
         if kind == "cli_workspace_layout":
             argv = [str(x) for x in (check.get("argv") or [])]
@@ -1168,7 +1200,7 @@ def check_task(
                 ok = bool(run.get("ok")) and (
                     needle in (run.get("stdout") or "") or needle in (run.get("stderr") or "")
                 )
-                detail = "stdout matched" if ok else f"missing {needle!r}"
+                detail = "stdout matched" if ok else "В выводе команды нет требуемой строки."
             # optional artifacts after CLI
             if ok and check.get("expect_files"):
                 ok2, detail2 = _expect_files_ok(work, list(check.get("expect_files") or []))
@@ -1214,30 +1246,24 @@ def check_task(
                     detail = "Для экспорта нужны onnx и onnxruntime. " + export_advice()
                 return _result(task_id, check, resolved, _execution_failure_status(run), False, detail, report,
                                work if record_workdir else None)
+            detail = _check_conditions(check, work, report)
+            if report["diagnostics"]:
+                if programming:
+                    report.setdefault("not_checked", []).append("Функции на результатах программы")
+                return _result(task_id, check, resolved, report.get("validation_status") or STATUS_FAIL,
+                               False, detail, report, work if record_workdir else None)
             ok = True
-            detail = ""
-            for condition in check.get("conditions") or []:
-                condition_ok, condition_detail = _evaluate_static(condition, work, report)
-                if report.get("validation_status") in {STATUS_TIMEOUT, STATUS_SKIPPED}:
-                    return _result(task_id, check, resolved, report["validation_status"], False, condition_detail,
-                                   report, work if record_workdir else None)
-                if not condition_ok:
-                    ok, detail = False, condition_detail
-                    break
-                detail = condition_detail
-            if ok:
-                files_ok, files_detail = _expect_files_ok(work, list(check.get("expect_files") or []))
-                if not files_ok:
-                    ok, detail = False, files_detail
-                elif not detail:
-                    detail = files_detail
-            if ok and programming:
+            if programming:
                 from smartrain.services.learn.practice_data import real_cases
                 try:
                     phase = "transfer" if task_id.endswith("_transfer") else "practice"
-                    ok, message = probe(programming, work, extra=real_cases(programming, work, phase),
-                                        cancel_event=cancel_event)
-                    detail = f"{detail} {message}".strip() if ok else message
+                    program = probe_result(programming, work, extra=real_cases(programming, work, phase),
+                                           cancel_event=cancel_event, timeout=min(12, timeout))
+                    if not program["ok"]:
+                        report.update(program)
+                        return _result(task_id, check, resolved, program["status"], False, program["detail"],
+                                       report, work if record_workdir else None)
+                    detail = f"{detail} {program['detail']}".strip()
                 except (KeyError, ValueError, TypeError, OSError) as exc:
                     ok, detail = False, f"Проверьте результаты программы: {exc}"
             if ok and kind == "metrics_threshold":
@@ -1326,6 +1352,13 @@ def _result(
     code = report.get("code")
     if detail.startswith("analysis_") and " — " in detail:
         code, detail = detail.split(" — ", 1)
+    findings = report.get("diagnostics") or []
+    unchecked = report.get("not_checked") or []
+    if not ok and check.get("kind") != "quiz":
+        if not findings:
+            findings = [issue(code or "check_failed", "Проверка", detail, SUPPORT)]
+        if status in (STATUS_TIMEOUT, STATUS_SKIPPED) and not unchecked:
+            unchecked = ["Оставшиеся условия задания"]
     out = {
         "code": code,
         "analysis_pair": report.get("analysis_pair"),
@@ -1339,7 +1372,7 @@ def _result(
         "skipped": status == STATUS_SKIPPED,
         "detail": detail,
         "message": detail,
-        "diagnostics": [] if ok or status == STATUS_SKIPPED else [{"message": detail, "code": code}],
+        **(feedback(findings, unchecked=tuple(unchecked)) if check.get("kind") != "quiz" else {}),
         "device": device,
         "execution_profile": resolve_execution_profile(device=device, profile=profile_id_for_device(device, task_id)),
         "success": check.get("success") if status == STATUS_OK else None,

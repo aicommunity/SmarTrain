@@ -11,13 +11,21 @@ from smartrain.core.training.managed_model_resolver import PINNED_MODELS, manage
 
 from .applied_data import atomic, digest, fingerprint, pairs, read, require, safe, save, tray
 from .applied_storage import discard_copies
+from .diagnostics import Issues, issue
 
 
-def config(params):
+def config(params, *, names=None):
     size, epochs, conf = (params.get(k) for k in ("imgsz", "epochs", "conf"))
-    require(type(size) is int and size in (192, 320), "imgsz должен быть 192 или 320.")
-    require(type(epochs) is int and 1 <= epochs <= 16, "epochs задаётся целым числом от 1 до 16.")
-    require(type(conf) in (float, int) and 0.01 <= conf <= 0.95, "conf должен лежать между 0.01 и 0.95.")
+    checks = [
+        ("names", names is None or params.get("names") == names, "Укажите названия классов в порядке паспорта."),
+        ("imgsz", type(size) is int and size in (192, 320), "imgsz должен быть 192 или 320."),
+        ("epochs", type(epochs) is int and 1 <= epochs <= 16, "epochs задаётся целым числом от 1 до 16."),
+        ("conf", type(conf) in (float, int) and 0.01 <= conf <= 0.95, "conf должен лежать между 0.01 и 0.95."),
+    ]
+    findings = [issue("setting", "Настройки", message, f"Исправьте поле {field} в task.json.",
+                      file="task.json", field=field) for field, valid, message in checks if not valid]
+    if findings:
+        raise Issues(findings)
     return dict(imgsz=size, epochs=epochs, conf=conf)
 
 

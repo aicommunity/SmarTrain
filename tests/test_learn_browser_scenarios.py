@@ -1008,3 +1008,94 @@ def test_introduction_after_restart_depends_only_on_saved_profile(tmp_path, star
         page.reload(wait_until="networkidle")
         lesson_ready(page, expect)
         assert page.evaluate("window.introductions") == 0
+
+
+def test_st1_replay_returns_to_uncommitted_transfer(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
+    ws = LearningWorkspace(tmp_path)
+    ident = "st_01_workspace"
+    path = ws.create_project(ident, "operator") / "README.md"
+    original = path.read_bytes()
+    with serve(LearningService(ws)) as server, browser_page({"width": 390, "height": 850}) as (page, expect):
+        page.goto(url(server, "/#/unit/" + ident), wait_until="networkidle")
+        page.locator("#part-practice").click()
+        stages = page.locator("#practice-stages")
+        expect(stages).to_contain_text("после задания 1")
+        page.locator("#btn-check").click()
+        passed = stages.get_by_role("button", name="Задание 1 · зачтено")
+        expect(passed).to_be_enabled(timeout=60000)
+        editor = page.locator("#editor")
+        main = editor.input_value().replace("REPLACE_ME", "raw_data", 1)
+        editor.fill(main)
+        editor.evaluate("e => e.setSelectionRange(10, 15)")
+        passed.click()
+        dlg = page.locator("#stage-dialog")
+        expect(dlg).to_be_visible()
+        dlg.get_by_text("Повторить в копии").click()
+        expect(dlg.get_by_text("Поэкспериментировать", exact=True)).to_be_enabled()
+        dlg.get_by_text("Решить заново", exact=True).click()
+        expect(stages).to_contain_text("без изменения зачёта")
+        expect(editor).to_be_editable()
+        expect(editor).not_to_have_value(main)
+        editor.fill("Копия")
+        stages.get_by_text("К черновику").click()
+        expect(editor).to_have_value(main)
+        expect(passed).to_be_enabled()
+        expect(editor).to_be_editable()
+        expect(editor).to_be_focused()
+        assert editor.evaluate("e => [e.selectionStart, e.selectionEnd]") == [10, 15]
+        assert path.read_bytes() == original
+        page.reload(wait_until="networkidle")
+        page.locator("#part-practice").click()
+        expect(editor).to_have_value(main)
+        passed.click()
+        dlg.get_by_text("Продолжить повтор").click()
+        expect(editor).to_have_value("Копия")
+        page.locator("#btn-check").click()
+        expect(page.locator("#job-state")).to_contain_text("Проверка пройдена", timeout=60000)
+        expect(stages).to_contain_text("Задание 1")
+        stages.get_by_text("К черновику").click()
+        expect(editor).to_have_value(main)
+        assert path.read_bytes() == original
+        assert set(ws.unit_view(ident, "operator")["requirements"]["earned"]) == {"practice"}
+        page.locator("#btn-save").click()
+        expect(editor).to_be_editable()
+        expect(page.locator("#btn-save")).to_be_disabled()
+        passed.click()
+        expect(dlg).to_be_visible()
+        expect(dlg.get_by_text("Продолжить повтор")).to_be_enabled()
+
+
+@pytest.mark.parametrize("width", (360, 768, 1366))
+def test_self_check_rows_and_separate_marks_on_return(tmp_path, width):
+    ws = LearningWorkspace(tmp_path)
+    ident = "st_01_workspace"
+    quiz = ws.checks[ws.units[ident]["self_check"]]
+    with serve(LearningService(ws)) as server, browser_page({"width": width, "height": 880}) as (page, expect):
+        page.goto(url(server, "/#/unit/" + ident), wait_until="networkidle")
+        tests = page.locator("#self-check-questions fieldset")
+        for index, question in enumerate(quiz["questions"]):
+            answer = next(option["id"] for option in question["options"] if option["id"] != question["correct"])
+            tests.nth(index).locator('input[value="' + answer + '"]').check()
+        page.locator("#btn-self-check").click()
+        rows = page.locator("#self-check-result .quiz-link-row")
+        expect(rows).to_have_count(len(quiz["questions"]))
+        assert rows.evaluate_all("""rows => rows.every((r,i) => !i ||
+               r.getBoundingClientRect().top >= rows[i-1].getBoundingClientRect().bottom)""")
+        rows.nth(1).locator("button").click()
+        expect(tests.nth(1).locator("input:checked")).to_be_focused()
+        expect(tests.locator("input:checked")).to_have_count(len(quiz["questions"]))
+        meta = page.locator('#units [data-id="st_01_workspace"] .meta')
+        expect(meta).to_contain_text("Теория — 0 из 5")
+        expect(meta).to_contain_text("Практика — не завершена")
+        page.locator("#to-practice").click()
+        expect(page.locator("#theory")).to_be_hidden()
+        expect(page.locator("#assignment")).to_be_visible()
+        assert "REPLACE_ME" in page.locator("#assignment").inner_text()
+        assert "REPLACE_ME" not in page.locator("#markdown").inner_text()
+        page.locator("#jump-work").click()
+        expect(page.locator("#editor")).to_be_focused()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator("#part-theory").click()
+        expect(rows).to_have_count(len(quiz["questions"]))
+        assert not ws.unit_view(ident, "operator")["mastered"]

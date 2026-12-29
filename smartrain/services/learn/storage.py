@@ -133,6 +133,7 @@ def storage_status(workspace, jobs, offset=0) -> dict:
     return {"automatic_cleanup": False, "total": len(files), "offset": offset,
             "results_bytes": tree_size(workspace.state_dir / "results"),
             "models_bytes": tree_size(workspace.state_dir / "assets" / "models"),
+            "replays_bytes": tree_size(workspace.state_dir / "r"),
             "experiments_bytes": tree_size(workspace.state_dir / "exp"),
             "unused_experiments_bytes": _unused_bytes(workspace),
             "available_bytes": sum(item["bytes"] for item in files if not item["protected_reason"]),

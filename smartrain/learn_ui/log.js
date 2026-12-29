@@ -34,7 +34,12 @@ export function parseProgress(log) {
 const MARKER_RE = /\b[A-Z][A-Z0-9_]*_OK\b|^(?:[A-Z][A-Z0-9_]*)=\S/;
 const ERROR_RE = /Traceback \(most recent call last\)|^\S*(?:Error|Exception)\b|\bERROR\b|❌/;
 const WARN_RE = /\bWARNING\b|⚠/;
-const IMPORTANT_RE = /\b[A-Z][A-Z0-9_]*_OK\b|^(?:[A-Z][A-Z0-9_]*)=\S|Traceback|Error|ERROR|WARNING|⚠|Results saved|saved to|all\s+\d+\s+[\d.]+|^\+ /;
+const IMPORTANT_RE = /\b[A-Z][A-Z0-9_]*_OK\b|^(?:[A-Z][A-Z0-9_]*)=\S|Traceback|Error|ERROR|WARNING|⚠|Results saved|saved to|all\s+\d+\s+[\d.]+|^\+ |^(?:Проверьте|Отсутствует|Не удалось|Сначала нажмите|Ошибка|Истекло время|Проверка отменена|solution\.py)/;
+
+export function legacyReason(log) {
+  const line = cleanLogLines(log).reverse().find(row => /^Проверьте задание:\s*\S/.test(row));
+  return line?.replace(/^Проверьте задание:\s*/, "").slice(0, 400) || "";
+}
 
 export function renderLog({
   text, isQuiz, importantOnly, lastText, force, logElement, summaryElement, createNode,

@@ -120,20 +120,22 @@ function linkErrors(list, target) {
   const fields = [...list.querySelectorAll("fieldset")];
   const errors = fields.filter(field => field.querySelector(".quiz-feedback.incorrect"));
   if (!errors.length) return;
-  target.append(errors.length === 1 ? " Исправьте ответ на вопрос " : " Исправьте ответы на вопросы ");
-  errors.forEach((field, index) => {
+  const links = make("span", "quiz-links");
+  errors.forEach(field => {
     const number = fields.indexOf(field) + 1;
-    const jump = make("button", "link-button", String(number));
+    const jump = make("button", "link-button", "Вопрос " + number);
     jump.type = "button";
     jump.setAttribute("aria-label", "Перейти к вопросу " + number);
     jump.onclick = () => {
       field.scrollIntoView({block: "center"});
       field.querySelector(":checked")?.focus({preventScroll: true});
     };
-    if (index) target.append(", ");
-    target.append(jump);
+    const row = make("span", "quiz-link-row");
+    const explanation = field.querySelector(".quiz-feedback.incorrect").firstChild?.textContent || "";
+    row.append(jump, make("span", "", explanation));
+    links.append(row);
   });
-  target.append(".");
+  target.append(links);
 }
 
 export function quizAnswers(list) {
@@ -208,7 +210,7 @@ export function renderQuiz(list, unit) {
   if (dirty) showQuizNotice(list, "Ответ изменён. Проверьте ещё раз.", "running");
 }
 
-export function createSelfCheck({ api, getState }) {
+export function createSelfCheck({ api, getState, onScore }) {
   const button = $("btn-self-check"), list = $("self-check-questions"), target = $("self-check-result");
   let generation = 0, pending = false;
   function notice(text) {
@@ -254,7 +256,11 @@ export function createSelfCheck({ api, getState }) {
       if (JSON.stringify(readDraft(contextKey(unit))) === JSON.stringify(answers))
         localStorage.removeItem(contextKey(unit));
       unit.self_check.last = result;
+      // The score links are usable as soon as they appear, even while the
+      // navigation panel is still reloading the independent theory mark.
+      fields.forEach(field => { field.disabled = false; });
       showScore(result, unit);
+      await onScore?.();
     } catch (error) { if (request === generation) notice(error.message); }
     finally {
       if (request === generation) {

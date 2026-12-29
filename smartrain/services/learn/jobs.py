@@ -10,6 +10,7 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -18,6 +19,7 @@ from typing import Any, BinaryIO
 
 from smartrain.services.learn import LEARN_DEVICE_ENV, LEARN_PROFILE_ENV, LEARN_ROOT_ENV
 from smartrain.services.learn.device_policy import resolve_learn_device
+from smartrain.services.learn.diagnostics import finish_run, public_job, response_env
 from smartrain.services.learn.execution_profile import execution_profile, profile_id_for_device
 from smartrain.services.learn.job_metrics import collect_metric_summaries, compare_metric_summaries
 from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir
@@ -30,7 +32,7 @@ class WorkspaceJobLease:
     """Cross-process exclusive lock for actions that execute learner projects."""
 
     def __init__(self, workspace: LearningWorkspace, job_id: str = "cli-check") -> None:
-        self.path = workspace.state_dir / "active-job.lock"
+        self.path = (workspace.replay_parent or workspace).state_dir / "active-job.lock"
         self.job_id = job_id
         self._handle: BinaryIO | None = None
 
@@ -234,6 +236,9 @@ class JobManager:
             lease = WorkspaceJobLease(self.workspace, job_id)
             lease.acquire()
             try:
+                if self.workspace.replay_parent and self.workspace.replay:
+                    from .replays import resolve
+                    resolve(self.workspace.replay_parent, self.workspace.replay["replay_id"])
                 baseline_path = None
                 baseline_job_id = None
                 if kind == "experiment":
@@ -264,6 +269,11 @@ class JobManager:
                             _check_existing_profile(dataset, str(profile["id"]))
                     except DatasetProfileMismatch as exc:
                         raise LearningError(str(exc), code="dataset_profile_mismatch", status=409) from exc
+                if self.workspace.replay and kind != "prepare":
+                    from .replay_inputs import verify_prepared
+                    if force_retrain:
+                        raise LearningError("Повторное обучение изменит исходные данные сравнения.")
+                    verify_prepared(project_path, unit, str(profile["id"]))
                 context = self.workspace.unit_view(unit_id, track)
                 progress = self.workspace.load_progress()
                 attempt_id = (attempt["attempt_id"] if kind == "experiment" else
@@ -303,6 +313,7 @@ class JobManager:
                     task_id = expected
                     argv = None
                 job: dict[str, Any] = {
+                    **({"replay_id": self.workspace.replay["replay_id"]} if self.workspace.replay else {}),
                     "job_id": job_id, "kind": kind, "unit_id": unit_id, "track": track,
                     "attempt_id": attempt_id, "phase": "demo" if kind == "demo" else context["phase"],
                     "project_mode": project_mode, "source_job_id": source_job_id,
@@ -342,6 +353,7 @@ class JobManager:
 
     def _execute(self, job_id: str, argv: list[str] | None, device: str | None,
                  answers: dict[str, Any] | None) -> None:
+        channel = None
         with self._lock:
             job = self._jobs[job_id]
             job["state"] = "running"
@@ -373,6 +385,8 @@ class JobManager:
                     self._write(current)
             elif job["kind"] in {"run", "demo", "experiment"} and not job.get("project_mode"):
                 folder = Path(job["project_path"])
+                if argv and argv[1:3] == ["-m", "smartrain.services.learn.applied_worker"]:
+                    channel = tempfile.TemporaryDirectory(prefix="learn-feedback-", ignore_cleanup_errors=True)
                 self.run_session.start_argv(
                     argv or [],
                     folder,
@@ -382,6 +396,7 @@ class JobManager:
                         LEARN_ROOT_ENV: str(self.workspace.root),
                         "SMART_TRAIN_FORCE_RETRAIN": "1" if job.get("force_retrain") else "0",
                         "SMART_TRAIN_LEARN_SOURCE": f"{job['unit_id']} / {job['attempt_id']} / {job_id[:8]}",
+                        **(response_env(channel.name, job) if channel else {}),
                     },
                     timeout_sec=float(self.workspace.project_manifest(job["unit_id"]).get("run", {}).get("timeout_sec", 1800)),
                 )
@@ -401,6 +416,8 @@ class JobManager:
                             "passed" if status["outcome"] == "success" else
                             "timeout" if status["outcome"] == "timeout" else
                             "error" if status["outcome"] == "error" and status.get("exit_code") is None else "failed")
+                        if job["kind"] == "run":
+                            state = finish_run(job, status, state, channel.name if channel else None)
                         result_path = None
                         if state == "passed" and job["kind"] in {"run", "experiment"}:
                             result_path = self._snapshot_artifacts(job_id, folder, job["unit_id"])
@@ -432,6 +449,7 @@ class JobManager:
                                 "Сведения о готовой модели сохранены в результатах." if job["kind"] == "demo" and state == "passed"
                                 else "Демонстрация остановлена. Прогресс урока не изменён." if job["kind"] == "demo" and state == "cancelled"
                                 else f"Демонстрация не удалась: {status.get('error') or 'см. журнал'}" if job["kind"] == "demo"
+                                else status["detail"] if status.get("detail")
                                 else f"Запуск завершён, код {status.get('exit_code')}" if state != "cancelled"
                                 else "Задание остановлено."
                             )
@@ -443,9 +461,8 @@ class JobManager:
                     time.sleep(0.25)
             else:
                 if job["kind"] == "probe":
-                    from .practice import probe
-                    ok, reason = probe(job["unit_id"], Path(job["project_path"]), cancel_event=self._cancel[job_id])
-                    result = dict(ok=ok, detail=reason, exit_code=0 if ok else 1)
+                    from .practice import probe_result
+                    result = probe_result(job["unit_id"], Path(job["project_path"]), cancel_event=self._cancel[job_id])
                 elif job.get("project_mode"):
                     from .capstone import execute
                     result = execute(self.workspace, job, self._cancel[job_id],
@@ -487,6 +504,8 @@ class JobManager:
                 current["finished_at"] = time.time()
                 self._write(current)
         finally:
+            if channel:
+                channel.cleanup()
             with self._lock:
                 if self._active == job_id:
                     self._active = None
@@ -531,10 +550,10 @@ class JobManager:
                     raise LearningError("Задание не найдено") from None
             if job_id in self._summary_ids:
                 try:
-                    return json.loads((self._dir / f"{job_id}.json").read_text(encoding="utf-8"))
+                    return public_job(json.loads((self._dir / f"{job_id}.json").read_text(encoding="utf-8")))
                 except (OSError, ValueError):
                     raise LearningError("Запись задания недоступна", code="job_unavailable") from None
-            return dict(self._jobs[job_id])
+            return public_job(dict(self._jobs[job_id]))
 
     def list_jobs(
         self,
@@ -563,7 +582,7 @@ class JobManager:
                 matches.append(job)
             matches.sort(key=lambda job: job.get("created_at", 0), reverse=True)
             start = max(0, int(offset))
-            return [self._brief(job) for job in matches[start:start + max(1, min(int(limit), 500))]]
+            return [public_job(self._brief(job)) for job in matches[start:start + max(1, min(int(limit), 500))]]
 
     def latest(
         self,

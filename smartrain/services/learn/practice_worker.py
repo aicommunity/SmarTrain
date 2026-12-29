@@ -69,23 +69,36 @@ def invoke(ns, case):
     return {"value": value, "events": events}
 
 
+def error_record(exc):
+    frames = [f for f in traceback.extract_tb(exc.__traceback__) if Path(f.filename).name == "solution.py"]
+    line = getattr(exc, "lineno", None) if isinstance(exc, SyntaxError) else None
+    return {"error": type(exc).__name__, "line": line or (frames[-1].lineno if frames else None)}
+
+
 def main():
     cases = json.loads(Path("cases.json").read_text(encoding="utf-8"))
     results = []
     try:
         # Keep student prints out of the protocol and cap the response size.
         with contextlib.redirect_stdout(sys.stderr):
-            ns = runpy.run_path("solution.py", run_name="learn_solution")
+            try:
+                ns = runpy.run_path("solution.py", run_name="learn_solution")
+            except Exception as exc:
+                Path("response.json").write_text(json.dumps(error_record(exc)), encoding="utf-8")
+                return 1
             for index, case in enumerate(cases):
-                results.append(invoke(ns, dict(case, index=index)))
+                try:
+                    value = invoke(ns, dict(case, index=index))
+                    # Check serialization separately so one non-JSON return doesn't hide other failures.
+                    record = json.loads(json.dumps(value, allow_nan=False))
+                except Exception as exc:
+                    record = error_record(exc)
+                results.append(dict(index=index, **record))
         payload = json.dumps(results, allow_nan=False, ensure_ascii=False)
         if len(payload) > 250000:
             raise ValueError("Слишком большой результат функции")
         Path("response.json").write_text(payload, encoding="utf-8")
-    except BaseException as exc:
-        frames = [f for f in traceback.extract_tb(exc.__traceback__) if Path(f.filename).name == "solution.py"]
-        line = getattr(exc, "lineno", None) or (frames[-1].lineno if frames else None)
-        print(f"solution.py:{line or '?'} — {type(exc).__name__}: {str(exc)[:400]}", file=sys.stderr)
+    except BaseException:
         return 1
     return 0
 

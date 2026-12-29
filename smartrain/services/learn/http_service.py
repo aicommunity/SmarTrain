@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, TextIO
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from smartrain.services.learn import drafts
+from smartrain.services.learn import drafts, replays
 from smartrain.services.learn.job_metrics import compare_selected_metric_summaries
 from smartrain.services.learn.jobs import JobManager
 from smartrain.services.learn.preview import text_preview
@@ -62,6 +62,34 @@ class LearningService:
         self.instance_id = uuid.uuid4().hex[:12]
         self.ui_version = "learn-ui-2"
         self.httpd: ThreadingHTTPServer | None = None
+        self._copies: dict[str, LearningService] = {}
+
+    def _target(self, path: str, values: dict[str, Any], *, post: bool = False) -> LearningService:
+        """A stale or unsupported replay request must never fall back to the main project."""
+        if "replay_id" not in values:
+            return self
+        rid = values["replay_id"]
+        allowed = {"/api/unit", "/api/code", "/api/project/files", "/api/jobs"}
+        if post:
+            allowed = {"/api/workspace", "/api/open", "/api/code/draft", "/api/code/save", "/api/jobs",
+                       "/api/project/open", "/api/results/open", "/api/results/reveal", "/api/check", "/api/hint"}
+        if path not in allowed and not (path.startswith("/api/jobs/") or
+                                        (not post and path.startswith("/api/results/"))):
+            raise LearningError("Выйдите из учебной копии для этого действия.", status=409)
+        with self.workspace.lock:
+            _, meta = replays.resolve(self.workspace, rid)
+            if (values.get("id", meta["id"]) != meta["id"] or values.get("unit_id", meta["id"]) != meta["id"]
+                    or values.get("track", meta["track"]) != meta["track"]):
+                raise LearningError("Копия открыта для другого урока или направления.", status=409)
+            if post and path == "/api/jobs" and (values.get("kind", "run") not in
+                                                  ("check", "run", "probe", "prepare")
+                                                  or values.get("force_retrain")):
+                raise LearningError("Эта команда меняет исходные данные сравнения.")
+            if path == "/api/code/save" and "editor_token" not in values:
+                raise LearningError("Откройте редактор учебной копии заново.", status=409)
+            if rid not in self._copies:
+                self._copies[rid] = LearningService(replays.open_workspace(self.workspace, rid))
+            return self._copies[rid]
 
     def _job_root(self, job_id: str) -> Path:
         job = self.jobs.get(job_id)
@@ -133,6 +161,12 @@ class LearningService:
         suffix = path.suffix.lower()
         size = path.stat().st_size
         job = self.jobs.get(job_id)
+        if path.name == "learn-result.json" and (job.get("result") or {}).get("legacy_diagnostics_hidden"):
+            if size > 4 * 1024 * 1024:
+                raise LearningError("Слишком большой отчёт проверки.")
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["observations"].update(message=job["detail"], diagnostics=[])
+            return {"path": relative, "size": size, "text": json.dumps(data, ensure_ascii=False), "truncated": False}
         if (job.get("result") or {}).get("kind") == "quiz":
             # Never stream raw legacy exercise reports containing the old answer keys.
             if path.name != "learn-result.json" or size > 512 * 1024:
@@ -335,10 +369,17 @@ class LearningService:
                                                if p in earned), None)
         else:
             view["verified_result_id"] = verification.get("result_id") if verification.get("attempt_id") == attempt_id else None
+        if self.workspace.replay:
+            view["replay"] = {k: self.workspace.replay[k] for k in ("replay_id", "mode", "phase")}
+            view["starter_update"] = None
+            view["experiment_baseline"] = None
+        elif view.get("has_transfer"):
+            view["stages"] = replays.describe(self.workspace, view)
         return view
 
     def handler(self) -> type[BaseHTTPRequestHandler]:
         service = self
+        primary = self
 
         class Handler(BaseHTTPRequestHandler):
             server: LearnHTTPServer
@@ -415,6 +456,7 @@ class LearningService:
                 return data
 
             def do_GET(self) -> None:  # noqa: N802
+                service = primary
                 path = urlsplit(self.path).path
                 if not self._host_ok():
                     if path.startswith("/api/"):
@@ -448,8 +490,9 @@ class LearningService:
                 if auth_error:
                     self._json(403, auth_error)
                     return
-                query = parse_qs(urlsplit(self.path).query)
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 try:
+                    service = primary._target(path, {k: v[0] for k, v in query.items()})
                     if path == "/api/catalog":
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, {"track": track, "units": service.workspace.list_units(track)})
@@ -571,6 +614,18 @@ class LearningService:
                 path = urlsplit(self.path).path
                 try:
                     body = self._read_json()
+                    if "replay_id" in parse_qs(urlsplit(self.path).query, keep_blank_values=True):
+                        raise LearningError("Для записи укажите учебную копию в теле запроса.", status=409)
+                    service = primary._target(path, body, post=True)
+                    if path == "/api/replays/result":
+                        self._json(200, replays.review(service.workspace, body))
+                        return
+                    if path == "/api/replays":
+                        outcome = replays.manage(service.workspace, body)
+                        if body.get("replace_id") and not body.get("preview"):
+                            service._copies.pop(body["replace_id"], None)
+                        self._json(200, outcome)
+                        return
                     if path == "/api/profile":
                         self._json(200, {"profile": service.workspace.save_learner_profile(body)})
                     elif path == "/api/progress/reset":
@@ -733,6 +788,8 @@ class LearningService:
     def shutdown_server(self) -> None:
         """Cancel the active execution and stop serve_forever from a worker thread."""
         try:
+            for child in list(self._copies.values()):
+                child.jobs.cancel_active()
             self.jobs.cancel_active()
         finally:
             server = self.httpd
@@ -743,7 +800,7 @@ class LearningService:
 # Every module the page loads must be listed: anything else under / is a 404.
 UI_STATIC_FILES = frozenset({
     "app.js", "api.js", "applied.js", "assignment.js", "catalog.js", "navigation.js", "profile.js", "dom.js", "drafts.js", "editor.js", "lesson.js", "log.js",
-    "maintenance.js", "metrics.js", "quiz.js", "results.js", "service.js", "theme.js", "styles.css",
+    "maintenance.js", "replays.js", "metrics.js", "quiz.js", "results.js", "service.js", "theme.js", "styles.css",
 })
 
 

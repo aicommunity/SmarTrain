@@ -67,9 +67,14 @@ export function renderUnitList(target, units, { currentId, route, onOpen }) {
       const status = { recheck: "Нужна повторная проверка", mastered: "Навык подтверждён", completed: "Практика пройдена", new: "" }[state];
       const icon = make("span", `status-icon ${state}`, state === "mastered" ? "✓" : state === "recheck" ? "!" : "");
       icon.setAttribute("aria-hidden", "true");
-      const meta = make("span", "meta", [unit.duration_minutes ? `≈ ${unit.duration_minutes} мин.` : "", status, isRecommended && state !== "mastered" ? "следующий шаг" : ""].filter(Boolean).join(" · "));
-      button.setAttribute("aria-label", [unit.title, status || "не начат", unit.duration_minutes ? `${unit.duration_minutes} минут` : ""].filter(Boolean).join(", "));
+      const theory = unit.theory && ("Теория — " + (unit.theory.submitted
+        ? unit.theory.correct + " из " + unit.theory.total : "ещё не проходили"));
+      const practice = theory ? "Практика — " + (state === "mastered" ? "навык подтверждён"
+        : state === "recheck" ? "нужна проверка" : state === "completed" ? "первый этап пройден" : "не завершена") : status;
+      const meta = make("span", "meta", [unit.duration_minutes ? `≈ ${unit.duration_minutes} мин.` : "", theory ? "" : status, isRecommended && state !== "mastered" ? "следующий шаг" : ""].filter(Boolean).join(" · "));
+      button.setAttribute("aria-label", [unit.title, theory, practice || "не начат", unit.duration_minutes ? `${unit.duration_minutes} минут` : ""].filter(Boolean).join(", "));
       button.append(icon, make("strong", "", unit.title), meta);
+      if (theory) meta.append(make("span", "unit-score", theory), make("span", "unit-score", practice));
       button.addEventListener("click", () => onOpen(unit.id));
       list.append(button);
     });

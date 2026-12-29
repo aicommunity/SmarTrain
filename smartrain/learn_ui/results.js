@@ -1,6 +1,6 @@
 // Job results: state labels, summary, progress, failure diagnosis and result files (E5: split out of app.js).
 import { $, make } from "./dom.js";
-import { cleanLogLines, parseProgress } from "./log.js";
+import { cleanLogLines, legacyReason, parseProgress } from "./log.js";
 import { predictionRows, renderCsv as renderCsvTable } from "./metrics.js";
 
 // Compare the learner's two runs only. Older or incomplete reports may still
@@ -69,6 +69,31 @@ export function clearResultPanels() {
   $("job-progress").hidden = true; $("stdin-form").hidden = true;
 }
 
+const supportAdvice = "Откройте вкладку «Вывод» и «Технические сведения». При обращении приложите номер урока, идентификатор задания, код завершения и последние строки журнала без личных данных.";
+
+// Keep the full receipt. Repeated failures of the same rule need only one explanation.
+export function diagnosticGroups(result) {
+  const grouped = new Map();
+  for (const item of Array.isArray(result?.diagnostics) ? result.diagnostics : []) {
+    if (!item || typeof item.message !== "string" || !item.message || !item.stage || !item.hint) continue;
+    const key = JSON.stringify([item.stage, item.code, item.message, item.hint, item.file, item.line, item.field]);
+    if (grouped.has(key)) grouped.get(key).count++;
+    else grouped.set(key, { ...item, count: 1 });
+  }
+  return [...grouped.values()];
+}
+
+function failureReason(job) {
+  const first = diagnosticGroups(job.result)[0];
+  if (first && !["run_failed", "check_failed"].includes(first.code)) return first.message;
+  const useful = [job.detail, job.result?.detail, job.result?.message, job.result?.diagnostics?.[0]?.message]
+    .find(text => typeof text === "string" && text.trim() && !/^Запуск завершён, код |^Выполняется$/.test(text));
+  const diagnosis = diagnoseJob(job);
+  if (first && diagnosis) return diagnosis.title;
+  return useful || legacyReason(job.log) || diagnosis?.title ||
+    (job.kind === "run" ? "Не удалось завершить запуск программы." : "Не удалось завершить проверку задания.");
+}
+
 // One plain-language sentence about where the job stands and what to do next.
 export function jobSummary(job, { sameAttempt, hasTransfer }) {
   const result = job.result || {};
@@ -77,7 +102,8 @@ export function jobSummary(job, { sameAttempt, hasTransfer }) {
       prepare: "Загружаем модель…", experiment: "Проводим эксперимент…" };
     return { state: "running", text: actions[job.kind] || "Программа выполняется…" };
   }
-  if (job.state === "passed" && result.stale) return { state: "failed", text: "Файл изменён после проверки." };
+  if (result.stale) return { state: "failed", text: "Файл или попытка изменились. Ниже сохранён результат прежней версии." };
+  if (["failed", "error", "timeout"].includes(job.state)) return { state: "failed", text: failureReason(job) };
   if (job.state === "passed" && job.kind === "experiment") return { state: "passed", text: "Сравните метрики и изображения обеих моделей." };
   if (job.state === "passed" && job.kind === "prepare") return { state: "passed", text: "Модель готова." };
   if ((job.kind === "probe" || job.project_mode) && ["passed", "failed"].includes(job.state)) {
@@ -156,14 +182,71 @@ export function diagnoseJob(job) {
   return null;
 }
 
-export function renderDiagnosis(job, { isQuiz, commonErrorsLink }) {
+function renderFinding(item, target, first, openSource) {
+  const count = item.count > 1 ? " · повторений " + item.count : "";
+  const heading = item.stage + count + (first ? "" : " — " + item.message);
+  target.append(make(first ? "h4" : "strong", "", heading), make("p", "advice", item.hint));
+  if (!item.file) return;
+  const label = item.file + (item.line ? " · строка " + item.line : "") + (item.field ? " · поле " + item.field : "");
+  const context = make("details");
+  context.append(make("summary", "", "При проверке · " + label),
+    make("code", "", item.context || item.message));
+  target.append(context);
+  if (openSource && item.sha256) {
+    const title = item.field ? "К полю " + item.field : item.line ? "К строке " + item.line : "Открыть " + item.file;
+    const link = make("button", "secondary", title);
+    link.type = "button";
+    link.onclick = () => openSource(item, () => {
+      context.open = true;
+      link.replaceWith(make("p", "muted", "Файл изменён или недоступен. Показан сохранённый контекст."));
+    });
+    target.append(link);
+  }
+}
+
+function renderFindings(box, result, groups, openSource) {
+  const total = result.diagnostics_total || result.diagnostics.length;
+  if (total > 1) box.append(make("p", "muted", "Замечаний " + total + " · разных причин " + groups.length));
+  renderFinding(groups[0], box, true, openSource);
+  if (groups.length > 1) {
+    const list = make("ol");
+    list.start = 2;
+    const add = item => {
+      const row = make("li");
+      renderFinding(item, row, false, openSource);
+      list.append(row);
+    };
+    groups.slice(1, 6).forEach(add);
+    box.append(list);
+    if (groups.length > 6) {
+      const more = make("button", "link-button", "Ещё причин · " + (groups.length - 6));
+      more.type = "button";
+      more.onclick = () => { groups.slice(6).forEach(add); more.remove(); };
+      box.append(more);
+    }
+  }
+  if (result.diagnostics_truncated) box.append(make("p", "muted", "В сохранённом отчёте приведена только часть замечаний."));
+}
+
+export function renderDiagnosis(job, { isQuiz, commonErrorsLink, openSource }) {
   const box = $("job-diagnosis"); box.replaceChildren();
   box.className = "job-diagnosis";
-  const found = isQuiz ? null : diagnoseJob(job);
-  if (!found) { box.hidden = true; return; }
-  box.append(make("h4", "", `Что пошло не так: ${found.title}`));
-  if (found.excerpt) { const p = make("p"); p.append("Строка журнала: ", make("code", "", found.excerpt)); box.append(p); }
-  box.append(make("p", "advice", `Что сделать: ${found.advice}`));
+  box.style.overflowWrap = "anywhere";
+  if (isQuiz || !["failed", "error", "timeout", "cancelled"].includes(job.state)) { box.hidden = true; return; }
+  const groups = diagnosticGroups(job.result);
+  const found = diagnoseJob(job);
+  if (groups.length && !(found && groups.length === 1 && ["run_failed", "check_failed"].includes(groups[0].code))) {
+    renderFindings(box, job.result, groups, openSource);
+  } else if (found) {
+    box.append(make("h4", "", "Что пошло не так — " + found.title));
+    if (found.excerpt) { const p = make("p"); p.append("Строка журнала: ", make("code", "", found.excerpt)); box.append(p); }
+    box.append(make("p", "advice", found.advice));
+  } else if (job.state !== "cancelled") {
+    box.append(make("h4", "", job.kind === "run" ? "Запуск программы" : "Проверка задания"),
+      make("p", "advice", supportAdvice));
+  }
+  if (job.result?.not_checked?.length) box.append(make("p", "muted", "Осталось проверить — " + job.result.not_checked.join(", ")));
+  if (!box.childNodes.length) { box.hidden = true; return; }
   if (commonErrorsLink) {
     const link = make("button", "link-button", "Открыть «Типичные ошибки» урока"); link.type = "button";
     link.addEventListener("click", commonErrorsLink);
@@ -240,12 +323,12 @@ function renderContent(data, content, path) {
   content.append(box);
 }
 
-export function createResultFiles({ token, api }) {
+export function createResultFiles({ token, api, scopeUrl = path => path }) {
   const dialog = $("artifact-dialog"), content = $("artifact-content"), notice = $("artifact-notice");
   let controller, url, observer, gallery, generation = 0;
   const images = [];
   const fileUrl = (id, path) => "/api/results/" + encodeURIComponent(id) + "/file?path=" + encodeURIComponent(path);
-  const request = (id, path, signal) => fetch(fileUrl(id, path), { signal, headers: { "X-ST-Token": token } });
+  const request = (id, path, signal) => fetch(scopeUrl(fileUrl(id, path)), { signal, headers: { "X-ST-Token": token } });
   function close() {
     controller?.abort();
     if (url) URL.revokeObjectURL(url);

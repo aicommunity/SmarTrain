@@ -112,7 +112,13 @@ export async function renderApplied(target, unit, api) {
           make("strong", "", "Запуск раскроет контрольную съёмку. Для другого решения понадобится новая серия."));
       }
     }
-    if (!r) { box.append(make("p", "muted", data.message)); return; }
+    if (!r) {
+      box.append(make("p", "muted", data.message));
+      if (unit.id === "real_01_audit") box.append(make("p", "",
+        "Проверьте распределение по датам в task.json и разметку четырёх снимков. " +
+        "После запуска или проверки замечания появятся над журналом в разделе «Результат задания»."));
+      return;
+    }
     box.append(make("strong", "", unit.mastered ? "Практикум зачтён" : r.message),
       make("p", "muted", [r.attempt, r.parent && "из " + r.parent, r.version?.slice(0,12)].filter(Boolean).join(" · ")));
     if (r.splits) {

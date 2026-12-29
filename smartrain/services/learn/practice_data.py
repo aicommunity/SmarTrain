@@ -37,7 +37,7 @@ def real_cases(unit, root: Path, phase, *, archived=False):
 
     def require(actual, expected, label):
         if not archived and not matches(actual, expected):
-            raise ValueError(f"{label}: ожидалось {expected!s:.200}, получено {actual!s:.200}")
+            raise ValueError(f"{label}: сверьте расчёт с исходными данными и проверьте формат ответа.")
 
     if unit == "ult_02_train":
         import yaml

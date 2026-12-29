@@ -7,7 +7,8 @@ from pathlib import Path
 
 import yaml
 
-from .practice import probe
+from .diagnostics import failure, issue
+from .practice import probe_result
 from .practice_data import read, real_cases
 from .safe_paths import has_link_component, is_link_or_junction
 
@@ -211,5 +212,7 @@ def check_code_only(workspace, unit, folder, track, credits, cancel):
     _, missing, samples = review(workspace, unit, track, earned["practice"]["source_attempt"],
                                  workspace.load_progress(), earned)
     if missing:
-        return False, "Источник изменён. Повторите проверку этапа. " + str(missing)
-    return probe(unit["id"], folder, extra=samples, cancel_event=cancel)
+        return failure([issue("source", "Проверка кода", "Источник изменён.",
+                              "Повторите проверку этапа, чтобы обновить сохранённые результаты.")],
+                       unchecked=("Функции",))
+    return probe_result(unit["id"], folder, extra=samples, cancel_event=cancel)

@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -55,8 +57,23 @@ def _token(path: Path, base: str, draft: dict[str, str] | None) -> str:
     return _digest(path.stem, base, draft["revision"] if draft else None)
 
 
+@contextmanager
+def _edit_lock(ws: LearningWorkspace) -> Iterator[None]:
+    # A tab can be holding a reference to a replay which another tab has
+    # replaced since routing. Validate and write under the same lock as replacement.
+    if ws.replay_parent and ws.replay:
+        from .replays import resolve
+        with ws.replay_parent.lock:
+            resolve(ws.replay_parent, ws.replay["replay_id"])
+            with ws.lock:
+                yield
+    else:
+        with ws.lock:
+            yield
+
+
 def open_file(ws: LearningWorkspace, ident: str, track: str, rel: str | None) -> dict[str, Any]:
-    with ws.lock:
+    with _edit_lock(ws):
         info = ws.read_code(ident, track, rel)
         if not info["editable"]:
             return info
@@ -101,7 +118,7 @@ def change(ws: LearningWorkspace, body: dict[str, Any], action: str) -> dict[str
     content = "" if action == "discard" else body.get("content")
     if not isinstance(content, str):
         raise LearningError("Для черновика требуется текст.")
-    with ws.lock:
+    with _edit_lock(ws):
         if rel not in ws.project_manifest(ident).get("editable_files", []):
             raise LearningError("Файл не разрешён для редактирования в этом уроке.")
         path = _slot(ws, _scope(ws, ident, track), rel)

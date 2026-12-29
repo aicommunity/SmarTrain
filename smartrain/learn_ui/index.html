@@ -72,7 +72,7 @@
         <div class="lesson-pages">
           <section id="theory" aria-labelledby="part-theory">
             <nav id="lesson-toc" class="lesson-toc" aria-label="Разделы урока" hidden></nav><article id="markdown" class="markdown"></article>
-            <section id="self-check" class="self-check" aria-labelledby="self-check-title" hidden><p class="eyebrow">САМОПРОВЕРКА</p><h3 id="self-check-title">Проверьте себя</h3><p class="muted">Ответы не влияют на прогресс: это способ найти места, которые стоит перечитать.</p><div id="self-check-questions"></div><button id="btn-self-check" type="button" class="secondary">Проверить себя</button><p id="self-check-result" class="self-check-result" role="status" aria-live="polite"></p></section>
+            <section id="self-check" class="self-check" aria-labelledby="self-check-title" hidden><p class="eyebrow">САМОПРОВЕРКА</p><h3 id="self-check-title">Проверьте себя</h3><p class="muted">Самопроверка добровольная. Последний балл за теорию показывается отдельно. Практический навык подтверждается выполнением заданий.</p><div id="self-check-questions"></div><button id="btn-self-check" type="button" class="secondary">Проверить себя</button><p id="self-check-result" class="self-check-result" role="status" aria-live="polite"></p></section>
             <footer class="theory-end"><button type="button" id="to-practice">Перейти к практике →</button></footer>
           </section>
           <section id="practice" aria-labelledby="part-practice" hidden>
@@ -83,6 +83,7 @@
                   <button type="button" class="secondary" id="jump-results">К результату</button>
                 </div>
               </div>
+              <div id="practice-stages" class="practice-stages" role="group" aria-label="Задания практики" hidden></div>
               <div id="assignment" class="assignment"></div><div id="quiz" class="quiz" hidden></div><div id="quiz-actions" class="quiz-actions" hidden><button id="btn-check-quiz" type="button" disabled>Проверить ответы</button></div><div id="next-unit" class="next-unit" role="status" aria-live="polite" hidden></div></section>
             <details id="hints-card" class="hints-card"><summary>Подсказки <span id="hint-count"></span></summary><ol id="hints-list"></ol><button id="btn-hint" type="button">Показать следующую подсказку</button></details>
             <section id="workbench" class="workbench" aria-labelledby="workbench-title">
@@ -90,12 +91,12 @@
               <div class="path-row"><span class="path-caption">Папка урока:</span> <code id="project-path" class="path-label"></code><button id="btn-copy-path" type="button" class="link-button">Скопировать путь</button><button id="btn-open-folder" type="button" class="link-button" disabled>Открыть папку урока</button></div>
               <div class="file-row"><label for="file-select">Файл</label><select id="file-select" disabled></select><button id="btn-open-editor" type="button" class="secondary" disabled>Открыть во внешнем редакторе</button></div>
               <p id="external-action-status" class="action-status" role="status" aria-live="polite"></p>
+              <p id="editor-help" class="editor-help">Строки задания отмечены жёлтым. Ctrl+S — сохранить, Ctrl+Enter — запустить, Esc, затем Tab — выйти из редактора.</p>
+              <div class="editor-shell"><pre id="line-numbers" aria-hidden="true">1</pre><div class="editor-code"><pre id="editor-highlights" aria-hidden="true"></pre><textarea wrap="off" id="editor" aria-label="Редактор учебного файла" aria-describedby="editor-help" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div></div>
               <div id="draft-panel" hidden>
                 <span id="draft-status" class="muted" role="status"></span>
                 <button id="btn-discard-draft" class="link-button" type="button">Отменить правки и загрузить файл с диска</button>
               </div>
-              <p id="editor-help" class="editor-help">Строки задания отмечены жёлтым. Ctrl+S — сохранить, Ctrl+Enter — запустить, Esc, затем Tab — выйти из редактора.</p>
-              <div class="editor-shell"><pre id="line-numbers" aria-hidden="true">1</pre><div class="editor-code"><pre id="editor-highlights" aria-hidden="true"></pre><textarea wrap="off" id="editor" aria-label="Редактор учебного файла" aria-describedby="editor-help" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div></div>
               <div id="requirements" class="requirements" aria-live="polite" hidden></div>
               <p id="run-preview" class="run-preview"></p>
               <div id="model-status" class="model-status" role="status" aria-live="polite" hidden></div>
@@ -124,6 +125,11 @@
       </section>
     </main>
   </div>
+  <dialog id="stage-dialog" class="learn-dialog" aria-labelledby="stage-title">
+    <div class="stage-actions"><h2 id="stage-title"></h2><button class="secondary" type="button" id="stage-close">Закрыть</button></div>
+    <div id="stage-content"></div>
+    <div id="stage-notice" role="status"></div>
+  </dialog>
   <dialog id="contents-dialog" class="learn-dialog" aria-label="Содержание курса">
     <form method="dialog"><button class="secondary">Закрыть</button></form>
   </dialog>

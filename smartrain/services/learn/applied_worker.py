@@ -16,6 +16,7 @@ from .applied import (
     TRAIN,
     attach,
     dependency,
+    explain,
     inputs,
     validated,
     verify,
@@ -37,6 +38,7 @@ from .applied_data import (
     save,
 )
 from .applied_model import config, evaluate, illustrate, train
+from .diagnostics import Issues, issue, publish
 from .workspace import LearningWorkspace
 
 
@@ -88,13 +90,30 @@ def new_frames(folder, frames):
 
 
 def trial_config(trial, params, ident):
-    prose(trial, "hypothesis", "expected")
-    require(trial.get("metric") in ("fn", "fp"), "Выберите в metric один основной вид ошибок: fn или fp.")
+    findings = []
+
+    def problem(field, message):
+        findings.append(issue("trial", "Гипотеза", message, f"Исправьте поле {field} в trial.json.",
+                              file="trial.json", field=field))
+
+    for field in ("hypothesis", "expected"):
+        try:
+            prose(trial, field)
+        except ValueError as exc:
+            problem(field, str(exc))
+    if trial.get("metric") not in ("fn", "fp"):
+        problem("metric", "Выберите в metric один основной вид ошибок: fn или fp.")
     factor = trial.get("factor")
-    require(factor in (("conf",) if ident == DIAGNOSE else ("conf", "imgsz", "epochs")),
-            "Проверьте factor. Для урока 21 доступен conf, для урока 23 также imgsz или epochs.")
-    other = config({**params, factor: trial.get("value")})
-    require(other != params, "Условие совпадает с исходным. Укажите новое значение value.")
+    if factor not in (("conf",) if ident == DIAGNOSE else ("conf", "imgsz", "epochs")):
+        problem("factor", "Проверьте factor. Для урока 21 доступен conf, для урока 23 также imgsz или epochs.")
+    else:
+        try:
+            other = config({**params, factor: trial.get("value")})
+            require(other != params, "Условие совпадает с исходным. Укажите новое значение value.")
+        except ValueError as exc:
+            problem("value", str(exc))
+    if findings:
+        raise Issues(findings)
     return other
 
 
@@ -151,9 +170,7 @@ def run(ws, track, ident, device):
                     model = previous["A"]["model"]
                 else:
                     task = read(folder, "task.json")
-                    if ident == TRAIN:
-                        require(task.get("names") == passport["names"], "Укажите названия классов в порядке паспорта.")
-                    params = config(task)
+                    params = config(task, names=passport["names"] if ident == TRAIN else None)
                     if ident == COMPARE:
                         record_usage(ws, frames, track)
                     model = train(ws, attempt, passport, frames, params, device)
@@ -226,14 +243,21 @@ def run(ws, track, ident, device):
 def main():
     root, track, ident = sys.argv[1:]
     os.environ.update(YOLO_OFFLINE="true", YOLO_AUTOINSTALL="False", WANDB_MODE="disabled")
+    attempt = None
     try:
+        ws = LearningWorkspace(root)
+        attempt = ws.load_progress()["active_attempts"][f"{track}:{ident}"]
         if ident not in (DATA, AUDIT) and os.environ.get(LEARN_DEVICE_ENV, "cpu") == "cpu":
             from .execution_profile import configure_cpu_threads
             configure_cpu_threads(default=1)
-        run(LearningWorkspace(root), track, ident, os.environ.get(LEARN_DEVICE_ENV, "cpu"))
+        report = run(ws, track, ident, os.environ.get(LEARN_DEVICE_ENV, "cpu"))
     except (ValueError, KeyError, OSError, TypeError, RuntimeError) as exc:
-        print("Проверьте задание:", exc)
+        items = explain(Path.cwd(), exc, "Запуск практикума")
+        for item in items:
+            print("Проверьте задание:", item["message"], item["hint"])
+        publish(ident, attempt, items)
         raise SystemExit(1) from None
+    publish(ident, report["attempt"], [])
 
 
 if __name__ == "__main__":

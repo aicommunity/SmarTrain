@@ -2,6 +2,7 @@
 import { $, make } from "./dom.js";
 
 export function phaseLabel(unit, dirty = false) {
+  if (unit.replay) return "Учебная копия";
   if (dirty || unit.needs_recheck) return "Нужна повторная проверка";
   if (unit.mastered) return "Навык подтверждён";
   if (unit.phase === "transfer") return "Новый вариант";
@@ -135,7 +136,7 @@ export function requirementsText(unit) {
 
 export function renderRequirements(unit, viewSource) {
   const box = $("requirements");
-  const lines = requirementsText(unit);
+  const lines = unit.replay ? [] : requirementsText(unit);
   box.replaceChildren(...lines.map(text => make("p", "", text)));
   if (viewSource) {
     for (const [phase, receipt] of Object.entries(unit.requirements?.earned || {})) {

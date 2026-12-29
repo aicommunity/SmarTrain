@@ -95,6 +95,23 @@ code{font-family:Consolas,"Courier New",monospace}
 .unit-list .status-icon.mastered{border-color:var(--accent);background:var(--accent)}
 .unit-list .status-icon.completed{border-color:var(--accent);background:linear-gradient(90deg,var(--accent) 50%,transparent 50%)}
 .unit-list .status-icon.recheck{border-color:var(--mark-line);background:var(--mark-bg);color:var(--mark-ink)}
+.unit-score{display:block;line-height:1.45}
+.practice-stages,.stage-actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin:.8rem 0}
+.practice-stages{padding:.75rem;border-radius:.65rem;background:var(--panel-soft);border:1px solid var(--line)}
+.practice-stages [aria-current=step]{border-color:var(--accent);color:var(--accent-dark);background:var(--accent-soft);opacity:1}
+.practice-stages small{flex-basis:100%;color:var(--muted)}
+.in-replay .practice-stages{color:var(--info-ink);background:var(--info-bg);border-color:var(--info-line)}
+.in-replay .practice-stages button{margin-left:auto}
+.in-replay #attempts,.in-replay #next-unit{display:none}
+#stage-dialog{width:min(92vw,42rem)}
+#stage-dialog .stage-actions h2{flex:1}
+#stage-content .assignment{max-height:34vh;overflow:auto;overscroll-behavior:contain}
+.stage-options{display:grid;grid-template-columns:1fr;gap:.4rem}
+.stage-options button{justify-self:start;margin-top:.4rem}
+#stage-notice{margin-top:.65rem;color:var(--bad-ink)}
+.quiz-links,.quiz-link-row{display:block;overflow-wrap:anywhere}
+.quiz-link-row{line-height:1.55;font-weight:400;margin-top:.5rem}
+.quiz-link-row button{margin-right:.5rem;white-space:nowrap}
 .unit-list .meta{display:block;margin-top:.18rem;color:var(--muted);font-size:.72rem}
 .skills-panel{margin:1rem .2rem;font-size:.86rem}
 .skills-panel summary{cursor:pointer;font-weight:650}
@@ -531,3 +548,5 @@ dialog.lightbox img{display:block;max-width:100%;max-height:80vh;margin:auto}
 .requirements p {margin:.3rem 0}
 .requirements ul {padding-inline-start:1.2rem;margin:.25rem 0}
 .requirements li {margin-block:.2rem}
+
+.practice-stages[hidden],.stage-options:empty,.in-replay #btn-new-attempt,.in-replay #btn-branch-draft{display:none}
