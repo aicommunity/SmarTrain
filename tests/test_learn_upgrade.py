@@ -6,10 +6,68 @@ import pytest
 
 from smartrain.services.learn.credits import digest
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace
+from tools.learn import upgrade_profiles as profiles
 
 pytestmark = pytest.mark.learn
 UNIT = "st_02_scan"
 KEY = f"operator:{UNIT}"
+
+
+@pytest.mark.parametrize("missing_source", [False, True])
+def test_current_edition_preserves_credits_draft_and_replay_on_a_copy(tmp_path, missing_source):
+    root = tmp_path / "learn"
+    original = tmp_path / "before"
+    workspace = LearningWorkspace(root)
+    profiles.seed_attempts(workspace)
+    before = profiles.evidence(workspace)
+    assert before["credits"]["operator"]["mastered"] == [profiles.UNIT]
+    assert before["credits"]["engineer"] == dict(completed=[profiles.UNIT], mastered=[])
+    records = before["records"]
+    assert len(records["attempts"][profiles.KEY]) == 2
+    active = records["active_attempts"][profiles.KEY]
+    earned = records["requirements"][active]
+    assert earned["transfer"]["job_id"] != earned["practice"]["job_id"]
+    assert records["self_checks"]["operator:lab_02_knobs"]["correct"] == 5
+    assert before["draft"]["content"] == profiles.DRAFT
+    if missing_source:
+        job = earned["practice"]["job_id"]
+        (workspace.state_dir / "results" / job[:8] / "p/README.md").rename(tmp_path / "omitted.md")
+    root.rename(original)
+    archived = profiles.snapshot(original)
+    profiles.clone(original, root)
+    for _ in range(2):
+        w = LearningWorkspace(root)
+        assert profiles.evidence(w) == before
+        assert not list(w.state_dir.glob("progress-before-edition-*.json"))
+    profiles.check_files(original, root, tmp_path / "checks")
+    result = profiles.check_replay(w)
+    assert bool(result["preview"]["options"]["solution"]) == missing_source
+    assert profiles.evidence(w) == before
+    assert set(profiles.check_templates(w)) == set(profiles.TEMPLATES)
+    root.rename(tmp_path / "new-work")
+    profiles.clone(original, root)
+    assert profiles.snapshot(original) == profiles.snapshot(root) == archived
+    assert profiles.evidence(LearningWorkspace(root)) == before
+
+
+def test_upgrade_guard_rejects_lost_files_or_modified_receipts(tmp_path):
+    root = tmp_path / "learn"
+    w = LearningWorkspace(root)
+    profiles.seed_attempts(w)
+    archive = tmp_path / "backup"
+    profiles.clone(root, archive)
+    with pytest.raises(ValueError):
+        profiles.clone(root, archive)
+    source = w.project_dir(profiles.UNIT) / "README.md"
+    source.rename(tmp_path / "saved")
+    with pytest.raises(AssertionError, match="README.md"):
+        profiles.check_files(archive, root, tmp_path / "lost")
+    (tmp_path / "saved").rename(source)
+    data = w.load_progress()
+    data["verified_files"][profiles.KEY]["result_id"] = "0" * 32
+    w.save_progress(data)
+    with pytest.raises(AssertionError, match="verified_files"):
+        profiles.check_files(archive, root, tmp_path / "modified")
 
 
 def old_attempt(w):

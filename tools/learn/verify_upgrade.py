@@ -1,11 +1,12 @@
-"""Reproduce the upgrade matrix using the local 0.0.13 and 0.0.14 Git tags.
+"""Reproduce Learn upgrades using the local 0.0.13 through 0.0.16 Git tags.
 
-Run from the repository with its venv. Only fresh folders under tmp are used.
-The tagged workspace writes receipts, while synthetic grader outputs stand in
-for model training and exercise execution. This is a state compatibility test.
+Run from the repository with its venv. The legacy matrix substitutes controlled
+grader outputs. Current profiles use actual checks. Pass --model PATH_TO_YOLO11N
+with learn-export installed for full 24-lesson training on both recent tags.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -17,24 +18,24 @@ import time
 import zipfile
 from pathlib import Path
 
+from upgrade_profiles import (
+    KEY,
+    UNIT,
+    check_files,
+    check_replay,
+    check_templates,
+    check_training_copies,
+    checksum,
+    clone,
+    evidence,
+    reopen,
+    seed_attempts,
+    select_weights,
+    snapshot,
+    write,
+)
+
 REPO = Path(__file__).resolve().parents[2]
-UNIT = "st_01_workspace"
-KEY = "operator:" + UNIT
-
-
-def write(path, value):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if not isinstance(value, str):
-        value = json.dumps(value, ensure_ascii=False, indent=2)
-    path.write_text(value, encoding="utf-8")
-
-
-def checksum(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def snapshot(root):
-    return {p.relative_to(root).as_posix(): checksum(p) for p in root.rglob("*") if p.is_file()}
 
 
 def legacy_outputs(root, uid, transfer):
@@ -91,14 +92,26 @@ def legacy_outputs(root, uid, transfer):
                 write(runs / name / file, {})
 
 
-def tagged(root, tag, action):
+def tagged(root, tag, action, out):
     from smartrain.services.learn import workspace
 
+    out = Path(out)
     assert Path(workspace.__file__).is_relative_to(root.parent / tag), workspace.__file__
     w = workspace.LearningWorkspace(root)
+    if action in {"empty", "partial", "reset", "full", "inspect"}:
+        assert len(w.units) == 24
+        if action in {"partial", "reset", "full"}:
+            if action == "full":
+                assert w.status()["mastered"] == 24
+                select_weights(w)
+            seed_attempts(w)
+            if action == "reset":
+                w.reset_progress()
+        write(out, evidence(w))
+        return
     if action != "seed":
         if action == "restored":
-            assert len(w.load_progress()["tracks"]["operator"]["mastered"]) == 18
+            write(out, w.status())
         return
     assert len(w.units) == 18
     shutil.copytree(root, root.with_name("empty"))
@@ -144,11 +157,18 @@ def tagged(root, tag, action):
     root.rename(root.with_name("reset"))
 
 
-def run_tag(root, tag, action):
-    env = dict(os.environ, PYTHONPATH=str(root.parent / tag), PYTHONDONTWRITEBYTECODE="1",
-               SMART_TRAIN_LEARN_ROOT=str(root), SMART_TRAIN_LEARN_DEVICE="cpu", PYTHONUTF8="1")
+def environment(root, source):
+    return dict(os.environ, PYTHONPATH=os.pathsep.join([str(source), str(Path(__file__).parent)]),
+                PYTHONDONTWRITEBYTECODE="1", SMART_TRAIN_LEARN_ROOT=str(root),
+                SMART_TRAIN_LEARN_DEVICE="cpu", PYTHONUTF8="1", SMART_TRAIN_LEARN_CPU_THREADS="1",
+                YOLO_CONFIG_DIR=str(root.parent / "ultralytics"), YOLO_AUTOINSTALL="False",
+                MPLCONFIGDIR=str(root.parent / "mpl"), NO_ALBUMENTATIONS_UPDATE="1")
+
+
+def run_tag(root, tag, action, out=None):
+    env = environment(root, root.parent / tag)
     code = "import runpy,sys,pathlib; runpy.run_path(sys.argv[1])['tagged'](pathlib.Path(sys.argv[2]),*sys.argv[3:])"
-    subprocess.run([sys.executable, "-c", code, str(Path(__file__).resolve()), str(root), tag, action],
+    subprocess.run([sys.executable, "-c", code, str(Path(__file__).resolve()), str(root), tag, action, str(out)],
                    env=env, cwd=root.parent, check=True)
 
 
@@ -157,7 +177,7 @@ def exercise(root, tag, intermediate, case):
     from smartrain.services.learn.workspace import LearningError, LearningWorkspace
 
     source = "full" if case in {"changed", "lost"} else case
-    shutil.copytree(root.with_name(source), root)
+    clone(root.with_name(source), root)
     if intermediate:
         run_tag(root, "0.0.14", "open")
     state = root / ".smartrain-learn"
@@ -168,23 +188,27 @@ def exercise(root, tag, intermediate, case):
         job_id = before["verified_files"]["operator:st_03_merge"]["result_id"]
         report = state / "results" / job_id[:8] / "p/learn-result.json"
         report.rename(report.with_suffix(".missing"))
-    files = snapshot(root)
     name = ("via14-" if intermediate else "direct-") + case
+    version = "0.0.14" if intermediate else tag
+    original_status = root.with_name(name + "-status.json")
+    run_tag(root, version, "restored", original_status)
+    files = snapshot(root)
+    backup = root.with_name(name + "-backup")
+    clone(root, backup)
+    assert snapshot(backup) == files
     write(root.parent / (name + "-before.json"), {"path": str(root), "sha256": files})
+    opened = reopen(root, root.with_name(name + "-open"))
     w = LearningWorkspace(root)
-    status = w.status()
+    status = opened["status"]
     assert status["total"] == 24 and not w.unit_view("own_03_defend")["mastered"]
     assert w.load_progress()["active_attempts"] == before["active_attempts"]
     backups = list(state.glob("progress-before-edition-*.json"))
     assert len(backups) == 1 and checksum(backups[0]) == files[".smartrain-learn/progress.json"]
-    assert LearningWorkspace(root).status() == status
+    assert LearningWorkspace(root).status() == w.status()
     assert len(list(state.glob("progress-before-edition-*.json"))) == 1
     if tag == "0.0.14" and case != "empty":
         assert w.learner_profile()["name"] == "Проверка обновления"
-    after = snapshot(root)
-    for file, digest in files.items():
-        if file not in {".smartrain-learn/progress.json", ".smartrain-learn/progress.json.bak"}:
-            assert after[file] == digest, file
+    check_files(backup, root, root.with_name(name + "-open"), migration=True)
     if case in ("empty", "reset"):
         assert not status["mastered"] and not status["completed"] and not status["previous_programme"]
     elif case == "partial":
@@ -234,39 +258,140 @@ def exercise(root, tag, intermediate, case):
             reset = restored.reset_progress()
             assert Path(reset["backup"]).is_file() and not LearningWorkspace(root).status()["mastered"]
     root.rename(root.with_name(name))
+    clone(backup, root)
+    assert snapshot(root) == files
+    restored = root.parent / (name + "-rollback.json")
+    run_tag(root, version, "restored", restored)
+    assert json.loads(restored.read_bytes()) == json.loads(original_status.read_bytes())
     if case == "full":
-        shutil.copytree(root.with_name("full"), root)
-        assert snapshot(root) == snapshot(root.with_name("full"))
-        run_tag(root, tag, "restored")
-        root.rename(root.with_name(name + "-restored"))
+        assert json.loads(restored.read_bytes())["historical_mastered"] == 18
+    root.rename(root.with_name(name + "-restored"))
     return dict(tag=tag, via14=intermediate, case=case, files=len(files), mastered=status["mastered"],
                 completed=status["completed"], previous=status["previous_programme"])
 
 
+def current(root: Path, tag: str, case: str, *, model: Path | None = None) -> dict:
+    from smartrain.services.learn.workspace import LearningWorkspace
+
+    report = root.with_name(case + "-evidence")
+    report.mkdir()
+    original = report / "before.json"
+    if case == "full":
+        assert model is not None
+        source = root.parent / tag
+        subprocess.run([sys.executable, source / "scripts/learn/pilot_cpu.py", root, report / "pilot"],
+                       env=dict(environment(root, source), LEARN_PILOT_MODEL=str(model)), cwd=root.parent, check=True)
+    if case == "chain":
+        clone(root.with_name("full"), root)
+        run_tag(root, tag, "restored", report / "source14.json")
+    elif case == "missing":
+        clone(root.with_name("partial-source"), root)
+        raw = json.loads((root / ".smartrain-learn/progress.json").read_bytes())
+        job = raw["requirements"][raw["active_attempts"][KEY]]["practice"]["job_id"]
+        (root / ".smartrain-learn/results" / job[:8] / "p/README.md").rename(report / "removed-readme.md")
+        run_tag(root, tag, "inspect", original)
+    else:
+        run_tag(root, tag, case, original)
+    backup = root.with_name(case + "-source")
+    root.rename(backup)
+    clone(backup, root)
+    files = snapshot(backup)
+    assert snapshot(root) == files
+    if case == "chain":
+        run_tag(root, "0.0.15", "inspect", original)
+        via16 = report / "via16.json"
+        run_tag(root, "0.0.16", "inspect", via16)
+        assert json.loads(via16.read_bytes()) == json.loads(original.read_bytes())
+    before = json.loads(original.read_bytes())
+    after = reopen(root, report)
+    write(report / "after.json", after)
+    assert after == before, (tag, case, "attempts, credits or profile changed")
+    assert after["status"]["mastered"] == {"full": 24, "chain": 16, "partial": 1, "missing": 1}.get(case, 0)
+    check_files(backup, root, report, migration=case == "chain")
+    if case in {"partial", "full", "missing"}:
+        w = LearningWorkspace(root)
+        replay = check_replay(w)
+        assert bool(replay["preview"]["options"]["solution"]) == (case == "missing")
+        write(report / "replay.json", replay)
+        write(report / "templates.json", check_templates(w))
+        if case == "full":
+            check_training_copies(w, tag, report)
+    # Archive candidate work, then restore the entire source with its original absolute paths.
+    root.rename(root.with_name(case + "-candidate"))
+    clone(backup, root)
+    assert snapshot(backup) == snapshot(root) == files
+    rollback = report / "rollback.json"
+    run_tag(root, tag, "restored" if case == "chain" else "inspect", rollback)
+    restored = json.loads(rollback.read_bytes())
+    if case == "chain":
+        assert restored == json.loads((report / "source14.json").read_bytes())
+        assert restored["historical_mastered"] == restored["total"] == 18
+    else:
+        assert restored == before
+    root.rename(root.with_name(case + "-restored"))
+    return dict(tag=tag, case=case, files=len(files), rollback=True, **after["status"])
+
+
+def extract(folder, tag):
+    archive = folder / (tag + ".zip")
+    pilot = ["scripts/learn/pilot_cpu.py", "tests/learn_pilot_solutions.py", "tests/learn_applied_solutions.py"]
+    paths = ["smartrain", *(pilot if tag in {"0.0.15", "0.0.16"} else [])]
+    subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), tag, *paths], cwd=REPO, check=True)
+    with zipfile.ZipFile(archive) as source:
+        source.extractall(folder / tag)
+
+
 def main():
-    sys.path.insert(0, str(REPO))
-    (REPO / "tmp").mkdir(exist_ok=True)
-    base = Path(tempfile.mkdtemp(prefix="u", dir=REPO / "tmp"))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=REPO / "tmp", help="Parent for a fresh, retained test directory")
+    parser.add_argument("--model", type=Path, help="Local verified yolo11n.pt for full current-edition CPU runs")
+    parser.add_argument("--scope", choices=("all", "legacy", "current"), default="all")
+    parser.add_argument("--candidate", type=Path, default=REPO, help="Source tree or unpacked candidate wheel")
+    args = parser.parse_args()
+    candidate = args.candidate.resolve()
+    if not (candidate / "smartrain/services/learn/workspace.py").is_file() or not __debug__:
+        parser.error("Use a candidate package tree and a Python interpreter with assertions enabled")
+    sys.path.insert(0, str(candidate))
+    args.out.mkdir(parents=True, exist_ok=True)
+    base = Path(tempfile.mkdtemp(prefix="u", dir=args.out.resolve()))
     print(base, flush=True)
+    for key, value in environment(base, candidate).items():
+        if os.environ.get(key) != value:
+            os.environ[key] = value
     start = time.monotonic()
     results = []
-    for tag in ("0.0.13", "0.0.14"):
+    def record(result):
+        results.append(result)
+        print(result["tag"], result["case"], result["mastered"], flush=True)
+        write(base / "matrix.json", {"seconds": time.monotonic() - start, "results": results})
+
+    for tag in ("0.0.13", "0.0.14", "0.0.15", "0.0.16"):
+        if args.scope == "current" and tag == "0.0.13" or args.scope == "legacy" and tag > "0.0.14":
+            continue
         folder = base / tag[-2:]
         folder.mkdir()
         root = folder / "work"
+        os.environ["SMART_TRAIN_LEARN_ROOT"] = str(root)
+        if tag in {"0.0.15", "0.0.16"}:
+            extract(folder, tag)
+            for case in ("empty", "partial", "missing", "reset"):
+                record(current(root, tag, case))
+            if args.model:
+                record(current(root, tag, "full", model=args.model.resolve()))
+            else:
+                print(tag, "full CPU profile requires --model", flush=True)
+            continue
         for package in sorted({tag, "0.0.14"}):
-            archive = folder / (package + ".zip")
-            subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), package, "smartrain"],
-                           cwd=REPO, check=True)
-            with zipfile.ZipFile(archive) as source:
-                source.extractall(folder / package)
+            extract(folder, package)
         run_tag(root, tag, "seed")
-        for via14 in ((False, True) if tag == "0.0.13" else (False,)):
-            for case in ("empty", "partial", "full", "changed", "lost", "reset"):
-                result = exercise(root, tag, via14, case)
-                results.append(result)
-                print(tag, "via14" if via14 else "direct", case, result["mastered"], flush=True)
-                write(base / "matrix.json", {"seconds": time.monotonic() - start, "results": results})
+        if args.scope != "current":
+            for via14 in ((False, True) if tag == "0.0.13" else (False,)):
+                for case in ("empty", "partial", "full", "changed", "lost", "reset"):
+                    record(exercise(root, tag, via14, case))
+        if tag == "0.0.14" and args.scope != "legacy":
+            for package in ("0.0.15", "0.0.16"):
+                extract(folder, package)
+            record(current(root, tag, "chain"))
 
 
 if __name__ == "__main__":

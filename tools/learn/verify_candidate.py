@@ -86,15 +86,33 @@ def main():
         parser.error("--experiment requires ult_02_train in --only")
     results = []
     skipped = []
+    verified = set()
     for unit_id, unit in units.items():
-        if unit["project"]["interaction"] != "code" or args.only and unit_id not in args.only:
-            skipped.append(dict(unit_id=unit_id, reason="quiz" if unit["project"]["interaction"] == "quiz" else "not_selected"))
+        if args.only and unit_id not in args.only:
+            skipped.append(dict(unit_id=unit_id, reason="not_selected"))
             continue
         try:
             root = workspace.create_project(unit_id, "operator")
+            quiz = unit["task"] if unit["project"]["interaction"] == "quiz" else unit.get("self_check")
+            if quiz:
+                answers = {q["id"]: q["correct"] for q in checks[quiz]["questions"]}
+                if unit.get("self_check"):
+                    prior = workspace.unit_view(unit_id, "operator")["requirements"]
+                    mark = workspace.self_check(unit_id, "operator", answers)
+                    if not mark["ok"] or prior != workspace.unit_view(unit_id, "operator")["requirements"]:
+                        raise AssertionError("Self-check failed or changed practice marks")
+                else:
+                    mark = workspace.run_check(unit_id=unit_id, track="operator", answers=answers)
+                    if not mark["ok"] or len(mark["diagnostics"]) != 6:
+                        raise AssertionError("Introductory quiz failed")
+                    results.append(dict(unit_id=unit_id, quiz=True))
+                verified.add(quiz)
+                if unit["project"]["interaction"] == "quiz":
+                    continue
             if unit_id in PILOT["APPLIED"]["IDS"]:
                 results.append(PILOT["APPLIED"]["practice"](workspace, manager, unit_id, args.out,
                                                             PILOT["run"], factor="epochs" if unit_id == "own_02_compare" else "conf"))
+                verified.add(unit["task"])
                 continue
             if unit_id == "ult_01_dataset":
                 edit(workspace, unit_id, "dataset/data.yaml", lambda content: content.replace("path: REPLACE_ME", "path: .").replace("val: broken/images", "val: val/images"))
@@ -135,11 +153,18 @@ def main():
                 edit_kind = "whitespace_only" if unit_id == "ult_01_dataset" else "comment_only"
                 record.update(transfer=True, negative_contracts=["unchanged_practice", edit_kind, "old_outputs_noop"],
                               result_id=transfer["job_id"])
+            verified.add(unit["task"])
+            if unit.get("transfer_task"):
+                verified.add(unit["transfer_task"])
             results.append(record)
         except Exception as exc:
             results.append({"unit_id": unit_id, "error": f"{type(exc).__name__}: {exc}"})
             print(unit_id, "ERROR", str(exc), flush=True)
-    (args.out / "cpu-matrix.json").write_text(json.dumps({"root": str(args.root), "results": results, "skipped": skipped,
+    remaining = sorted(set(checks) - verified)
+    if not args.only and remaining:
+        results.append({"error": f"Missing checks: {remaining}"})
+    (args.out / "cpu-matrix.json").write_text(json.dumps({"root": str(args.root), "results": results,
+        "verified_checks": sorted(verified), "skipped": skipped,
         "negative_scope": "two transfer checks and a no-op on a clean copy"}, ensure_ascii=False, indent=2), encoding="utf-8")
     if args.experiment and not any("error" in result for result in results):
         experiment = run_job(manager, "experiment", "ult_02_train", args.out)
