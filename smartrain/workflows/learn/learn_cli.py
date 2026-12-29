@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -283,7 +284,10 @@ def main(argv: list[str] | None = None) -> None:
             _pilot(ws, args, as_json)
             return
         if cmd == "doctor":
-            doc = ws.doctor(prefetch=bool(args.prefetch))
+            # Ultralytics may announce settings creation on a fresh machine.
+            # Keep those messages visible without mixing them into the JSON.
+            with contextlib.redirect_stdout(sys.stderr) if as_json else contextlib.nullcontext():
+                doc = ws.doctor(prefetch=bool(args.prefetch))
             _print(doc, as_json)
             raise SystemExit(0 if doc.get("ok") else 2)
         if cmd == "demo":

@@ -33,6 +33,21 @@ def test_learn_check_ult_01_rejects_unfixed_starter(tmp_path, capsys) -> None:
     assert (project / "dataset" / "data.yaml").read_bytes() == original
 
 
+@pytest.mark.parametrize("ok", [True, False])
+def test_doctor_json_isolated_from_first_run_messages(tmp_path, capsys, monkeypatch, ok):
+    def report(self, *, prefetch):
+        print("Creating new Ultralytics Settings")
+        return {"ok": ok, "prefetch": prefetch}
+
+    monkeypatch.setattr(learn_cli.LearningWorkspace, "doctor", report)
+    with pytest.raises(SystemExit) as exc:
+        learn_cli.main(["doctor", "--json", "--prefetch", "--root", str(tmp_path / "learn")])
+    assert exc.value.code == (0 if ok else 2)
+    output = capsys.readouterr()
+    assert json.loads(output.out) == {"ok": ok, "prefetch": True}
+    assert "Creating new Ultralytics Settings" in output.err
+
+
 def test_learn_doctor_json(tmp_path, capsys) -> None:
     root = tmp_path / "learn"
     with pytest.raises(SystemExit) as exc:
