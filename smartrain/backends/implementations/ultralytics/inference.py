@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -136,8 +137,11 @@ class UltralyticsBackend(InferenceBackend):
         t1 = time.perf_counter_ns()
         total_ns = int(t1 - t0)
         resolved_task = task_to_metadata_task_type(task_type)
+        preds_seq: Sequence[Any] | None = (
+            preds if preds is None or isinstance(preds, Sequence) else list(preds)
+        )
         outputs_list = extract_task_outputs_list_from_ultralytics_preds(
-            self._model, preds, task_type=resolved_task
+            self._model, preds_seq, task_type=resolved_task
         )
         n = max(1, len(outputs_list))
         # Ultralytics may return fewer/more results than sources in edge cases; align lengths.

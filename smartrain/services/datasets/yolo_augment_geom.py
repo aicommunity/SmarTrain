@@ -158,23 +158,36 @@ def apply_albumentations_to_labels(
             class_labels.append(int(sanitized.cls_id))
     keypoints, groups = _segments_to_keypoints(labels, w=w, h=h)
 
+    processors = getattr(pipeline, "processors", None) or {}
+    has_bbox_processor = "bboxes" in processors
+    has_kp_processor = "keypoints" in processors
+
     kwargs: dict = {"image": image}
-    if bboxes:
+    if bboxes and has_bbox_processor:
         kwargs["bboxes"] = bboxes
         kwargs["class_labels"] = class_labels
-    if keypoints:
+    if keypoints and has_kp_processor:
         kwargs["keypoints"] = keypoints
 
     transformed = pipeline(**kwargs)
     new_img = transformed["image"]
     out: list[YoloLabel] = []
-    if bboxes and "bboxes" in transformed:
-        for cls, (cx, cy, bw, bh) in zip(transformed["class_labels"], transformed["bboxes"], strict=False):
-            sanitized = _sanitize_bbox(YoloBBox(cls_id=int(cls), cx=float(cx), cy=float(cy), w=float(bw), h=float(bh)))
-            if sanitized is not None:
-                out.append(sanitized)
-    if groups and "keypoints" in transformed:
-        out.extend(_keypoints_to_segments(transformed["keypoints"], groups, w=new_img.shape[1], h=new_img.shape[0]))
+    if bboxes:
+        if has_bbox_processor and "bboxes" in transformed:
+            for cls, (cx, cy, bw, bh) in zip(transformed["class_labels"], transformed["bboxes"], strict=False):
+                sanitized = _sanitize_bbox(YoloBBox(cls_id=int(cls), cx=float(cx), cy=float(cy), w=float(bw), h=float(bh)))
+                if sanitized is not None:
+                    out.append(sanitized)
+        elif not has_bbox_processor:
+            for cls, (cx, cy, bw, bh) in zip(class_labels, bboxes, strict=False):
+                sanitized = _sanitize_bbox(YoloBBox(cls_id=int(cls), cx=float(cx), cy=float(cy), w=float(bw), h=float(bh)))
+                if sanitized is not None:
+                    out.append(sanitized)
+    if groups:
+        if has_kp_processor and "keypoints" in transformed:
+            out.extend(_keypoints_to_segments(transformed["keypoints"], groups, w=new_img.shape[1], h=new_img.shape[0]))
+        elif not has_kp_processor:
+            out.extend(lb for lb in labels if isinstance(lb, YoloSegment))
     return new_img, out
 
 

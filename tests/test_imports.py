@@ -9,6 +9,20 @@ def test_import_package() -> None:
     assert smartrain.__version__
 
 
+def test_cli_version_flag() -> None:
+    from typer.testing import CliRunner
+
+    import smartrain
+    from smartrain.cli import app
+
+    result = CliRunner().invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert smartrain.__version__ in result.stdout
+    short_result = CliRunner().invoke(app, ["-V"])
+    assert short_result.exit_code == 0
+    assert smartrain.__version__ in short_result.stdout
+
+
 def test_import_cli_modules() -> None:
     for mod in (
         "smartrain.core.runtime.workspace_paths",

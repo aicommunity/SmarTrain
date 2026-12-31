@@ -11,6 +11,7 @@ from typing import Annotated, Optional
 
 import typer
 
+from smartrain import __version__
 from smartrain.cli_entrypoints.grouped_help import plain_sub_typer, plain_typer
 from smartrain.core.runtime.completion_autoinstall import ensure_completion_auto_setup
 from smartrain.core.runtime.interactive_contract import ensure_stdin_isatty_truthful
@@ -51,6 +52,12 @@ def _sync_workspace_env(cli_workspace: Optional[str]) -> None:
         os.environ[WORKSPACE_ENV_VAR] = str(Path.cwd().resolve())
 
 
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"smartrain {__version__}")
+        raise typer.Exit(0)
+
+
 @app.callback(invoke_without_command=True)
 def _main_callback(
     ctx: typer.Context,
@@ -62,6 +69,16 @@ def _main_callback(
             help=f"Workspace root (otherwise {WORKSPACE_ENV_VAR}, otherwise current directory)",
         ),
     ] = None,
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            "-V",
+            callback=_version_callback,
+            is_eager=True,
+            help="Show SmarTrain version and exit.",
+        ),
+    ] = False,
 ) -> None:
     if getattr(ctx, "resilient_parsing", False):
         return

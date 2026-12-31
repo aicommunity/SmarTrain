@@ -12,6 +12,8 @@ from smartrain.external_providers.runner import run_external_train
 def _extract_return_code(value: Any) -> int:
     if isinstance(value, dict):
         raw = value.get("return_code", value.get("rc", value.get("code", 1)))
+        if raw is None:
+            return 1
         try:
             return int(raw)
         except Exception:

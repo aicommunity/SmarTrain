@@ -8,7 +8,11 @@ from typing import Literal, cast
 
 import albumentations as A
 
-from smartrain.services.datasets.noise_augment import build_conveyor_noise_transform, parse_noise_types
+from smartrain.services.datasets.noise_augment import (
+    build_conveyor_noise_transform,
+    flatten_compose_transforms,
+    parse_noise_types,
+)
 
 
 @dataclass(frozen=True)
@@ -202,9 +206,10 @@ def compose_for_basic(
         t.append(A.Affine(rotate=(-float(args.center_rotate_deg), float(args.center_rotate_deg)), p=1.0))
     if not t:
         return A.Compose([])
+    has_dual = any(isinstance(tr, A.DualTransform) for item in t for tr in flatten_compose_transforms(item))
     params: dict = {}
-    if with_bboxes:
+    if with_bboxes and has_dual:
         params["bbox_params"] = A.BboxParams(format="yolo", label_fields=["class_labels"], clip=True)
-    if with_keypoints:
+    if with_keypoints and has_dual:
         params["keypoint_params"] = A.KeypointParams(format="xy", remove_invisible=False)
     return A.Compose(t, **params)

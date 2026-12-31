@@ -3,8 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from smartrain.backends.contracts import BackendCapabilities, BackendExecutionResult, InferenceBackend
-from smartrain.backends.implementations.ultralytics.inference import InferenceBackendRegistry
+from smartrain.backends.contracts import BackendCapabilities, BackendExecutionResult
+from smartrain.backends.implementations.ultralytics.inference import (
+    InferenceBackend as LocalInferenceBackend,
+)
+from smartrain.backends.implementations.ultralytics.inference import (
+    InferenceBackendRegistry,
+)
 from smartrain.core.training.train_profile import task_to_metadata_task_type
 from smartrain.tasks.contracts import KNOWN_TASKS
 
@@ -28,7 +33,9 @@ class UltralyticsAdapter:
         can_infer=True,
     )
 
-    def create_inference_backend(self, *, model_format: str, model_path: str, task_type: str | None = None) -> InferenceBackend:
+    def create_inference_backend(
+        self, *, model_format: str, model_path: str, task_type: str | None = None
+    ) -> LocalInferenceBackend:
         registry = InferenceBackendRegistry()
         return registry.create_local_backend(model_format=model_format, model_path=model_path, task_type=task_type)
 
