@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -204,5 +205,76 @@ def cleanup_experiments(workspace, jobs, *, dry_run: bool = True, fingerprint=No
                 deleted.append(item)
             except OSError as exc:
                 remaining.append({**item, "error": str(exc)})
+        return {"dry_run": False, "files": deleted, "remaining": remaining,
+                "bytes": sum(item["bytes"] for item in deleted)}
+
+
+_REPLAY_DIR_RE = re.compile(r"[0-9a-f]{8,16}")
+_REPLAY_SLOT_RE = re.compile(r"[0-9a-f]{64}\.json")
+
+
+def _replay_label(workspace, folder: Path) -> str:
+    ctx = folder / "context.json"
+    if not ctx.is_file() or is_link_or_junction(ctx):
+        return "Учебная копия"
+    try:
+        meta = json.loads(ctx.read_text(encoding="utf-8"))
+        ident = str(meta.get("id") or "")
+        phase = "Задание 2" if meta.get("phase") == "transfer" else "Задание 1"
+        title = workspace.units.get(ident, {}).get("title") or ident or "Учебная копия"
+        return f"{title} · {phase}"
+    except (OSError, ValueError, TypeError):
+        return "Учебная копия"
+
+
+def cleanup_replays(workspace, jobs, *, dry_run: bool = True, fingerprint=None) -> dict:
+    """Explicitly preview and remove non-credit replay folders without touching main attempts."""
+    with WorkspaceJobLease(workspace, "cleanup"), jobs._lock, workspace.lock:
+        replays_root = workspace.state_dir / "r"
+        if is_link_or_junction(replays_root) or has_link_component(workspace.root, replays_root):
+            raise _conflict("Папка учебных копий содержит ссылку. Очистка отменена.")
+        plans = []
+        if replays_root.is_dir():
+            for entry in sorted(replays_root.iterdir(), key=lambda p: p.name):
+                if is_link_or_junction(entry):
+                    raise _conflict("В папке учебных копий обнаружена ссылка. Очистка отменена.")
+                if not entry.is_dir() or not _REPLAY_DIR_RE.fullmatch(entry.name):
+                    continue
+                size, _, manifest = _inventory(entry)
+                plans.append({
+                    "replay_id": entry.name,
+                    "title": _replay_label(workspace, entry),
+                    "path": str(entry),
+                    "bytes": size,
+                    "manifest": manifest,
+                })
+        stamp = hashlib.sha256(json.dumps(plans, sort_keys=True).encode()).hexdigest()
+        if dry_run:
+            return {"dry_run": True, "files": plans, "bytes": sum(item["bytes"] for item in plans),
+                    "fingerprint": stamp}
+        if fingerprint != stamp:
+            raise _conflict()
+        deleted, remaining = [], []
+        removed_ids: set[str] = set()
+        for item in plans:
+            try:
+                folder = Path(item["path"])
+                if _inventory(folder)[2] != item["manifest"]:
+                    raise _conflict()
+                shutil.rmtree(folder)
+                deleted.append(item)
+                removed_ids.add(item["replay_id"])
+            except (OSError, LearningError) as exc:
+                remaining.append({**item, "error": str(exc)})
+        if replays_root.is_dir() and removed_ids:
+            for slot in replays_root.iterdir():
+                if not _REPLAY_SLOT_RE.fullmatch(slot.name) or is_link_or_junction(slot) or not slot.is_file():
+                    continue
+                try:
+                    data = json.loads(slot.read_text(encoding="utf-8"))
+                    if isinstance(data, dict) and data.get("replay_id") in removed_ids:
+                        slot.unlink(missing_ok=True)
+                except (OSError, ValueError):
+                    continue
         return {"dry_run": False, "files": deleted, "remaining": remaining,
                 "bytes": sum(item["bytes"] for item in deleted)}

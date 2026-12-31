@@ -14,10 +14,12 @@ from typing import Any
 from . import replay_inputs
 from .jobs import WorkspaceJobLease
 from .progress import write_atomic
+from .result_layout import REPLAY_ID_LENGTH
 from .safe_paths import has_link_component
 from .workspace import LearningError, LearningWorkspace
 
 PHASES = ("practice", "transfer")
+_REPLAY_ID_RE = re.compile(r"[0-9a-f]{8,16}")
 
 
 def _conflict() -> LearningError:
@@ -57,13 +59,13 @@ def _existing(ws: LearningWorkspace, key: dict) -> str | None:
     if not slot.exists():
         return None
     rid = _read(ws, slot).get("replay_id")
-    if not isinstance(rid, str) or not re.fullmatch("[0-9a-f]{16}", rid):
+    if not isinstance(rid, str) or not _REPLAY_ID_RE.fullmatch(rid):
         raise _conflict()
     return rid
 
 
 def resolve(ws: LearningWorkspace, rid: str) -> tuple[Path, dict]:
-    if not isinstance(rid, str) or not re.fullmatch("[0-9a-f]{16}", rid):
+    if not isinstance(rid, str) or not _REPLAY_ID_RE.fullmatch(rid):
         raise _conflict()
     root = ws.state_dir / "r" / rid
     meta = _read(ws, root / "context.json")
@@ -203,9 +205,12 @@ def manage(ws: LearningWorkspace, body: dict) -> dict:
         if mode not in ("starter", "solution", "previous") or (mode == "previous" and not previous):
             raise LearningError("Выберите основу учебной копии.")
         source = previous if mode == "previous" and previous else earned
-        rid = secrets.token_hex(8)
         slot = _slot(ws, key)
-        root = slot.parent / rid
+        while True:
+            rid = secrets.token_hex(REPLAY_ID_LENGTH // 2)
+            root = slot.parent / rid
+            if not root.exists():
+                break
         if has_link_component(ws.root, root):
             raise _conflict()
         root.mkdir(parents=True)

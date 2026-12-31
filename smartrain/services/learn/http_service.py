@@ -103,7 +103,8 @@ class LearningService:
         if has_link_component(self.workspace.root, candidate):
             raise LearningError("Папка результата содержит символическую ссылку или junction")
         root = candidate.resolve()
-        if (self.workspace.state_dir / "results").resolve() not in root.parents:
+        allowed_roots = {self.workspace.results_dir.resolve(), (self.workspace.state_dir / "results").resolve()}
+        if not any(allowed in root.parents for allowed in allowed_roots):
             raise LearningError("Папка результата находится вне рабочего пространства")
         if not root.is_dir():
             raise LearningError("Папка результата больше недоступна")
@@ -632,14 +633,30 @@ class LearningService:
                         if body.get("confirm") is not True:
                             raise LearningError("Подтвердите сброс прогресса.")
                         with service.jobs._lock:
-                            self._json(200, service.workspace.reset_progress())
+                            outcome = service.workspace.reset_progress()
+                            primary._copies.clear()
+                            self._json(200, outcome)
                         return
                     if path == "/api/storage/cleanup":
-                        from smartrain.services.learn.storage import cleanup_experiments, cleanup_results
+                        from smartrain.services.learn.storage import (
+                            cleanup_experiments,
+                            cleanup_replays,
+                            cleanup_results,
+                        )
                         if body.get("experiments") is True:
                             self._json(200, cleanup_experiments(service.workspace, service.jobs,
                                                                 dry_run=body.get("dry_run") is not False,
                                                                 fingerprint=body.get("fingerprint")))
+                            return
+                        if body.get("replays") is True:
+                            dry_run = body.get("dry_run") is not False
+                            outcome = cleanup_replays(service.workspace, service.jobs,
+                                                      dry_run=dry_run,
+                                                      fingerprint=body.get("fingerprint"))
+                            if not dry_run:
+                                for item in outcome.get("files") or []:
+                                    primary._copies.pop(item.get("replay_id", ""), None)
+                            self._json(200, outcome)
                             return
                         self._json(200, cleanup_results(service.workspace, service.jobs, body.get("job_ids"),
                                                         dry_run=body.get("dry_run") is not False,
@@ -767,7 +784,7 @@ class LearningService:
                                                  body.get("track") or service.workspace.load_progress()["track"])
                         self._json(202, job)
                     elif path == "/api/stop":
-                        self._json(200, service.jobs.cancel_active())
+                        self._json(200, primary.cancel_all_active())
                     elif path == "/api/open":
                         self._json(200, service.workspace.open_external_file(
                             body.get("id", ""), body.get("track"), body.get("path"), body.get("attempt_id")))
@@ -785,12 +802,19 @@ class LearningService:
 
         return Handler
 
+    def cancel_all_active(self) -> dict[str, Any]:
+        """Cancel any active job in the main workspace or in an active replay copy."""
+        cancelled: dict[str, Any] | None = None
+        for child in list(self._copies.values()):
+            if child.jobs.active_job() is not None:
+                cancelled = child.jobs.cancel_active()
+        main_result = self.jobs.cancel_active()
+        return cancelled if cancelled is not None else main_result
+
     def shutdown_server(self) -> None:
         """Cancel the active execution and stop serve_forever from a worker thread."""
         try:
-            for child in list(self._copies.values()):
-                child.jobs.cancel_active()
-            self.jobs.cancel_active()
+            self.cancel_all_active()
         finally:
             server = self.httpd
             if server is not None:
@@ -880,7 +904,7 @@ def start_learning_ui(
             print("\nStopped.")
     finally:
         try:
-            service.jobs.cancel_active()
+            service.cancel_all_active()
         except Exception as exc:  # noqa: BLE001
             print(f"Не удалось корректно остановить задание: {exc}", file=sys.stderr)
         httpd.server_close()

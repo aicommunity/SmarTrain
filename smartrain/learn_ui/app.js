@@ -871,7 +871,13 @@ import { bindResultTabs, clearResultPanels, createResultFiles, isRunning, jobCon
   }
 
   // ------------------------------------------------------------------ start
-  bindStoragePanel({ api, onRemoved: async ids => {
+  bindStoragePanel({ api, onReplaysRemoved: async () => {
+    if (replayId) await switchReplay(null);
+    else if (currentUnit) {
+      const unit = await api("/api/unit?id=" + encodeURIComponent(currentId) + "&track=" + encodeURIComponent(activeTrack));
+      currentUnit.stages = unit.stages; renderStages(currentUnit);
+    }
+  }, onRemoved: async ids => {
     if (ids.includes(activeJob)) {
       resultFiles.releaseImages();
       $("file-preview").textContent = $("metric-preview").textContent = "Файлы результата удалены.";

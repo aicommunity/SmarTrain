@@ -136,7 +136,7 @@ class JobManager:
             return None
         unit = self.workspace.get_unit(uid)
         expected = execution_profile(device="cpu", profile="cpu_train")
-        results = self.workspace.state_dir / "results"
+        results = self.workspace.results_dir
         with self._lock:
             candidates = sorted((j for j in self._jobs.values() if j.get("unit_id") == uid
                                  and j.get("track") == track and j.get("attempt_id") == attempt
@@ -698,7 +698,7 @@ class JobManager:
     def _record_metric_summaries(self, job: dict[str, Any]) -> None:
         result = job.get("result") or {}
         summaries = collect_metric_summaries(
-            result.get("result_path"), self.workspace.state_dir / "results",
+            result.get("result_path"), self.workspace.results_dir,
         ) if job.get("state") == "passed" and not result.get("stale") else []
         job["metric_summaries"] = summaries
         job["metrics_comparison"] = compare_metric_summaries(job, list(self._jobs.values()))
@@ -721,7 +721,7 @@ class JobManager:
         )
 
     def _snapshot_artifacts(self, job_id: str, folder: Path, unit_id: str) -> str:
-        destination = new_result_dir(self.workspace.state_dir / "results", job_id) / RESULT_PROJECT_DIRNAME
+        destination = new_result_dir(self.workspace.results_dir, job_id) / RESULT_PROJECT_DIRNAME
         destination.mkdir(parents=True, exist_ok=False)
         patterns = list(self.workspace.project_manifest(unit_id).get("artifact_patterns") or [])
         if self.workspace.get_unit(unit_id)["category"] in {"real", "independent"}:

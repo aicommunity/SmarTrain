@@ -170,3 +170,43 @@ def test_theory_is_attempt_scoped_and_independent(lesson):
     assert not status()["theory"]["submitted"]
     assert len([u for u in ws.list_units(TRACK) if u["theory"]]) == 20
     assert len(json.loads(ws.progress_path.read_text(encoding="utf-8"))["self_checks"]) == 1
+
+
+def test_replay_open_project_folder_short_results_and_global_stop(lesson, monkeypatch):
+    from smartrain.services.learn import file_manager, replay_inputs
+    from smartrain.services.learn.result_layout import REPLAY_ID_LENGTH, REPLAY_RESULTS_DIRNAME
+
+    ws, args = lesson
+    rid = replays.manage(ws, dict(args, mode="starter"))["replay_id"]
+    assert len(rid) == REPLAY_ID_LENGTH
+    service = LearningService(ws)
+    target = service._target("/api/project/open", dict(args, replay_id=rid), post=True)
+    child = target.workspace
+
+    opened: list[tuple[Path, Path | None]] = []
+    monkeypatch.setattr(file_manager, "show", lambda folder, selected=None: (
+        opened.append((folder, selected)),
+        {"opened": True, "path": str(folder), "foreground": True},
+    )[1])
+    response = child.open_project_folder(ST1, TRACK, rid)
+    assert response["opened"] is True
+    assert opened == [(child.root / "p", None)]
+    with pytest.raises(LearningError):
+        child.open_project_folder(ST1, TRACK, "wrong-attempt")
+
+    result = child.run_check(unit_id=ST1, track=TRACK, device="cpu")
+    assert result["ok"]
+    result_root = Path(result["result_path"])
+    assert result_root.parent.parent == (child.root / REPLAY_RESULTS_DIRNAME).resolve()
+    resolved_folder, resolved_job = replay_inputs.saved_result(child.root, result["job_id"])
+    assert resolved_folder == result_root and resolved_job["job_id"] == result["job_id"]
+
+    cancelled: list[str] = []
+    monkeypatch.setattr(target.jobs, "active_job", lambda: {"job_id": "replay-job", "state": "running"})
+    monkeypatch.setattr(target.jobs, "cancel_active", lambda: (
+        cancelled.append("replay-job"),
+        {"job_id": "replay-job", "state": "cancelled"},
+    )[1])
+    stopped = service.cancel_all_active()
+    assert cancelled == ["replay-job"]
+    assert stopped["state"] == "cancelled"

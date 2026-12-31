@@ -2,9 +2,10 @@ import json
 
 import pytest
 
+from smartrain.services.learn import replays
 from smartrain.services.learn.jobs import JobManager
 from smartrain.services.learn.run_session import RunSession
-from smartrain.services.learn.storage import cleanup_results
+from smartrain.services.learn.storage import cleanup_replays, cleanup_results, storage_status
 from smartrain.services.learn.workspace import LearningError, LearningWorkspace
 
 
@@ -63,3 +64,47 @@ def test_job_index_keeps_one_thousand_logs_out_of_memory(tmp_path):
     assert len(restarted.get("job-999")["log"]) == 10000
     assert restarted.list_jobs(limit=1, offset=1)[0]["job_id"] == "job-998"
     assert "log" in json.loads((workspace.state_dir / "jobs/job-999.json").read_text())
+
+
+def test_cleanup_replays_previews_verifies_fingerprint_and_preserves_credit(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
+    workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.create_project("st_01_workspace", "operator")
+    checked = workspace.run_check(unit_id="st_01_workspace", track="operator", device="cpu")
+    assert checked["ok"]
+    before_progress = workspace.progress_path.read_bytes()
+    rid = replays.manage(workspace, {
+        "id": "st_01_workspace", "track": "operator", "phase": "practice",
+        "attempt_id": checked["attempt_id"], "mode": "starter",
+    })["replay_id"]
+    replay_dir = workspace.state_dir / "r" / rid
+    assert replay_dir.is_dir()
+
+    manager = JobManager(workspace, RunSession())
+    assert storage_status(workspace, manager)["replays_bytes"] > 0
+
+    plan = cleanup_replays(workspace, manager)
+    assert plan["dry_run"] is True
+    assert len(plan["files"]) == 1
+    assert plan["files"][0]["replay_id"] == rid
+    assert plan["bytes"] > 0
+    assert replay_dir.is_dir()
+
+    with pytest.raises(LearningError):
+        cleanup_replays(workspace, manager, dry_run=False)
+    (replay_dir / "p" / "extra.txt").write_text("changed", encoding="utf-8")
+    with pytest.raises(LearningError) as exc:
+        cleanup_replays(workspace, manager, dry_run=False, fingerprint=plan["fingerprint"])
+    assert exc.value.status == 409
+
+    fresh = cleanup_replays(workspace, manager)
+    result = cleanup_replays(workspace, manager, dry_run=False, fingerprint=fresh["fingerprint"])
+    assert result["dry_run"] is False
+    assert result["remaining"] == []
+    assert len(result["files"]) == 1
+    assert not replay_dir.exists()
+    assert list((workspace.state_dir / "r").glob("*.json")) == []
+    assert workspace.progress_path.read_bytes() == before_progress
+    assert storage_status(workspace, manager)["replays_bytes"] == 0

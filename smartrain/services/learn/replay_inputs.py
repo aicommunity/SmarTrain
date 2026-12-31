@@ -319,19 +319,23 @@ _UNREADABLE = (OSError, ValueError, KeyError, TypeError, IndexError, yaml.YAMLEr
 
 def saved_result(root: Path, jid: str) -> tuple[Path, dict]:
     """Resolve both CLI and HTTP checks by their complete ID, never by a stored absolute path."""
-    results = root / ".smartrain-learn" / "results"
-    _require(isinstance(jid, str) and re.fullmatch("[a-f0-9]{32}", jid)
-             and not has_link_component(root, results), "Папка результатов недоступна.")
-    for n in (8, 12, 16, 32):
-        parent = results / jid[:n]
-        if has_link_component(results, parent / "p") or not (parent / "job.json").is_file():
+    from .result_layout import REPLAY_RESULTS_DIRNAME
+
+    _require(isinstance(jid, str) and re.fullmatch("[a-f0-9]{32}", jid), "Папка результатов недоступна.")
+    for results in (root / REPLAY_RESULTS_DIRNAME, root / ".smartrain-learn" / "results"):
+        _require(not has_link_component(root, results), "Папка результатов недоступна.")
+        if not results.is_dir():
             continue
-        try:
-            job = _read(parent, "job.json")
-        except _UNREADABLE as exc:
-            raise LearningError("Сохранённый результат повреждён.", status=409) from exc
-        if job.get("job_id") == jid and (parent / "p").is_dir():
-            return parent / "p", job
+        for n in (8, 12, 16, 32):
+            parent = results / jid[:n]
+            if has_link_component(results, parent / "p") or not (parent / "job.json").is_file():
+                continue
+            try:
+                job = _read(parent, "job.json")
+            except _UNREADABLE as exc:
+                raise LearningError("Сохранённый результат повреждён.", status=409) from exc
+            if job.get("job_id") == jid and (parent / "p").is_dir():
+                return parent / "p", job
     raise LearningError("Сохранённый результат задания недоступен.", status=409)
 
 

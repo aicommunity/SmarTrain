@@ -16,6 +16,8 @@ from typing import Any, Iterable
 
 RESULT_PROJECT_DIRNAME = "p"
 RESULT_ID_LENGTH = 8
+REPLAY_ID_LENGTH = 8
+REPLAY_RESULTS_DIRNAME = "o"
 WINDOWS_PATH_LIMIT = 259
 
 # Deepest file a lesson writes below its project folder: the SmarTrain test step of st_06,
@@ -26,6 +28,7 @@ DEEPEST_PROJECT_PATH = 162
 # The second and later attempts of a lesson live in work/<track>/<unit>/attempts/NN.
 _ATTEMPT_SUFFIX = "/attempts/99"
 _STATE_PREFIX = "/.smartrain-learn/results/"
+_REPLAY_PREFIX = "/.smartrain-learn/r/"
 
 
 def new_result_dir(results_root: Path, job_id: str) -> Path:
@@ -61,8 +64,11 @@ def path_budget(root: Path, unit_ids: Iterable[str], *, tracks: Iterable[str] = 
         + 1 + DEEPEST_PROJECT_PATH
     run_path = len(root_text) + len("/work/") + longest_track + 1 + longest_unit + len(_ATTEMPT_SUFFIX) \
         + 1 + DEEPEST_PROJECT_PATH
+    replay_check_path = len(root_text) + len(_REPLAY_PREFIX) + REPLAY_ID_LENGTH + 1 \
+        + len(REPLAY_RESULTS_DIRNAME) + 1 + RESULT_ID_LENGTH + 1 + len(RESULT_PROJECT_DIRNAME) \
+        + 1 + DEEPEST_PROJECT_PATH
     enabled = windows_long_paths_enabled() if long_paths is None else long_paths
-    longest = max(check_path, run_path)
+    longest = max(check_path, run_path, replay_check_path)
     ok = enabled or longest <= WINDOWS_PATH_LIMIT
     message = None
     if not ok:
@@ -80,6 +86,7 @@ def path_budget(root: Path, unit_ids: Iterable[str], *, tracks: Iterable[str] = 
         "root_length": len(root_text),
         "longest_check_path": check_path,
         "longest_run_path": run_path,
+        "longest_replay_check_path": replay_check_path,
         "max_root_length": WINDOWS_PATH_LIMIT - (longest - len(root_text)),
         "ok": ok,
         "message": message,

@@ -8,7 +8,7 @@ function quantity(n) {
   return n + " " + (plural ? "результатов" : end === 1 ? "результат" : end >= 2 && end <= 4 ? "результата" : "результатов");
 }
 
-export function bindStoragePanel({ api, onRemoved }) {
+export function bindStoragePanel({ api, onRemoved, onReplaysRemoved = () => {} }) {
   const dialog = $("storage-dialog"), target = $("storage-content"), notice = $("storage-notice");
   const selected = new Map();
   let epoch = 0, pending = false;
@@ -36,6 +36,28 @@ export function bindStoragePanel({ api, onRemoved }) {
     body: JSON.stringify({job_ids:ids, dry_run:!fingerprint, fingerprint})});
   const cleanWeights = fingerprint => api("/api/storage/cleanup", {method:"POST",
     body: JSON.stringify({experiments:true, dry_run:!fingerprint, fingerprint})});
+  const cleanReplays = fingerprint => api("/api/storage/cleanup", {method:"POST",
+    body: JSON.stringify({replays:true, dry_run:!fingerprint, fingerprint})});
+  async function reviewReplays(offset, ticket) {
+    const plan = await cleanReplays();
+    if (ticket !== epoch) return;
+    const review = make("div", "storage-list"), buttons = make("div", "file-tools");
+    review.append(make("h3", "", "Будет освобождено " + formatSize(plan.bytes)), make("p", "",
+      "Учебные копии будут удалены вместе со своими черновиками и результатами. Основные попытки, проекты и зачёты сохранятся."));
+    for (const item of plan.files) review.append(make("p", "", item.title + " · " + formatSize(item.bytes) + " · " + item.path));
+    const apply = action("Удалить учебные копии", async seq => {
+      const result = await cleanReplays(plan.fingerprint);
+      await onReplaysRemoved();
+      if (seq !== epoch) return;
+      notice.textContent = "Освобождено " + formatSize(result.bytes) + ".";
+      for (const item of result.remaining) notice.append(make("div", "error", "Осталось · " + item.path + " · " + item.error));
+      await load(offset, seq);
+    }, "danger");
+    apply.disabled = !plan.files.length;
+    buttons.append(action("Назад", seq => load(offset, seq)), apply);
+    target.replaceChildren(review, buttons);
+    dialog.scrollTop = 0;
+  }
   async function reviewWeights(offset, ticket) {
     const plan = await cleanWeights();
     if (ticket !== epoch) return;
@@ -67,6 +89,10 @@ export function bindStoragePanel({ api, onRemoved }) {
     if (info.unused_experiments_bytes) {
       list.append(action("Неиспользуемые веса опытов · " + formatSize(info.unused_experiments_bytes),
         seq => reviewWeights(offset, seq)));
+    }
+    if (info.replays_bytes) {
+      list.append(action("Очистить учебные копии · " + formatSize(info.replays_bytes),
+        seq => reviewReplays(offset, seq)));
     }
     if (!info.total) {
       list.append(make("p", "", "Сохранённых результатов с файлами пока нет."));

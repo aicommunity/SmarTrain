@@ -41,9 +41,13 @@ def test_default_documents_root_fits_checks_and_later_attempts() -> None:
     assert budget["ok"], budget
     assert budget["longest_check_path"] <= WINDOWS_PATH_LIMIT
     assert budget["longest_run_path"] <= WINDOWS_PATH_LIMIT
+    assert budget["longest_replay_check_path"] <= WINDOWS_PATH_LIMIT
     # The old layout (results/<32-character job id>/project) did not fit under this root.
     old_check = len(DEFAULT_ROOT) + len("/.smartrain-learn/results/") + 32 + len("/project/") + DEEPEST_PROJECT_PATH
     assert old_check > WINDOWS_PATH_LIMIT
+    # A naive nested replay layout (r/<16-hex>/.smartrain-learn/results/<8-hex>/p) also overflowed MAX_PATH.
+    old_replay = len(DEFAULT_ROOT) + len("/.smartrain-learn/r/") + 16 + len("/.smartrain-learn/results/") + 8 + len("/p/") + DEEPEST_PROJECT_PATH
+    assert old_replay > WINDOWS_PATH_LIMIT
 
 
 def test_too_long_root_is_reported_with_advice_unless_long_paths_are_enabled() -> None:

@@ -55,7 +55,8 @@ export function jobContextText(job, units, attempts) {
   const attemptNumber = jobAttemptNumber(job, attempts);
   const created = Number(job.created_at || 0);
   const createdLabel = created ? new Date(created * 1000).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short" }) : "время неизвестно";
-  return `Урок «${unitTitle}» · ${attemptNumber ? `попытка ${attemptNumber}` : "попытка не определена"} · ${createdLabel}`;
+  const scope = job.replay_id ? "учебная копия" : attemptNumber ? `попытка ${attemptNumber}` : "попытка не определена";
+  return `Урок «${unitTitle}» · ${scope} · ${createdLabel}`;
 }
 
 export function clearResultPanels() {

@@ -33,7 +33,12 @@ from smartrain.services.learn.progress import (
     write_atomic,
 )
 from smartrain.services.learn.resources import course_resource, course_resource_path
-from smartrain.services.learn.result_layout import RESULT_PROJECT_DIRNAME, new_result_dir, path_budget
+from smartrain.services.learn.result_layout import (
+    REPLAY_RESULTS_DIRNAME,
+    RESULT_PROJECT_DIRNAME,
+    new_result_dir,
+    path_budget,
+)
 from smartrain.services.learn.safe_paths import has_link_component, is_link_or_junction, manifest_glob
 from smartrain.services.learn.state_lock import StateLock
 
@@ -222,6 +227,13 @@ class LearningWorkspace:
         self.state_dir.mkdir(parents=True, exist_ok=True)
         with self.lock:
             self._ensure_progress()
+
+    @property
+    def results_dir(self) -> Path:
+        """Keep replay check copies under a short root so st_06 fits Windows MAX_PATH."""
+        if self.replay is not None:
+            return self.root / REPLAY_RESULTS_DIRNAME
+        return self.state_dir / "results"
 
     def _ensure_progress(self) -> None:
         if self.progress_path.exists():
@@ -1123,9 +1135,13 @@ class LearningWorkspace:
             if not record or has_link_component(self.root, self.root / record["path"]):
                 raise LearningError("Папка попытки недоступна.")
             folder = self.project_dir(ident, track, active)
-            base = self.root / "work" / track / ident
-            if folder != base and (base / "attempts") not in folder.parents:
-                raise LearningError("Папка не относится к уроку.")
+            if self.replay is not None:
+                if active != self.replay["replay_id"] or folder != (self.root / "p").resolve():
+                    raise LearningError("Папка не относится к уроку.")
+            else:
+                base = self.root / "work" / track / ident
+                if folder != base and (base / "attempts") not in folder.parents:
+                    raise LearningError("Папка не относится к уроку.")
         return self.open_folder(folder)
 
     def open_folder(self, folder: Path, selected: Path | None = None) -> dict[str, Any]:
@@ -1318,7 +1334,7 @@ class LearningWorkspace:
                 "input_patterns": list(unit.get("project", {}).get("input_patterns") or []),
             },
             "artifacts": self._exercise_artifacts(root, ident),
-            "metrics": collect_metric_summaries(root, self.state_dir / "results"),
+            "metrics": collect_metric_summaries(root, self.results_dir),
             "observations": {
                 "status": result.get("status"),
                 "ok": bool(result.get("ok")),
@@ -1396,7 +1412,7 @@ class LearningWorkspace:
         before = self._source_fingerprint(folder, unit)
         job_id = job_id or uuid.uuid4().hex
         # Short folder names keep SmarTrain's deep run files under the Windows path limit (result_layout).
-        result_dir = new_result_dir(self.state_dir / "results", job_id)
+        result_dir = new_result_dir(self.results_dir, job_id)
         req = view.get("requirements") or {}
         code_only = req.get("code_only", False)
         if req.get("upgrade"):
