@@ -38,7 +38,7 @@ jobs:
         run: node --test tests/js/*.test.mjs
 
       - name: Learn browser scenarios
-        run: python -m pytest -q -m learn_ui tests/test_learn_browser_smoke.py tests/test_learn_browser_scenarios.py tests/test_learn_real_data_annotator.py
+        run: python -m pytest -q -m learn_ui tests
 
       - name: Learn slow checks (transfer matrix, CPU training)
         env:

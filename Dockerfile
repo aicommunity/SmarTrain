@@ -8,10 +8,11 @@ FROM ${CUDA_IMAGE}
 
 ARG PYTHON_VERSION=3.11
 ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
-ARG TORCH_VERSION=2.7.1
-ARG TORCHVISION_VERSION=0.22.1
-ARG TORCHAUDIO_VERSION=2.7.1
-ARG ULTRALYTICS_VERSION=8.3.0
+ARG TORCH_VERSION=2.8.0
+ARG TORCHVISION_VERSION=0.23.0
+ARG TORCHAUDIO_VERSION=2.8.0
+ARG ULTRALYTICS_VERSION=8.3.196
+ARG INSTALL_EXTRAS=learn-export
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -31,17 +32,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md THIRD_PARTY_NOTICES.md ./
 COPY smartrain ./smartrain
 
-RUN python -m pip install --upgrade pip setuptools wheel \
-    && python -m pip install \
+RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
+    && python -m pip install --no-cache-dir \
         --index-url ${TORCH_INDEX_URL} \
         torch==${TORCH_VERSION} \
         torchvision==${TORCHVISION_VERSION} \
         torchaudio==${TORCHAUDIO_VERSION} \
-    && python -m pip install "ultralytics==${ULTRALYTICS_VERSION}" \
-    && python -m pip install -e ".[dev]"
+    && python -m pip install --no-cache-dir "ultralytics==${ULTRALYTICS_VERSION}" \
+    && python -m pip install --no-cache-dir -e ".[${INSTALL_EXTRAS}]"
 
 ENTRYPOINT ["smartrain"]
 CMD ["--help"]

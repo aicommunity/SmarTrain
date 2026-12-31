@@ -293,3 +293,10 @@ def test_release_wheel_rejects_wrong_version_and_bad_record(tmp_path, monkeypatc
     for requested in ("1.1", "1.0"):
         with pytest.raises(SystemExit):
             installer_build.release_wheel(wheel, requested)
+
+
+def test_packaged_third_party_notices_matches_root() -> None:
+    root_text = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+    pkg_text = (ROOT / "smartrain" / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert pkg_text == root_text
+    assert "NPU-BOLT" in pkg_text and "AGPL-3.0" in pkg_text

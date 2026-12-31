@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [string]$Tag,
 
@@ -218,7 +218,7 @@ if (Test-Path -LiteralPath $notesPath -PathType Leaf) {
 
 - **Windows 10/11, x64:** полный установщик работает без сети; Lite скачивает компоненты во время установки.
 - **Linux:** установите пакет командой ``python3 -m pip install smartrain`` и запустите ``smartrain learn``.
-- [Первый запуск](https://github.com/$env:GITHUB_REPOSITORY/blob/$Tag/docs/first-run.md) · [PyPI](https://pypi.org/project/smartrain/)
+- [Первый запуск](https://github.com/$env:GITHUB_REPOSITORY/blob/$Tag/docs/ru/learn/first-run.md) · [PyPI](https://pypi.org/project/smartrain/)
 
 ## Изменения
 

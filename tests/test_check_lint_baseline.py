@@ -59,8 +59,8 @@ def test_zero_error_budgets(monkeypatch, ruff, mypy, expected) -> None:
     monkeypatch.setattr(mod, "_run", run)
     assert mod.main() == expected
     assert calls == [
-        ["ruff", "check", "smartrain", "tests", "--select", "F821,E9"],
-        ["ruff", "check", "smartrain", "tests"],
+        ["ruff", "check", "smartrain", "tests", "installer", "scripts", "tools", "--select", "F821,E9"],
+        ["ruff", "check", "smartrain", "tests", "installer", "scripts", "tools"],
         ["mypy", "smartrain"],
     ]
 

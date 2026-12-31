@@ -71,38 +71,6 @@ jobs:
       - name: Lint baseline guard
         run: python scripts/ci/check_lint_baseline.py
 
-      - name: Ruff
-        run: >-
-          python -m ruff check
-          smartrain/workflows/queue/training_queue.py
-          smartrain/services/workspace/workspace_sync_service.py
-          smartrain/services/datasets/data_yaml_writer.py
-          smartrain/services/datasets/dataset_cli_common.py
-          smartrain/services/datasets/dataset_convert_service.py
-          smartrain/services/datasets/augment_transforms.py
-          smartrain/services/datasets/augment_budget.py
-          smartrain/services/datasets/augment_cli_parser.py
-          smartrain/services/datasets/balance_eval_coverage.py
-          smartrain/services/datasets/balance_strategies.py
-          smartrain/services/datasets/yolo_augment_geom.py
-          smartrain/services/analyze/test_metrics_plot.py
-          smartrain/services/inference_service.py
-          smartrain/services/reporting/document_export.py
-          smartrain/services/testing/backends/format_runners_native.py
-          smartrain/services/testing/model_test_cli_surface.py
-          smartrain/cli_entrypoints/help_texts.py
-          smartrain/cli_entrypoints/cli_forwarding.py
-          smartrain/cli_entrypoints/support/cli_interactive.py
-          smartrain/core/runtime/logging_config.py
-          smartrain/core/runtime/file_lock.py
-          smartrain/core/runtime/run_refs.py
-          smartrain/core/models
-          smartrain/backends
-          smartrain/services/registry
-          tests/test_training_queue.py
-          tests/test_workspace_sync_service.py
-          tests/test_file_lock.py
-
 
   types:
     runs-on: ubuntu-latest
@@ -117,13 +85,7 @@ jobs:
           pip install -c scripts/ci/constraints.txt -e ".[dev]"
 
       - name: Mypy
-        run: >-
-          python -m mypy
-          smartrain/core/runtime/logging_config.py
-          smartrain/core/runtime/file_lock.py
-          smartrain/core/runtime/run_refs.py
-          smartrain/services/datasets/data_yaml_writer.py
-          smartrain/services/datasets/augment_transforms.py
+        run: python -m mypy smartrain
 
   learn-compatibility:
     strategy:
@@ -140,7 +102,21 @@ jobs:
       - run: pip install -c scripts/ci/constraints.txt torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -c scripts/ci/constraints.txt -e ".[dev]"
       - name: Fast Learn compatibility
-        run: python -m pytest -q -ra tests/test_learn_progress.py tests/test_learn_state_lock.py tests/test_learn_processes.py tests/test_learn_http_api.py tests/test_learn_catalog.py tests/test_learn_lesson_inputs.py
+        run: >-
+          python -m pytest -q -ra
+          tests/test_learn_progress.py
+          tests/test_learn_state_lock.py
+          tests/test_learn_processes.py
+          tests/test_learn_http_api.py
+          tests/test_learn_catalog.py
+          tests/test_learn_lesson_inputs.py
+          tests/test_learn_replays.py
+          tests/test_learn_replay_inputs.py
+          tests/test_learn_practice_diagnostics.py
+          tests/test_learn_upgrade.py
+          tests/test_learn_course_examples.py
+          tests/test_learn_result_layout.py
+          tests/test_learn_storage.py
       - name: Record resolved environment
         if: always()
         run: pip freeze > ci-environment.txt
