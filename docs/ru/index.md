@@ -9,7 +9,7 @@
 - [Установка](getting-started/installation.md)
 - [Docker (CUDA 12.8)](getting-started/docker.md)
 - [Рабочий каталог и каталоги проекта](getting-started/workspace.md)
-- [Быстрый сценарий `scan -> fusion -> train`](getting-started/quickstart.md)
+- [Быстрый сценарий `scan -> merge -> train`](getting-started/quickstart.md)
 - [Офлайн-курс `smartrain learn`](learn/first-run.md)
 - [Карта курса](learn/curriculum.md)
 - [Памятка преподавателю](learn/teachers.md)
@@ -17,7 +17,7 @@
 ## 2) CLI-руководство
 
 - [Обзор команд](cli/overview.md)
-- [Датасеты: `scan`, `fusion`, `augment`, `balance`, `orient`, `roi`, `hash`, `stats`, `dataset convert`](cli/datasets.md)
+- [Датасеты: `scan`, `merge` (алиас `fusion`), `augment`, `balance`, `orient`, `roi`, `hash`, `stats`, `dataset convert`](cli/datasets.md)
 - [Обучение и тест: `train`, `clearml-upload`](cli/training.md)
 - [Внешние провайдеры: `providers`, алиасы моделей, интеграция train/inference](cli/providers.md)
 - [Очередь: `queue`, `queue-run`](cli/queue.md)
@@ -48,6 +48,7 @@
 - [Тестирование](development/testing.md)
 - [Расширение проекта](development/extension-guide.md)
 - [Разработка новых внешних провайдеров](development/provider-development.md)
+- [Аудит проекта 2026-11-22](audit/2026-11-22-project-audit.md)
 - [Аудит проекта 2026-07-26](audit/2026-07-26-project-audit.md)
 
 ## 5) Migration

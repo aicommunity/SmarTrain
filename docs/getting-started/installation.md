@@ -10,8 +10,12 @@ The document describes the minimal steps to get started with `smartrain` from so
 
 ## Installation from source
 
+On Windows 10/11 (x64) you can also install SmarTrain via the single-file Lite installer from
+[GitHub Releases](https://github.com/aicommunity/SmarTrain/releases/latest) (includes CPython 3.13,
+CLI, Learn, and offline HTML/PDF docs). To install from source:
+
 ```bash
-cd /path/to/smart-train
+cd /path/to/SmarTrain
 pip install -e .
 ```
 
@@ -22,6 +26,7 @@ The `smartrain` command is registered via `pyproject.toml`.
 | Extra | Install | Purpose |
 |-------|---------|---------|
 | `dev` | `pip install -e ".[dev]"` | pytest, ruff, mypy |
+| `learn-export` | `pip install -e ".[learn-export]"` | ONNX & ONNX Runtime for the Learn export lesson |
 | `clearml` | `pip install -e ".[clearml]"` | ClearML experiment tracking |
 | `sahi` | `pip install -e ".[sahi]"` | SAHI tiled inference |
 | `export` | `pip install -e ".[export]"` or `smartrain deps install` | WeasyPrint PDF engine (optional; pandoc/ODT work from base install) |

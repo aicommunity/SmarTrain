@@ -1,5 +1,17 @@
 # Release Notes
 
+## 0.0.17
+
+Feature and quality release for the 24-lesson Learn programme and SmarTrain CLI.
+Adds isolated non-credit practice replays for lessons 5–17 (with Windows
+`MAX_PATH`-safe layout and storage cleanup), separates optional theory
+self-check scores from practical mastery, improves multi-error check
+diagnostics and clean first-run `learn doctor --json` output, enforces zero
+Ruff/Mypy errors across the package (including `backends`), adds
+`smartrain --version`, and synchronizes wheel third-party notices. Lessons and
+saved progress from 0.0.15/0.0.16 remain valid without rechecking. See the
+[upgrade instructions and release details](releases/0.0.17.md).
+
 ## 0.0.16
 
 Maintenance release for the 24-lesson Learn programme. Temporary copies of the

@@ -318,10 +318,17 @@ tmux kill-session -t smartrain-train
 ### Learning at your own pace
 
 Open the theory of any lesson. The first four require six correct answers each. When you
-change an answer, Learn keeps the other choices and their feedback. Optional self-checks
-offer explanations on request and do not affect progress. In **Files**, preview the
-saved output or reveal its exact location. Use **Disk space and cleanup** to review
-selected results before deleting copies. Projects, achievements and model caches stay in place.
+change an answer, Learn keeps the other choices and their feedback; each failed question
+lists a direct link back to it. Optional self-checks show your latest theory score in the
+lesson list separately from practical mastery and offer explanations on request without
+affecting credit.
+
+In lessons 5–17, click a credited exercise on the **Practice** tab to inspect its prompt and
+result, solve it again from the starter, or experiment on your accepted solution in an
+isolated replay copy without changing credit. In **Files**, preview saved output or reveal
+its exact location. Use **Disk space and cleanup** to review and remove selected result
+copies, unused experiment weights, or replay copies; projects, achievements and model
+caches stay in place.
 
 
 Keep the same workspace and active attempts. Lesson 21 uses the model from lesson 20.

@@ -10,8 +10,12 @@
 
 ## Установка из исходников
 
+На Windows 10/11 (x64) также доступен однофайловый Lite-установщик в
+[выпусках GitHub](https://github.com/aicommunity/SmarTrain/releases/latest) (включает CPython 3.13,
+CLI, Learn и офлайн-документацию HTML/PDF). Для установки из исходников:
+
 ```bash
-cd /path/to/smart-train
+cd /path/to/SmarTrain
 pip install -e .
 ```
 
@@ -22,6 +26,7 @@ pip install -e .
 | Extra | Установка | Назначение |
 |-------|-----------|------------|
 | `dev` | `pip install -e ".[dev]"` | pytest, ruff, mypy |
+| `learn-export` | `pip install -e ".[learn-export]"` | ONNX и ONNX Runtime для урока экспорта в Learn |
 | `clearml` | `pip install -e ".[clearml]"` | интеграция ClearML |
 | `sahi` | `pip install -e ".[sahi]"` | SAHI tiled inference |
 | `export` | `pip install -e ".[export]"` или `smartrain deps install` | WeasyPrint PDF-движок (опционально; pandoc/ODT из базовой установки) |

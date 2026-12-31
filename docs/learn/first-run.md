@@ -49,8 +49,14 @@ exercise with a command such as `smartrain learn upgrade st_05_analyze`. Use
 ## Start with a quiz and a dataset
 
 The local UI asks for a name if there is no profile. Choose a lesson, open
-**Практика** (Practice) and answer all six questions. All six must be correct.
-Optional self-checks in practical lessons show explanations without affecting credit.
+**Практика** (Practice) and answer all six questions. All six must be correct;
+each failed answer links directly to its question. Optional self-checks in
+practical lessons show the latest theory score separately from practical mastery
+and explain mistakes on request without affecting credit. In lessons 5–17, click
+any credited stage on **Практика** to review it or practice in an isolated replay
+copy (from the starter or from your accepted solution) without altering main
+credit. Replay copies, unused experiment weights, and old result copies can be
+reviewed and removed in **Место на диске и очистка** (Disk space and cleanup).
 For the CLI workflow, stop the UI or use a separate session in the same folder.
 
 ```bash
